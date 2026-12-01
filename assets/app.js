@@ -77,6 +77,33 @@ function imgUrl(url, width) {
   return u.replace(/=[whs]\d+[^/]*$/, '') + `=w${width}`;
 }
 
+/** Ubicación guardada por la tienda (en Redes_JSON). */
+function storeLocation(cfg) {
+  const u = (cfg && cfg.redes && cfg.redes.ubicacion) || {};
+  return {
+    direccion: String(u.direccion || '').trim(),
+    region: String(u.region || '').trim(),
+    provincia: String(u.provincia || '').trim(),
+    distrito: String(u.distrito || '').trim()
+  };
+}
+
+/** "Lince, Lima" — distrito y provincia/región sin repetir nombres. */
+function locationLabel(cfg, { full = false } = {}) {
+  const u = storeLocation(cfg);
+  const prov = /^prov\. const\./i.test(u.provincia) ? '' : u.provincia;
+  const parts = [u.distrito, prov, u.region].filter(Boolean)
+    .filter((v, i, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
+  if (!full) return parts.slice(0, 2).join(', ');
+  return parts.join(', ');
+}
+
+function mapsUrl(cfg) {
+  const u = storeLocation(cfg);
+  const q = [u.direccion, u.distrito, u.provincia, u.region, 'Perú'].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
 function fallbackImg(imgEl) {
   imgEl.onerror = null;
   imgEl.removeAttribute('src');
@@ -522,6 +549,21 @@ function setStoreChrome(cfg) {
   $('navBrandContainer').innerHTML = brandMarkup(cfg);
   $('footerBrandContainer').innerHTML = brandMarkup(cfg, { size: 'sm' });
   $('footerSlogan').textContent = isStore ? (cfg.slogan || '') : 'Catálogos online con pedidos directos por WhatsApp.';
+  const loc = isStore ? storeLocation(cfg) : null;
+  const fullPlace = isStore ? locationLabel(cfg, { full: true }) : '';
+  let addr = $('footerAddress');
+  if (!addr) {
+    addr = document.createElement('div');
+    addr.id = 'footerAddress';
+    addr.className = 'text-sm text-slate-600';
+    $('footerSlogan').after(addr);
+  }
+  addr.innerHTML = fullPlace || (loc && loc.direccion)
+    ? `<p class="mt-3 font-semibold text-slate-900">Dónde estamos</p>
+       ${loc.direccion ? `<p>${esc(loc.direccion)}</p>` : ''}
+       ${fullPlace ? `<p>${esc(fullPlace)}</p>` : ''}
+       <a href="${esc(mapsUrl(cfg))}" target="_blank" rel="noopener" class="mt-1 inline-block font-semibold text-primary hover:underline">Ver en Google Maps</a>`
+    : '';
   $('footerCredit').innerHTML = isStore
     ? `© ${new Date().getFullYear()} ${esc(cfg.nombre)} · Catálogo creado con <a href="/" onclick="event.preventDefault(); openHome()" class="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"><img src="${BRAND_LOGO}" alt="" class="h-4 w-4 rounded-full"> ${esc(MARCA)}</a>`
     : `© ${new Date().getFullYear()} ${esc(MARCA)} · Catálogos online con pedidos por WhatsApp`;
@@ -821,6 +863,7 @@ function renderShowcaseCard(store) {
           ${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-8 w-auto max-w-[80px] shrink-0 object-contain" onerror="this.remove()">` : ''}
         </div>
         <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
+        ${locationLabel(cfg) ? `<p class="mt-1 text-xs font-medium text-slate-400">${esc(locationLabel(cfg))}</p>` : ''}
         ${prods.length
           ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>`
           : `<p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Catálogo en preparación</p>`}
@@ -1001,6 +1044,8 @@ function renderStoreHero(cfg) {
   const hero = $('heroContainer');
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
+  const place = locationLabel(cfg);
+  const placeLine = place ? `<p class="mt-3 text-sm font-medium opacity-90">${esc(place)}</p>` : '';
   const actions = `
     <div class="mt-6 flex flex-wrap gap-2">
       ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>` : ''}
@@ -1015,6 +1060,7 @@ function renderStoreHero(cfg) {
         <div class="absolute inset-x-0 bottom-0 p-6 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
           <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          ${placeLine}
           <div class="hidden sm:block">${actions}</div>
         </div>
       </div>`;
@@ -1024,6 +1070,7 @@ function renderStoreHero(cfg) {
         <div class="max-w-2xl">
           <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          ${placeLine}
           ${actions}
         </div>
       </div>`;
@@ -1782,6 +1829,9 @@ function populateStoreConfigForm() {
   $('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
   $('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
+  const u = storeLocation(cfg);
+  $('cfgDireccion').value = u.direccion;
+  fillLocationSelects(u);
   renderConfigAssetPreviews();
   previewConfigColors();
 }
@@ -1911,7 +1961,17 @@ async function handleSaveStoreConfig(e) {
     logoUrl: cfg.logoUrl || '',
     bannerUrl: cfg.bannerUrl || '',
     // El fondo se guarda junto a las redes (columna Redes_JSON) para no cambiar la hoja
-    redes: { ig: $('cfgSocialIg').value.trim(), fb: $('cfgSocialFb').value.trim(), fondo: configBackdrop }
+    redes: {
+      ig: $('cfgSocialIg').value.trim(),
+      fb: $('cfgSocialFb').value.trim(),
+      fondo: configBackdrop,
+      ubicacion: {
+        region: $('cfgRegion').value,
+        provincia: $('cfgProvincia').value,
+        distrito: $('cfgDistrito').value,
+        direccion: $('cfgDireccion').value.trim().slice(0, 140)
+      }
+    }
   };
 
   setLoading(true, 'Guardando...');
@@ -1930,6 +1990,52 @@ async function handleSaveStoreConfig(e) {
     showToast('Error de conexión.', 'error');
   } finally {
     setLoading(false);
+  }
+}
+
+let ubigeoData = null;
+async function loadUbigeo() {
+  if (ubigeoData) return ubigeoData;
+  const res = await fetch('/assets/data/ubigeo-peru.json');
+  ubigeoData = await res.json();
+  return ubigeoData;
+}
+
+const byName = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' });
+
+function setOptions(select, values, placeholder, selected) {
+  select.innerHTML = `<option value="">${placeholder}</option>` +
+    values.slice().sort(byName).map((v) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  select.disabled = !values.length;
+}
+
+async function fillLocationSelects(u = {}) {
+  const region = $('cfgRegion');
+  try {
+    const data = await loadUbigeo();
+    setOptions(region, Object.keys(data), 'Elige región', u.region);
+    const provs = u.region && data[u.region] ? Object.keys(data[u.region]) : [];
+    setOptions($('cfgProvincia'), provs, provs.length ? 'Elige provincia' : 'Elige región', u.provincia);
+    const dists = u.region && u.provincia && data[u.region] && data[u.region][u.provincia] ? data[u.region][u.provincia] : [];
+    setOptions($('cfgDistrito'), dists, dists.length ? 'Elige distrito' : 'Elige provincia', u.distrito);
+  } catch (e) {
+    region.innerHTML = '<option value="">No se pudo cargar la lista</option>';
+  }
+}
+
+function onLocationChange(level) {
+  if (!ubigeoData) return;
+  const region = $('cfgRegion').value;
+  if (level === 'region') {
+    const provs = region ? Object.keys(ubigeoData[region] || {}) : [];
+    setOptions($('cfgProvincia'), provs, provs.length ? 'Elige provincia' : 'Elige región', '');
+    setOptions($('cfgDistrito'), [], 'Elige provincia', '');
+    // Provincias con un solo nombre (p. ej. Callao) se eligen solas
+    if (provs.length === 1) { $('cfgProvincia').value = provs[0]; onLocationChange('provincia'); }
+  } else {
+    const prov = $('cfgProvincia').value;
+    const dists = region && prov ? (ubigeoData[region] || {})[prov] || [] : [];
+    setOptions($('cfgDistrito'), dists, dists.length ? 'Elige distrito' : 'Elige provincia', '');
   }
 }
 
