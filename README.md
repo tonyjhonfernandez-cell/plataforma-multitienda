@@ -16,6 +16,7 @@ Catálogos online con pedidos por WhatsApp. Cada tienda tiene su enlace propio: 
 ```
 index.html              Estructura de la página
 assets/config.js        ⚙️ Configuración: URL de la API, marca, dominio, código de país
+functions/api/tienda.js Caché en Cloudflare del catálogo público (protege a Apps Script con muchos visitantes)
 assets/app.js           Lógica del frontend
 assets/app.css          Estilos compilados (generado, no editar)
 assets/vendor/icons.js  Íconos usados (generado, no editar)
@@ -66,3 +67,9 @@ Desde ese momento, cada cambio en `apps-script/` que llegue a `main` se publica 
 ## Dominio
 
 `cataloko.net.pe` (registrado en punto.pe) usa los DNS de Cloudflare. En Cloudflare → Workers & Pages → `plataforma-multitienda` → Custom domains, agrega `cataloko.net.pe` y `www.cataloko.net.pe`.
+
+## Rendimiento
+
+- Los visitantes leen el catálogo desde `/api/tienda` (Cloudflare Pages Function), que guarda una copia por tienda en el borde de Cloudflare. Apps Script recibe ~1 consulta por minuto por tienda aunque haya cientos de visitantes, y si falla se sirve la última copia.
+- Al guardar desde la intranet se llama a `/api/tienda?fresh=1` para que todos vean el cambio al instante.
+- Las fotos de Drive se piden al ancho necesario (`=w500` en la cuadrícula, `=w160` en miniaturas).

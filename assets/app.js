@@ -56,6 +56,13 @@ function refreshIcons() {
   if (window.lucide) window.lucide.createIcons();
 }
 
+/** Pide a Google Drive la foto al ancho necesario (miniaturas más livianas). */
+function imgUrl(url, width) {
+  const u = String(url || '');
+  if (!/^https:\/\/lh3\.googleusercontent\.com\/d\//.test(u)) return u;
+  return u.replace(/=[whs]\d+[^/]*$/, '') + `=w${width}`;
+}
+
 function fallbackImg(imgEl) {
   imgEl.onerror = null;
   imgEl.removeAttribute('src');
@@ -206,6 +213,21 @@ async function apiGet(paramsObj) {
   const res = await fetch(`${API_URL}?${qs}`, { method: 'GET' });
   if (!res.ok) throw new Error('Error de red al consultar la API.');
   return res.json();
+}
+
+/** Catálogo público: primero la caché de Cloudflare (/api/tienda); si no está disponible, Apps Script directo. */
+async function apiGetStore(slug, { fresh = false } = {}) {
+  if (isHttp()) {
+    try {
+      const res = await fetch(`/api/tienda?slug=${encodeURIComponent(slug)}${fresh ? '&fresh=1' : ''}`);
+      const type = res.headers.get('content-type') || '';
+      if (type.includes('application/json')) {
+        const data = await res.json();
+        if (res.ok || data.notFound || data.suspended) return data;
+      }
+    } catch (e) {}
+  }
+  return apiGet({ action: 'getStore', slug });
 }
 
 async function apiPost(payloadObj) {
@@ -367,6 +389,12 @@ function clearCachedStore(slug) {
   try { localStorage.removeItem(STORE_CACHE_PREFIX + slug); } catch (e) {}
 }
 
+/** Tras guardar cambios: borra la copia local y actualiza la caché de Cloudflare para todos los visitantes. */
+function invalidateStore(slug) {
+  clearCachedStore(slug);
+  if (isHttp() && slug) fetch(`/api/tienda?slug=${encodeURIComponent(slug)}&fresh=1`).catch(() => {});
+}
+
 function brandMarkup(cfg, { size = 'md' } = {}) {
   const box = size === 'sm' ? 'h-8 w-8 text-xs' : 'h-9 w-9 text-sm';
   if (cfg && cfg.logoUrl) {
@@ -509,7 +537,7 @@ async function loadPublicStore(slug) {
   }
 
   try {
-    const res = await apiGet({ action: 'getStore', slug });
+    const res = await apiGetStore(slug);
     if (slug !== currentSlug) return; // el usuario cambió de tienda mientras cargaba
     if (!res.ok) {
       clearCachedStore(slug);
@@ -647,7 +675,7 @@ function renderStoreProducts() {
     return;
   }
 
-  grid.innerHTML = filtered.map((p) => {
+  grid.innerHTML = filtered.map((p, idx) => {
     const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
     const pct = discountPct(p);
     const catName = getStoreCategoryName(p.idCat);
@@ -656,7 +684,7 @@ function renderStoreProducts() {
     return `
       <article class="group flex flex-col">
         <button onclick="openProductDetailModal(${jsArg(p.id)})" class="relative block aspect-square overflow-hidden rounded-2xl bg-white shadow-card" aria-label="Ver ${esc(p.nombre)}">
-          ${imgs[0] ? `<img src="${esc(imgs[0])}" alt="${esc(p.nombre)}" loading="lazy" onerror="fallbackImg(this)" class="h-full w-full object-cover transition duration-500 group-hover:scale-105">`
+          ${imgs[0] ? `<img src="${esc(imgUrl(imgs[0], 500))}" alt="${esc(p.nombre)}" ${idx < 4 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="fallbackImg(this)" class="h-full w-full object-cover transition duration-500 group-hover:scale-105">`
                    : `<span class="flex h-full w-full items-center justify-center bg-slate-100 text-slate-300"><i data-lucide="image" class="h-8 w-8"></i></span>`}
           <span class="absolute left-2.5 top-2.5 flex flex-col items-start gap-1">
             ${pct ? `<span class="rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent">-${pct}%</span>` : ''}
@@ -716,7 +744,7 @@ function renderDetailGallery() {
   const main = $('detailMainPhoto');
   main.classList.remove('opacity-0');
   main.onerror = () => fallbackImg(main);
-  main.src = imgs[activeDetailPhotoIdx] || '';
+  main.src = imgUrl(imgs[activeDetailPhotoIdx] || '', 900);
   main.alt = activeDetailProduct.nombre;
 
   const multi = imgs.length > 1;
@@ -724,7 +752,7 @@ function renderDetailGallery() {
   show('detailNextPhoto', multi);
   $('detailThumbRow').innerHTML = multi ? imgs.map((url, idx) => `
     <button onclick="selectDetailPhoto(${idx})" class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition ${idx === activeDetailPhotoIdx ? 'border-primary' : 'border-transparent opacity-60 hover:opacity-100'}" aria-label="Foto ${idx + 1}">
-      <img src="${esc(url)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      <img src="${esc(imgUrl(url, 160))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
     </button>`).join('') : '';
 }
 
@@ -849,7 +877,7 @@ function renderCartDrawer() {
     return `
       <div class="flex gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-card">
         <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-          ${cover ? `<img src="${esc(cover)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
+          ${cover ? `<img src="${esc(imgUrl(cover, 160))}" alt=""" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
         </div>
         <div class="min-w-0 flex-1">
           <h4 class="line-clamp-2 text-sm font-semibold text-slate-900">${esc(p.nombre)}</h4>
@@ -1061,7 +1089,7 @@ function renderAdminProductsTable() {
         <td class="py-3 pl-3 pr-1 sm:px-4">
           <div class="flex items-center gap-3">
             <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-              ${imgs[0] ? `<img src="${esc(imgs[0])}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
+              ${imgs[0] ? `<img src="${esc(imgUrl(imgs[0], 160))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
               ${imgs.length > 1 ? `<span class="absolute bottom-0.5 right-0.5 rounded bg-slate-900/70 px-1 text-[9px] font-bold text-white">${imgs.length}</span>` : ''}
             </div>
             <div class="min-w-0">
@@ -1144,7 +1172,7 @@ function renderEditorPhotosGrid() {
   }
   grid.innerHTML = editorPhotos.map((url, idx) => `
     <div class="relative aspect-square overflow-hidden rounded-xl border-2 ${idx === 0 ? 'border-primary' : 'border-slate-200'} bg-white">
-      <img src="${esc(url)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      <img src="${esc(imgUrl(url, 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
       ${idx === 0
         ? `<span class="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary">Portada</span>`
         : `<button type="button" onclick="promoteEditorPhoto(${idx})" title="Usar como portada" class="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-amber-400 hover:text-white"><i data-lucide="star" class="h-3.5 w-3.5"></i></button>`}
@@ -1194,7 +1222,7 @@ async function handleSaveProduct(e) {
       return;
     }
     closeProductEditor();
-    clearCachedStore(activeAdminSlug);
+    invalidateStore(activeAdminSlug);
     await refreshAdminStoreData();
     showToast('Producto guardado.', 'success');
   } catch (err) {
@@ -1209,7 +1237,7 @@ async function handleToggleProductStatus(idProd, nextEstado) {
   try {
     const res = await apiPost({ action: 'admin_toggle_product', slug: activeAdminSlug, idProd, estado: nextEstado });
     if (res.ok) {
-      clearCachedStore(activeAdminSlug);
+      invalidateStore(activeAdminSlug);
       await refreshAdminStoreData();
       showToast(nextEstado === 'AGOTADO' ? 'Marcado como agotado (no se muestra en la tienda).' : 'Producto visible en la tienda.', 'success');
     } else {
@@ -1229,7 +1257,7 @@ function askDeleteProduct(idProd) {
     try {
       const res = await apiPost({ action: 'admin_delete_product', slug: activeAdminSlug, idProd });
       if (res.ok) {
-        clearCachedStore(activeAdminSlug);
+        invalidateStore(activeAdminSlug);
         await refreshAdminStoreData();
         showToast('Producto eliminado.', 'success');
       } else {
@@ -1277,7 +1305,7 @@ async function handleSaveCategory(e) {
     const res = await apiPost({ action: 'admin_save_category', slug: activeAdminSlug, nombre, orden });
     if (res.ok) {
       $('catNameInput').value = '';
-      clearCachedStore(activeAdminSlug);
+      invalidateStore(activeAdminSlug);
       await refreshAdminStoreData();
       showToast('Categoría creada.', 'success');
     } else {
@@ -1299,7 +1327,7 @@ function askDeleteCategory(idCat) {
     try {
       const res = await apiPost({ action: 'admin_delete_category', slug: activeAdminSlug, idCat });
       if (res.ok) {
-        clearCachedStore(activeAdminSlug);
+        invalidateStore(activeAdminSlug);
         await refreshAdminStoreData();
         showToast('Categoría eliminada.', 'success');
       } else {
@@ -1426,7 +1454,7 @@ async function handleSaveStoreConfig(e) {
   try {
     const res = await apiPost(payload);
     if (res.ok) {
-      clearCachedStore(activeAdminSlug);
+      invalidateStore(activeAdminSlug);
       await refreshAdminStoreData();
       applyStoreTheme(adminStoreData.config);
       $('adminStoreHeading').textContent = adminStoreData.config.nombre;
@@ -1590,7 +1618,7 @@ function askDeleteStore(slug, usuario) {
       try {
         const res = await apiPost({ action: 'sa_delete_store', slug });
         if (res.ok) {
-          clearCachedStore(slug);
+          invalidateStore(slug);
           await loadSuperAdminStores();
           showToast('Tienda eliminada.', 'success');
         } else {
