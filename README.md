@@ -16,7 +16,9 @@ Catálogos online con pedidos por WhatsApp. Cada tienda tiene su enlace propio: 
 ```
 index.html              Estructura de la página
 assets/config.js        ⚙️ Configuración: URL de la API, marca, dominio, código de país
-functions/api/tienda.js Caché en Cloudflare del catálogo público (protege a Apps Script con muchos visitantes)
+functions/api/tienda.js Caché en Cloudflare del catálogo de cada tienda
+functions/api/vitrina.js Caché en Cloudflare de la vitrina de la portada (todas las tiendas activas)
+lib/edge-cache.js       Lógica de caché compartida por las Functions
 assets/app.js           Lógica del frontend
 assets/app.css          Estilos compilados (generado, no editar)
 assets/vendor/icons.js  Íconos usados (generado, no editar)

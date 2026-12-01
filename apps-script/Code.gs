@@ -101,6 +101,10 @@ function doGet(e) {
       return jsonResponse(obtenerTiendaPublica(slug));
     }
 
+    if (action === 'listStores') {
+      return jsonResponse(obtenerVitrina());
+    }
+
     if (action === 'ping') {
       return jsonResponse({ ok: true, status: 'API Operativa', timestamp: new Date().toISOString() });
     }
@@ -286,7 +290,49 @@ function mapearConfig(config) {
 }
 
 function limpiarCacheTienda(slug) {
-  if (slug) CacheService.getScriptCache().remove('STORE_' + slug);
+  const cache = CacheService.getScriptCache();
+  if (slug) cache.remove('STORE_' + slug);
+  cache.remove('VITRINA');
+}
+
+/**
+ * Vitrina pública de la portada: tiendas ACTIVAS con datos visibles y hasta 4 fotos.
+ * No incluye usuarios, contraseñas ni carpetas de Drive.
+ */
+function obtenerVitrina() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('VITRINA');
+  if (cached) return JSON.parse(cached);
+
+  const activos = obtenerRegistros(SHEETS.USUARIOS)
+    .filter(u => u.Rol === 'TIENDA' && u.Estado === 'ACTIVO')
+    .map(u => u.Slug_Tienda);
+  const configs = obtenerRegistros(SHEETS.CONFIG);
+  const productos = obtenerRegistros(SHEETS.PRODUCTOS).filter(p => p.Estado === 'ACTIVO');
+
+  const tiendas = activos.map(slug => {
+    const config = configs.find(c => c.Slug_Tienda === slug);
+    if (!config) return null;
+    const propios = productos.filter(p => p.Slug_Tienda === slug);
+    const muestra = propios
+      .map(p => ({
+        nombre: p.Nombre,
+        precio: Number(p.Precio || 0),
+        imagen: safeJsonParse(p.Imagenes_JSON, [])[0] || '',
+        destacado: p.Destacado === 'SI'
+      }))
+      .filter(p => p.imagen)
+      .sort((a, b) => Number(b.destacado) - Number(a.destacado))
+      .slice(0, 4);
+    return { config: mapearConfig(config), totalProductos: propios.length, productos: muestra };
+  }).filter(Boolean)
+    .sort((a, b) => b.totalProductos - a.totalProductos);
+
+  const response = { ok: true, tiendas: tiendas };
+  try {
+    cache.put('VITRINA', JSON.stringify(response), STORE_CACHE_TTL);
+  } catch (e) {}
+  return response;
 }
 
 /* ==========================================================================

@@ -497,7 +497,10 @@ function clearCachedStore(slug) {
 /** Tras guardar cambios: borra la copia local y actualiza la caché de Cloudflare para todos los visitantes. */
 function invalidateStore(slug) {
   clearCachedStore(slug);
-  if (isHttp() && slug) fetch(`/api/tienda?slug=${encodeURIComponent(slug)}&fresh=1`).catch(() => {});
+  if (isHttp() && slug) {
+    fetch(`/api/tienda?slug=${encodeURIComponent(slug)}&fresh=1`).catch(() => {});
+    fetch('/api/vitrina?fresh=1').catch(() => {});
+  }
 }
 
 function brandMarkup(cfg, { size = 'md' } = {}) {
@@ -717,7 +720,7 @@ function renderShowcaseCard(store) {
   const logo = cfg.logoUrl
     ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="fallbackImg(this)">`
     : `<span class="font-display text-lg font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span>`;
-  const count = (store.productos || []).length;
+  const count = store.totalProductos ?? (store.productos || []).length;
   return `
     <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group block overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
       <div class="relative h-28 overflow-hidden bg-primary">
@@ -746,9 +749,32 @@ function showcaseInviteCard() {
     </a>`;
 }
 
-async function loadShowcase() {
+/** Tiendas de la vitrina: todas las activas (backend) o, si aún no está disponible, la lista de config.js. */
+async function fetchShowcaseStores() {
+  const fromList = (data) => (data && data.ok && Array.isArray(data.tiendas) ? data.tiendas.map((t) => ({
+    ok: true,
+    config: t.config,
+    totalProductos: t.totalProductos,
+    productos: (t.productos || []).map((p) => ({ nombre: p.nombre, precio: p.precio, imagenes: p.imagen ? [p.imagen] : [] }))
+  })) : null);
+
+  if (isHttp()) {
+    try {
+      const res = await fetch('/api/vitrina');
+      if ((res.headers.get('content-type') || '').includes('application/json')) {
+        const list = fromList(await res.json());
+        if (list) return list;
+      }
+    } catch (e) {}
+  }
+  try {
+    const list = fromList(await apiGet({ action: 'listStores' }));
+    if (list) return list;
+  } catch (e) {}
+
+  // Respaldo: tiendas listadas en assets/config.js
   const slugs = (CFG.VITRINA || []).map(normalizeSlug).filter(Boolean);
-  const stores = (await Promise.all(slugs.map(async (slug) => {
+  return (await Promise.all(slugs.map(async (slug) => {
     const cached = getCachedStore(slug);
     if (cached && cached.ok) return cached;
     try {
@@ -760,11 +786,15 @@ async function loadShowcase() {
     } catch (e) {}
     return null;
   }))).filter(Boolean);
+}
 
+async function loadShowcase() {
+  const stores = await fetchShowcaseStores();
   const grid = $('showcaseGrid');
   if (!grid || currentSlug) return; // la persona ya entró a una tienda
   grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
-  if (stores[0]) $('heroPhone').innerHTML = renderPhoneMock(stores[0]);
+  const withPhotos = stores.find((st) => (st.productos || []).some((p) => p.imagenes && p.imagenes[0])) || stores[0];
+  if (withPhotos) $('heroPhone').innerHTML = renderPhoneMock(withPhotos);
   refreshIcons();
 }
 

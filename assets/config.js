@@ -14,6 +14,7 @@ window.APP_CONFIG = {
   // Con código de país, solo números. Vacío = esos botones llevan a la sección de contacto.
   WHATSAPP_VENTAS: '',
 
-  // Tiendas que aparecen en la vitrina de la portada (enlace de cada tienda, en orden)
-  VITRINA: ['guisela']
+  // Respaldo de la vitrina: se usa solo si el backend aún no tiene la acción "listStores".
+  // Con el backend actualizado, la vitrina muestra sola todas las tiendas activas.
+  VITRINA: ['guisela', 'paola']
 };
