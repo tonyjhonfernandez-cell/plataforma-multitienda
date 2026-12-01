@@ -1616,17 +1616,32 @@ async function handleUploadProductPhotos(e) {
   e.target.value = '';
   if (!files.length) return;
 
-  setLoading(true, `Subiendo ${files.length} foto(s)...`);
-  try {
-    for (const file of files) {
-      const base64 = await compressImageToBase64(file, 900, 0.78);
-      const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'prod' });
-      if (up.ok && up.url) editorPhotos.push(up.url);
-      else showToast(up.error || 'Error al subir una imagen.', 'error');
+  // Se suben hasta 3 fotos a la vez y se conserva el orden elegido
+  const results = new Array(files.length);
+  let done = 0;
+  let next = 0;
+  const label = () => (files.length === 1 ? 'Subiendo foto...' : `Subiendo ${Math.min(done + 1, files.length)} de ${files.length} fotos...`);
+  setLoading(true, label());
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      try {
+        const base64 = await compressImageToBase64(files[i], 900, 0.78);
+        const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'prod' });
+        results[i] = up.ok && up.url ? up.url : null;
+        if (!results[i]) showToast(up.error || 'No se pudo subir una foto.', 'error');
+      } catch (err) {
+        results[i] = null;
+        showToast('No se pudo subir una foto. Revisa tu conexión.', 'error');
+      }
+      done++;
+      setLoading(true, label());
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+    results.filter(Boolean).forEach((url) => editorPhotos.push(url));
     renderEditorPhotosGrid();
-  } catch (err) {
-    showToast('Error al procesar o subir las imágenes.', 'error');
   } finally {
     setLoading(false);
   }
@@ -1677,7 +1692,7 @@ async function handleSaveProduct(e) {
     precio: parseFloat($('prodEditorPrice').value),
     precioAnterior: parseFloat($('prodEditorOldPrice').value) || 0,
     descripcion: $('prodEditorDesc').value.trim(),
-    imagenes: editorPhotos,
+    imagenes: editorPhotos.slice(),
     destacado: $('prodEditorFeatured').checked,
     estado: existing ? existing.estado : 'ACTIVO' // conserva "Agotado" al editar
   };
@@ -1689,52 +1704,69 @@ async function handleSaveProduct(e) {
       showToast(res.error || 'No se pudo guardar el producto.', 'error');
       return;
     }
+    // Se actualiza la lista localmente: no hace falta volver a descargar la tienda
+    const saved = {
+      id: res.id || idProd,
+      fecha: existing ? existing.fecha : new Date().toISOString(),
+      nombre: payload.nombre,
+      idCat: payload.idCat,
+      precio: payload.precio,
+      precioAnterior: payload.precioAnterior,
+      descripcion: payload.descripcion,
+      imagenes: payload.imagenes,
+      destacado: payload.destacado,
+      estado: payload.estado
+    };
+    const list = adminStoreData.productos || (adminStoreData.productos = []);
+    const idx = list.findIndex((x) => x.id === saved.id);
+    if (idx >= 0) list[idx] = saved;
+    else list.push(saved);
     closeProductEditor();
     invalidateStore(activeAdminSlug);
-    await refreshAdminStoreData();
+    renderAdminProductsTable();
     showToast('Producto guardado.', 'success');
   } catch (err) {
-    showToast('Error al guardar el producto.', 'error');
+    showToast('Error al guardar el producto. Revisa tu conexión.', 'error');
   } finally {
     setLoading(false);
   }
 }
 
 async function handleToggleProductStatus(idProd, nextEstado) {
-  setLoading(true, 'Actualizando...');
+  const p = ((adminStoreData && adminStoreData.productos) || []).find((x) => x.id === idProd);
+  if (!p) return;
+  // Cambio inmediato en pantalla; si el servidor falla, se deshace
+  const prev = p.estado;
+  p.estado = nextEstado;
+  renderAdminProductsTable();
   try {
     const res = await apiPost({ action: 'admin_toggle_product', slug: activeAdminSlug, idProd, estado: nextEstado });
-    if (res.ok) {
-      invalidateStore(activeAdminSlug);
-      await refreshAdminStoreData();
-      showToast(nextEstado === 'AGOTADO' ? 'Marcado como agotado (no se muestra en la tienda).' : 'Producto visible en la tienda.', 'success');
-    } else {
-      showToast(res.error || 'Error al cambiar el estado.', 'error');
-    }
+    if (!res.ok) throw new Error(res.error || 'No se pudo cambiar el estado.');
+    invalidateStore(activeAdminSlug);
+    showToast(nextEstado === 'AGOTADO' ? 'Marcado como agotado (no se muestra en la tienda).' : 'Producto visible en la tienda.', 'success');
   } catch (err) {
-    showToast('Error de conexión.', 'error');
-  } finally {
-    setLoading(false);
+    p.estado = prev;
+    renderAdminProductsTable();
+    showToast(err.message || 'No se pudo cambiar el estado. Inténtalo de nuevo.', 'error');
   }
 }
 
 function askDeleteProduct(idProd) {
-  const p = ((adminStoreData && adminStoreData.productos) || []).find((x) => x.id === idProd);
+  const list = (adminStoreData && adminStoreData.productos) || [];
+  const p = list.find((x) => x.id === idProd);
   openConfirmDialog('Eliminar producto', `¿Eliminar "${p ? p.nombre : 'este producto'}" de forma permanente?`, async () => {
-    setLoading(true, 'Eliminando...');
+    const idx = list.indexOf(p);
+    if (idx >= 0) list.splice(idx, 1);
+    renderAdminProductsTable();
     try {
       const res = await apiPost({ action: 'admin_delete_product', slug: activeAdminSlug, idProd });
-      if (res.ok) {
-        invalidateStore(activeAdminSlug);
-        await refreshAdminStoreData();
-        showToast('Producto eliminado.', 'success');
-      } else {
-        showToast(res.error || 'No se pudo eliminar.', 'error');
-      }
+      if (!res.ok) throw new Error(res.error || 'No se pudo eliminar.');
+      invalidateStore(activeAdminSlug);
+      showToast('Producto eliminado.', 'success');
     } catch (err) {
-      showToast('Error de conexión.', 'error');
-    } finally {
-      setLoading(false);
+      if (p && idx >= 0) list.splice(idx, 0, p);
+      renderAdminProductsTable();
+      showToast(err.message || 'No se pudo eliminar. Inténtalo de nuevo.', 'error');
     }
   });
 }
@@ -1773,8 +1805,11 @@ async function handleSaveCategory(e) {
     const res = await apiPost({ action: 'admin_save_category', slug: activeAdminSlug, nombre, orden });
     if (res.ok) {
       $('catNameInput').value = '';
+      const cats = adminStoreData.categorias || (adminStoreData.categorias = []);
+      cats.push({ id: res.id, nombre, imagen: '', orden });
+      cats.sort((a, b) => Number(a.orden || 0) - Number(b.orden || 0));
       invalidateStore(activeAdminSlug);
-      await refreshAdminStoreData();
+      renderAdminCategoriesGrid();
       showToast('Categoría creada.', 'success');
     } else {
       showToast(res.error || 'No se pudo guardar.', 'error');
@@ -1787,24 +1822,23 @@ async function handleSaveCategory(e) {
 }
 
 function askDeleteCategory(idCat) {
-  const c = ((adminStoreData && adminStoreData.categorias) || []).find((x) => x.id === idCat);
+  const cats = (adminStoreData && adminStoreData.categorias) || [];
+  const c = cats.find((x) => x.id === idCat);
   const n = ((adminStoreData && adminStoreData.productos) || []).filter((p) => p.idCat === idCat).length;
   const extra = n ? ` Tiene ${n} producto(s); quedarán sin categoría.` : '';
   openConfirmDialog('Eliminar categoría', `¿Eliminar la categoría "${c ? c.nombre : ''}"?${extra}`, async () => {
-    setLoading(true, 'Eliminando...');
+    const idx = cats.indexOf(c);
+    if (idx >= 0) cats.splice(idx, 1);
+    renderAdminCategoriesGrid();
     try {
       const res = await apiPost({ action: 'admin_delete_category', slug: activeAdminSlug, idCat });
-      if (res.ok) {
-        invalidateStore(activeAdminSlug);
-        await refreshAdminStoreData();
-        showToast('Categoría eliminada.', 'success');
-      } else {
-        showToast(res.error || 'No se pudo eliminar.', 'error');
-      }
+      if (!res.ok) throw new Error(res.error || 'No se pudo eliminar.');
+      invalidateStore(activeAdminSlug);
+      showToast('Categoría eliminada.', 'success');
     } catch (err) {
-      showToast('Error de conexión.', 'error');
-    } finally {
-      setLoading(false);
+      if (c && idx >= 0) cats.splice(idx, 0, c);
+      renderAdminCategoriesGrid();
+      showToast(err.message || 'No se pudo eliminar. Inténtalo de nuevo.', 'error');
     }
   });
 }
@@ -1979,7 +2013,18 @@ async function handleSaveStoreConfig(e) {
     const res = await apiPost(payload);
     if (res.ok) {
       invalidateStore(activeAdminSlug);
-      await refreshAdminStoreData();
+      // Se actualiza la configuración localmente (sin volver a descargar la tienda)
+      Object.assign(adminStoreData.config, {
+        nombre: payload.nombre || adminStoreData.config.nombre,
+        slogan: payload.slogan,
+        whatsapp: payload.whatsapp,
+        colorPrimario: payload.colorPrimario,
+        colorAcento: payload.colorAcento,
+        colorFondo: payload.colorFondo,
+        logoUrl: payload.logoUrl,
+        bannerUrl: payload.bannerUrl,
+        redes: payload.redes
+      });
       applyStoreTheme(adminStoreData.config);
       $('adminStoreHeading').textContent = adminStoreData.config.nombre;
       showToast('Cambios guardados.', 'success');

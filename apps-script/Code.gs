@@ -115,8 +115,15 @@ function doGet(e) {
   }
 }
 
+const ACCIONES_ESCRITURA = [
+  'sa_create_store', 'sa_update_password', 'sa_toggle_status', 'sa_delete_store',
+  'admin_save_config', 'admin_save_category', 'admin_delete_category',
+  'admin_save_product', 'admin_toggle_product', 'admin_delete_product'
+];
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let locked = false;
   try {
     const payload = JSON.parse(e.postData.contents || '{}');
     const action = String(payload.action || '');
@@ -136,8 +143,12 @@ function doPost(e) {
       return jsonResponse({ ok: false, authError: true, error: 'Sesión expirada o inválida. Vuelve a iniciar sesión.' });
     }
 
-    // Bloqueo de concurrencia para escrituras seguras
-    lock.waitLock(15000);
+    // Bloqueo de concurrencia solo para acciones que escriben en la hoja.
+    // Leer (panel, lista de tiendas) y subir fotos a Drive no hacen fila.
+    if (ACCIONES_ESCRITURA.indexOf(action) !== -1) {
+      lock.waitLock(15000);
+      locked = true;
+    }
 
     // --- RUTAS EXCLUSIVAS DE SUPER ADMINISTRADOR ---
     if (action.startsWith('sa_')) {
@@ -169,7 +180,7 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message });
   } finally {
-    lock.releaseLock();
+    if (locked) lock.releaseLock();
   }
 }
 
