@@ -1,0 +1,27 @@
+# Comprueba que assets/app.css esté regenerado tras cambiar clases de Tailwind.
+name: Verificar estilos
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['index.html', 'assets/**', 'src/**', 'tailwind.config.js', 'package*.json']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Los archivos generados deben estar actualizados
+        run: |
+          if ! git diff --quiet -- assets; then
+            git --no-pager diff --stat -- assets
+            echo "::error::Ejecuta 'npm run build' y sube los cambios de assets/"
+            exit 1
+          fi

@@ -1,0 +1,58 @@
+# Cataloko · Plataforma multi-tienda
+
+Catálogos online con pedidos por WhatsApp. Cada tienda tiene su enlace propio: `cataloko.net.pe/<tienda>`.
+
+| Parte | Dónde vive | Cómo se publica |
+|---|---|---|
+| Página web (tienda, intranet, super admin) | `index.html`, `assets/` | **Automático**: Cloudflare Pages publica cada cambio en `main` |
+| Backend (API) | `apps-script/Code.gs` | **Automático**: GitHub Actions lo sube a Apps Script y actualiza el mismo despliegue (la URL no cambia) |
+| Datos | Google Sheets “PROYECTO - CATALOKO” | Se editan desde la intranet |
+| Imágenes | Google Drive (`Plataforma_Tiendas_Imagenes/<tienda>`) | Se suben desde la intranet |
+
+**Regla de oro:** todo cambio se hace en este repositorio. No edites el código en el editor de Apps Script ni subas archivos a Cloudflare a mano, porque la siguiente publicación automática los sobrescribiría.
+
+## Estructura
+
+```
+index.html              Estructura de la página
+assets/config.js        ⚙️ Configuración: URL de la API, marca, dominio, código de país
+assets/app.js           Lógica del frontend
+assets/app.css          Estilos compilados (generado, no editar)
+assets/vendor/icons.js  Íconos usados (generado, no editar)
+src/styles.css          Estilos fuente (Tailwind)
+apps-script/            Backend de Google Apps Script
+.github/workflows/      Publicación automática y verificaciones
+```
+
+## Hacer cambios
+
+```bash
+npm install
+npm run build      # regenera assets/app.css y assets/vendor/icons.js
+```
+
+Si cambias clases de Tailwind en `index.html` o `assets/app.js`, ejecuta `npm run build` y sube también `assets/`. La verificación de GitHub avisa si se te olvidó.
+
+Para probar en local: `npx serve .` y abre `http://localhost:3000/?tienda=guisela`.
+
+## Configuración única de la publicación automática del backend
+
+1. **Activa la API de Apps Script** en tu cuenta: https://script.google.com/home/usersettings → “API de Google Apps Script” → Activada.
+2. **Obtén tus credenciales de clasp** (una sola vez, en tu computadora):
+   ```bash
+   npx @google/clasp@3.4.1 login
+   ```
+   Esto crea el archivo `~/.clasprc.json` (en Windows: `C:\Users\<tú>\.clasprc.json`).
+3. En GitHub → *Settings → Secrets and variables → Actions*:
+   - **Secret** `CLASPRC_JSON`: pega el contenido completo de `.clasprc.json`.
+   - **Variable** `APPS_SCRIPT_ID`: en el editor de Apps Script (Extensiones → Apps Script desde la hoja) → ⚙️ Configuración del proyecto → “ID de la secuencia de comandos”.
+   - **Variable** `APPS_SCRIPT_DEPLOYMENT_ID`: la parte `AKfycb…` de la `API_URL` en `assets/config.js`.
+4. En GitHub → *Actions* → “Publicar Apps Script” → **Run workflow** para la primera publicación.
+
+Desde ese momento, cada cambio en `apps-script/` que llegue a `main` se publica solo.
+
+> `clasp push` reemplaza todos los archivos del proyecto de Apps Script por los de `apps-script/`. Si agregaste archivos en el editor de Apps Script, cópialos antes a esta carpeta.
+
+## Dominio
+
+`cataloko.net.pe` (registrado en punto.pe) usa los DNS de Cloudflare. En Cloudflare → Workers & Pages → `plataforma-multitienda` → Custom domains, agrega `cataloko.net.pe` y `www.cataloko.net.pe`.

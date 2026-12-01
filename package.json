@@ -1,0 +1,17 @@
+{
+  "name": "plataforma-multitienda",
+  "private": true,
+  "description": "Cataloko: catálogos online multi-tienda (Cloudflare Pages + Google Apps Script)",
+  "scripts": {
+    "build": "npm run build:css && npm run build:vendor",
+    "build:css": "tailwindcss -i ./src/styles.css -o ./assets/app.css --minify",
+    "build:vendor": "node scripts/gen-icons.js && esbuild src/icons.js --bundle --minify --format=iife --outfile=assets/vendor/icons.js",
+    "dev:css": "tailwindcss -i ./src/styles.css -o ./assets/app.css --watch"
+  },
+  "devDependencies": {
+    "@google/clasp": "3.4.1",
+    "esbuild": "0.28.2",
+    "lucide": "1.76.0",
+    "tailwindcss": "3.4.19"
+  }
+}

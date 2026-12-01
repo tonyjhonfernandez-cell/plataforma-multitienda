@@ -2,271 +2,184 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Plataforma Tiendas Online</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Cataloko · Catálogos online con pedidos por WhatsApp</title>
+  <meta name="description" content="Catálogo online con pedidos directos por WhatsApp.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Cataloko">
+  <meta property="og:title" content="Cataloko · Catálogos online">
+  <meta property="og:description" content="Mira el catálogo y haz tu pedido por WhatsApp.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F4C81'/%3E%3Cpath d='M20 26h24l-2 22H22z' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M26 26v-3a6 6 0 0 1 12 0v3' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 
-  <!-- Tipografía geométrica Sans-Serif (sin fuentes cursivas) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://lh3.googleusercontent.com">
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Iconos Lucide -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            display: ['Plus Jakarta Sans', 'sans-serif'],
-          }
-        }
-      }
-    };
-  </script>
-
-  <style>
-    :root {
-      --color-primary: #0F4C81;
-      --color-accent: #E11D48;
-      --color-bg: #F8FAFC;
-    }
-
-    body {
-      background-color: var(--color-bg);
-      color: #0F172A;
-      font-family: 'Inter', sans-serif;
-      transition: background-color 0.25s ease;
-    }
-
-    h1, h2, h3, h4, .font-display {
-      font-family: 'Plus Jakarta Sans', sans-serif;
-    }
-
-    .glass-nav {
-      background: rgba(255, 255, 255, 0.86);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-    }
-
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-    .btn-primary {
-      background-color: var(--color-primary);
-      color: #ffffff;
-      transition: filter 0.2s ease, transform 0.15s ease;
-    }
-    .btn-primary:hover { filter: brightness(1.08); }
-    .btn-primary:active { transform: scale(0.98); }
-
-    .text-primary-dyn { color: var(--color-primary); }
-    .border-primary-dyn { border-color: var(--color-primary); }
-    .bg-primary-dyn { background-color: var(--color-primary); }
-    .bg-accent-dyn { background-color: var(--color-accent); }
-    .text-accent-dyn { color: var(--color-accent); }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .animate-fade { animation: fadeIn 0.22s ease-out forwards; }
-
-    @keyframes popBadge {
-      0% { transform: scale(1); }
-      50% { transform: scale(1.28); }
-      100% { transform: scale(1); }
-    }
-    .pop-badge { animation: popBadge 0.28s ease; }
-  </style>
+  <link rel="stylesheet" href="/assets/app.css">
 </head>
-<body class="min-h-screen flex flex-col antialiased">
+<body class="flex min-h-screen flex-col">
 
-  <!-- ==================== NOTIFICACIONES TOAST ==================== -->
-  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[110] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+  <!-- Notificaciones -->
+  <div id="toastContainer" class="pointer-events-none fixed inset-x-0 top-3 z-[110] mx-auto flex w-[92%] max-w-sm flex-col items-center gap-2" aria-live="polite"></div>
 
-  <!-- ==================== OVERLAY DE CARGA GLOBAL ==================== -->
-  <div id="globalLoading" class="hidden fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl px-5 py-4 shadow-xl border border-slate-200 flex items-center gap-3">
-      <div class="w-5 h-5 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin"></div>
+  <!-- Carga global -->
+  <div id="globalLoading" class="is-hidden fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-[2px]">
+    <div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-lift">
+      <div class="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-900"></div>
       <span id="globalLoadingText" class="text-sm font-semibold text-slate-800">Procesando...</span>
     </div>
   </div>
 
-  <!-- ==================== MODO 1: TIENDA PÚBLICA ==================== -->
-  <div id="storeMode" class="flex-1 flex flex-col">
-    <!-- Barra Superior Sticky -->
-    <header class="sticky top-0 z-40 glass-nav border-b border-slate-200/75">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between h-16 sm:h-20 gap-3">
-          <button onclick="scrollToTop()" class="flex items-center gap-2.5 text-left shrink-0 focus:outline-none">
-            <div id="navBrandContainer" class="flex items-center gap-2.5"></div>
+  <!-- ==================== TIENDA PÚBLICA ==================== -->
+  <div id="storeMode" class="flex flex-1 flex-col">
+    <header id="storeHeader" class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-lg">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="flex h-16 items-center justify-between gap-3">
+          <a href="#" onclick="scrollToTop(event)" id="navBrandContainer" class="flex min-w-0 items-center gap-2.5" aria-label="Inicio"></a>
+
+          <div id="searchDesktopWrap" class="mx-4 hidden max-w-md flex-1 md:block">
+            <label class="relative block">
+              <span class="sr-only">Buscar productos</span>
+              <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+              <input id="searchDesktop" type="search" placeholder="Buscar productos..." oninput="handleSearchInput(this.value)" class="input rounded-full bg-slate-100/80 pl-10 focus:bg-white">
+            </label>
+          </div>
+
+          <button id="headerCartBtn" onclick="openCartDrawer()" class="btn-primary relative h-10 shrink-0 rounded-full px-4 text-sm" aria-label="Ver pedido">
+            <i data-lucide="shopping-bag" class="h-4 w-4"></i>
+            <span class="hidden sm:inline">Mi pedido</span>
+            <span id="cartBadge" class="is-hidden -mr-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1.5 text-xs font-bold text-on-accent">0</span>
           </button>
-
-          <!-- Buscador Desktop -->
-          <div class="hidden md:flex flex-1 max-w-md mx-4">
-            <div class="relative w-full">
-              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input id="searchDesktop" type="text" placeholder="Buscar productos en esta tienda..."
-                oninput="handleSearchInput(this.value)"
-                class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-100/85 border border-slate-200/80 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-slate-300 transition">
-            </div>
-          </div>
-
-          <!-- Botones Derecha -->
-          <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button onclick="openLoginModal()"
-              class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 rounded-xl transition">
-              <i data-lucide="lock" class="w-4 h-4"></i>
-              <span class="hidden sm:inline">Intranet</span>
-            </button>
-
-            <button onclick="openCartDrawer()"
-              class="relative inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl btn-primary shadow-sm text-sm font-semibold">
-              <i data-lucide="shopping-bag" class="w-4 h-4"></i>
-              <span class="hidden sm:inline">Carrito</span>
-              <span id="cartBadge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-bold rounded-full bg-accent-dyn text-white">0</span>
-            </button>
-          </div>
         </div>
 
-        <!-- Buscador Móvil -->
-        <div class="md:hidden pb-3">
-          <div class="relative w-full">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="searchMobile" type="text" placeholder="Buscar productos..."
-              oninput="handleSearchInput(this.value)"
-              class="w-full pl-10 pr-4 py-2 text-sm bg-slate-100/90 border border-slate-200 rounded-xl focus:outline-none focus:bg-white">
-          </div>
+        <div id="searchMobileWrap" class="pb-3 md:hidden">
+          <label class="relative block">
+            <span class="sr-only">Buscar productos</span>
+            <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+            <input id="searchMobile" type="search" placeholder="Buscar productos..." oninput="handleSearchInput(this.value)" class="input rounded-full bg-slate-100/80 py-2 pl-10 focus:bg-white">
+          </label>
         </div>
       </div>
     </header>
 
-    <!-- Selector Rápido de Tienda / Slug (cuando no hay slug o para probar cualquiera) -->
-    <div id="slugSwitcherBar" class="bg-slate-900 text-slate-200 text-xs py-2 px-4 border-b border-slate-800">
-      <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
-          <i data-lucide="link-2" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>
-          <span>Tienda actual: <strong id="currentSlugBadge" class="text-white font-mono">ninguna</strong></span>
+    <!-- Bienvenida / Cargando / Error -->
+    <div id="storeStatusBox" class="is-hidden mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6"></div>
+
+    <!-- Contenido de la tienda -->
+    <div id="storeContent" class="is-hidden flex flex-1 flex-col">
+      <section id="heroContainer" class="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 sm:pt-8"></section>
+
+      <section id="categorySection" class="sticky top-[7.25rem] z-30 mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 md:top-16">
+        <div class="-mx-4 bg-page/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+          <div id="categoryChips" class="no-scrollbar flex items-center gap-2 overflow-x-auto"></div>
         </div>
-        <form onsubmit="handleQuickSlugSubmit(event)" class="flex items-center gap-1.5">
-          <input id="quickSlugInput" type="text" placeholder="slug de tienda (ej. ana-shop)"
-            class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-sky-400 w-44 sm:w-52">
-          <button type="submit" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">
-            Ir
-          </button>
-        </form>
-      </div>
-    </div>
-
-    <!-- Estado de Carga / Error / Bienvenida sin Slug -->
-    <div id="storeStatusBox" class="hidden max-w-2xl mx-auto w-full px-4 py-14 text-center"></div>
-
-    <!-- Contenido Activo de la Tienda -->
-    <div id="storeContent" class="hidden flex-1 flex flex-col">
-      <!-- Hero / Portada -->
-      <section id="heroContainer" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-3"></section>
-
-      <!-- Categorías -->
-      <section class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5">
-        <div class="flex items-center justify-between mb-3.5">
-          <h2 class="text-lg sm:text-xl font-display font-bold text-slate-900">Categorías</h2>
-          <span id="storeProductCount" class="text-xs sm:text-sm text-slate-500 font-medium"></span>
-        </div>
-        <div id="categoryChips" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-2"></div>
       </section>
 
-      <!-- Grilla de Productos -->
-      <main id="catalogGridSection" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 flex-1">
-        <div id="storeProductGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-6"></div>
+      <main id="catalogGridSection" class="mx-auto w-full max-w-6xl flex-1 scroll-mt-32 px-4 pb-28 pt-4 sm:px-6">
+        <div class="mb-4 flex items-baseline justify-between">
+          <h2 id="catalogTitle" class="text-lg font-bold text-slate-900 sm:text-xl">Catálogo</h2>
+          <span id="storeProductCount" class="text-sm font-medium text-slate-500"></span>
+        </div>
+        <div id="storeProductGrid" class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"></div>
       </main>
     </div>
 
-    <!-- Footer -->
-    <footer class="bg-white border-t border-slate-200/80 mt-auto">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div id="footerBrandContainer" class="flex items-center gap-2.5"></div>
-        <div id="footerSocialLinks" class="flex items-center gap-3 text-xs font-medium text-slate-600"></div>
-        <button onclick="openLoginModal()" class="text-xs font-medium text-slate-500 hover:text-slate-900 underline underline-offset-4">
-          Acceso Intranet / Super Admin
-        </button>
+    <footer class="mt-auto border-t border-slate-200/70 bg-white">
+      <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <div class="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div class="max-w-sm space-y-2">
+            <div id="footerBrandContainer" class="flex items-center gap-2.5"></div>
+            <p id="footerSlogan" class="text-sm text-slate-500"></p>
+          </div>
+          <div id="footerContact" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+        <div class="mt-8 flex flex-col-reverse items-center justify-between gap-3 border-t border-slate-100 pt-5 text-xs text-slate-400 sm:flex-row">
+          <p id="footerCredit"></p>
+          <button onclick="openLoginModal()" class="font-medium text-slate-400 underline-offset-4 hover:text-slate-700 hover:underline">Acceso para tiendas</button>
+        </div>
       </div>
     </footer>
+
+    <!-- Barra flotante del pedido -->
+    <div id="floatingCartBar" class="is-hidden fixed inset-x-0 bottom-0 z-40 px-4 pb-safe pt-3">
+      <button onclick="openCartDrawer()" class="btn-primary mx-auto flex w-full max-w-md justify-between rounded-2xl px-5 py-3.5 text-sm shadow-lift">
+        <span class="flex items-center gap-2">
+          <i data-lucide="shopping-bag" class="h-5 w-5"></i>
+          Ver mi pedido · <span id="floatingCartCount">0</span>
+        </span>
+        <span id="floatingCartTotal" class="font-display text-base font-extrabold">S/ 0.00</span>
+      </button>
+    </div>
   </div>
 
-  <!-- ==================== MODO 2: INTRANET DE TIENDA ==================== -->
-  <div id="storeAdminMode" class="hidden flex-1 flex flex-col bg-slate-50 min-h-screen">
-    <header class="sticky top-0 z-40 bg-white border-b border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-primary-dyn text-white flex items-center justify-center shrink-0">
-            <i data-lucide="store" class="w-5 h-5"></i>
+  <!-- ==================== INTRANET DE TIENDA ==================== -->
+  <div id="storeAdminMode" class="is-hidden flex min-h-screen flex-1 flex-col bg-slate-50">
+    <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
+            <i data-lucide="store" class="h-5 w-5"></i>
           </div>
           <div class="min-w-0">
-            <h1 id="adminStoreHeading" class="font-display font-bold text-sm sm:text-base text-slate-900 truncate">Intranet de Tienda</h1>
-            <p class="text-[11px] text-slate-500 font-mono truncate">/<span id="adminStoreSlugLabel"></span></p>
+            <h1 id="adminStoreHeading" class="truncate text-sm font-bold text-slate-900 sm:text-base">Mi tienda</h1>
+            <p class="truncate text-[11px] text-slate-500">Panel de administración</p>
           </div>
         </div>
-
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="btnBackToSuperAdmin" onclick="returnToSuperAdmin()" class="hidden px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
-            Super Admin
+        <div class="flex shrink-0 items-center gap-2">
+          <button id="btnBackToSuperAdmin" onclick="returnToSuperAdmin()" class="is-hidden btn h-9 bg-amber-100 px-3 text-xs text-amber-900 hover:bg-amber-200">
+            <i data-lucide="arrow-left" class="h-4 w-4"></i><span class="hidden sm:inline">Super Admin</span>
           </button>
-          <button onclick="openPublicStoreSlug(activeAdminSlug)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl btn-primary text-xs sm:text-sm font-semibold">
-            <i data-lucide="external-link" class="w-4 h-4"></i>
-            <span>Ver Tienda</span>
+          <button onclick="openPublicStoreSlug(activeAdminSlug)" class="btn-primary h-9 px-3 text-xs sm:text-sm">
+            <i data-lucide="external-link" class="h-4 w-4"></i><span class="hidden sm:inline">Ver tienda</span>
           </button>
-          <button onclick="logoutSession()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-            <span class="hidden sm:inline">Salir</span>
+          <button onclick="logoutSession()" class="btn h-9 bg-rose-50 px-3 text-xs text-rose-600 hover:bg-rose-100" title="Cerrar sesión">
+            <i data-lucide="log-out" class="h-4 w-4"></i><span class="hidden sm:inline">Salir</span>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Pestañas Intranet -->
-    <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6">
-      <div class="inline-flex p-1 bg-slate-200/75 rounded-xl gap-1 overflow-x-auto max-w-full">
-        <button onclick="switchStoreAdminTab('products')" id="saTabProducts" class="px-4 py-2 text-sm font-semibold rounded-lg transition flex items-center gap-2 whitespace-nowrap">
-          <i data-lucide="package" class="w-4 h-4"></i> Productos
-        </button>
-        <button onclick="switchStoreAdminTab('categories')" id="saTabCategories" class="px-4 py-2 text-sm font-semibold rounded-lg transition flex items-center gap-2 whitespace-nowrap">
-          <i data-lucide="tags" class="w-4 h-4"></i> Categorías
-        </button>
-        <button onclick="switchStoreAdminTab('config')" id="saTabConfig" class="px-4 py-2 text-sm font-semibold rounded-lg transition flex items-center gap-2 whitespace-nowrap">
-          <i data-lucide="palette" class="w-4 h-4"></i> Apariencia y Datos
-        </button>
-      </div>
-    </div>
-
-    <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
-      <!-- Tab Productos -->
-      <div id="panelStoreProducts" class="animate-fade">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div>
-            <h2 class="text-lg font-display font-bold text-slate-900">Productos de la Tienda</h2>
-            <p class="text-xs text-slate-500">Gestiona precios, descripciones, múltiples fotos y disponibilidad.</p>
-          </div>
-          <button onclick="openProductEditor()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-sm font-semibold shadow-sm">
-            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Producto
-          </button>
+    <div class="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
+      <!-- Enlace para compartir -->
+      <div class="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <p class="text-xs font-semibold text-slate-500">Enlace de tu tienda</p>
+          <p id="adminStoreLink" class="truncate font-mono text-sm font-semibold text-slate-900"></p>
         </div>
+        <div class="flex shrink-0 gap-2">
+          <button onclick="copyStoreLink(activeAdminSlug)" class="btn-soft h-9 px-3 text-xs"><i data-lucide="copy" class="h-4 w-4"></i> Copiar</button>
+          <button onclick="shareStoreLink(activeAdminSlug)" class="btn-whatsapp h-9 px-3 text-xs"><i data-lucide="share-2" class="h-4 w-4"></i> Compartir</button>
+        </div>
+      </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
+      <div class="no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/70 p-1">
+        <button onclick="switchStoreAdminTab('products')" id="saTabProducts" class="tab"><i data-lucide="package" class="h-4 w-4"></i> Productos</button>
+        <button onclick="switchStoreAdminTab('categories')" id="saTabCategories" class="tab"><i data-lucide="tags" class="h-4 w-4"></i> Categorías</button>
+        <button onclick="switchStoreAdminTab('config')" id="saTabConfig" class="tab"><i data-lucide="palette" class="h-4 w-4"></i> Apariencia y datos</button>
+      </div>
+
+      <!-- Productos -->
+      <div id="panelStoreProducts" class="animate-fade">
+        <div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Productos</h2>
+            <p class="text-xs text-slate-500">Precios, fotos y disponibilidad. Toca el estado para marcar un producto como agotado.</p>
+          </div>
+          <button onclick="openProductEditor()" class="btn-primary px-4 py-2.5 text-sm"><i data-lucide="plus" class="h-4 w-4"></i> Nuevo producto</button>
+        </div>
+        <div class="card overflow-hidden">
+          <div class="relative overflow-x-auto">
+            <table class="w-full border-collapse text-left">
               <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  <th class="py-3.5 px-4">Producto</th>
-                  <th class="py-3.5 px-4">Categoría</th>
-                  <th class="py-3.5 px-4">Precio</th>
-                  <th class="py-3.5 px-4 text-center">Fotos</th>
-                  <th class="py-3.5 px-4 text-center">Estado</th>
-                  <th class="py-3.5 px-4 text-right">Acciones</th>
+                <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 pl-3 pr-1 sm:px-4">Producto</th>
+                  <th class="hidden px-4 py-3 md:table-cell">Categoría</th>
+                  <th class="hidden px-4 py-3 sm:table-cell">Precio</th>
+                  <th class="hidden px-4 py-3 text-center sm:table-cell">Estado</th>
+                  <th class="px-4 py-3 text-right"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody id="storeAdminProductRows" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -275,235 +188,173 @@
         </div>
       </div>
 
-      <!-- Tab Categorías -->
-      <div id="panelStoreCategories" class="hidden animate-fade">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm h-fit">
-            <h3 class="font-display font-bold text-slate-900 mb-1">Nueva Categoría</h3>
-            <p class="text-xs text-slate-500 mb-4">Crea tipos de productos para filtrar en tu tienda.</p>
+      <!-- Categorías -->
+      <div id="panelStoreCategories" class="is-hidden animate-fade">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <div class="card h-fit p-5">
+            <h3 class="font-bold text-slate-900">Nueva categoría</h3>
+            <p class="mb-4 text-xs text-slate-500">Sirven para que tus clientes filtren el catálogo.</p>
             <form onsubmit="handleSaveCategory(event)" class="space-y-3.5">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre de categoría *</label>
-                <input id="catNameInput" type="text" required placeholder="Ej. Perfumes, Accesorios"
-                  class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
+                <label for="catNameInput" class="label">Nombre *</label>
+                <input id="catNameInput" type="text" required placeholder="Ej. Perfumes, Accesorios" class="input">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Orden de aparición</label>
-                <input id="catOrderInput" type="number" min="1" value="1"
-                  class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
+                <label for="catOrderInput" class="label">Orden de aparición</label>
+                <input id="catOrderInput" type="number" min="1" value="1" class="input">
               </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl btn-primary text-sm font-semibold">Guardar Categoría</button>
+              <button type="submit" class="btn-primary w-full py-2.5 text-sm">Guardar categoría</button>
             </form>
           </div>
-
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-            <h3 class="font-display font-bold text-slate-900 mb-4">Categorías Registradas</h3>
-            <div id="storeAdminCategoryList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          <div class="card p-5 lg:col-span-2">
+            <h3 class="mb-4 font-bold text-slate-900">Tus categorías</h3>
+            <div id="storeAdminCategoryList" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
           </div>
         </div>
       </div>
 
-      <!-- Tab Apariencia y Datos -->
-      <div id="panelStoreConfig" class="hidden animate-fade">
-        <form onsubmit="handleSaveStoreConfig(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <!-- Colores y Marca Visual -->
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-5">
+      <!-- Apariencia y datos -->
+      <div id="panelStoreConfig" class="is-hidden animate-fade">
+        <form onsubmit="handleSaveStoreConfig(event)" class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div class="card space-y-5 p-5 sm:p-6">
             <div>
-              <h3 class="font-display font-bold text-slate-900">Colores, Logo y Portada</h3>
-              <p class="text-xs text-slate-500">El logo y el banner son opcionales. Los cambios se guardan en Google Sheets/Drive.</p>
+              <h3 class="font-bold text-slate-900">Colores, logo y portada</h3>
+              <p class="text-xs text-slate-500">El logo y la portada son opcionales.</p>
             </div>
-
-            <!-- Paletas Rápidas -->
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-2">Paletas rápidas</label>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="setConfigColorInputs('#0F4C81','#E11D48','#F8FAFC')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5">
-                  <span class="w-3.5 h-3.5 rounded-full bg-[#0F4C81]"></span> Azul
-                </button>
-                <button type="button" onclick="setConfigColorInputs('#065F46','#D97706','#F6FBF9')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5">
-                  <span class="w-3.5 h-3.5 rounded-full bg-[#065F46]"></span> Esmeralda
-                </button>
-                <button type="button" onclick="setConfigColorInputs('#701A75','#EC4899','#FDF8FC')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5">
-                  <span class="w-3.5 h-3.5 rounded-full bg-[#701A75]"></span> Vino / Rosa
-                </button>
-                <button type="button" onclick="setConfigColorInputs('#9A3412','#EA580C','#FFFBF7')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5">
-                  <span class="w-3.5 h-3.5 rounded-full bg-[#9A3412]"></span> Terracota
-                </button>
-              </div>
+              <span class="label">Paletas rápidas</span>
+              <div id="palettePresets" class="flex flex-wrap gap-2"></div>
             </div>
-
             <div class="grid grid-cols-3 gap-3">
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Principal</label>
-                <input id="cfgColorPrimary" type="color" class="w-full h-9 rounded cursor-pointer border-0 bg-transparent">
-              </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Acento</label>
-                <input id="cfgColorAccent" type="color" class="w-full h-9 rounded cursor-pointer border-0 bg-transparent">
-              </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fondo</label>
-                <input id="cfgColorBg" type="color" class="w-full h-9 rounded cursor-pointer border-0 bg-transparent">
-              </div>
+              <label class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span class="mb-1 block text-[11px] font-semibold text-slate-600">Principal</span>
+                <input id="cfgColorPrimary" type="color" oninput="previewConfigColors()" class="h-9 w-full cursor-pointer rounded border-0 bg-transparent">
+              </label>
+              <label class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span class="mb-1 block text-[11px] font-semibold text-slate-600">Acento</span>
+                <input id="cfgColorAccent" type="color" oninput="previewConfigColors()" class="h-9 w-full cursor-pointer rounded border-0 bg-transparent">
+              </label>
+              <label class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span class="mb-1 block text-[11px] font-semibold text-slate-600">Fondo</span>
+                <input id="cfgColorBg" type="color" oninput="previewConfigColors()" class="h-9 w-full cursor-pointer rounded border-0 bg-transparent">
+              </label>
             </div>
+            <div id="cfgColorPreview" class="rounded-xl border border-slate-200 p-4"></div>
 
-            <!-- Logo Opcional -->
-            <div class="border-t border-slate-100 pt-4 space-y-4">
+            <div class="space-y-4 border-t border-slate-100 pt-4">
               <div>
-                <div class="flex items-center justify-between mb-1.5">
-                  <label class="text-xs font-semibold text-slate-700">Logo (Opcional)</label>
-                  <button type="button" onclick="clearBrandAsset('logo')" class="text-xs text-rose-600 hover:underline font-medium">Quitar logo</button>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <span class="label mb-0">Logo</span>
+                  <button type="button" onclick="clearBrandAsset('logo')" class="text-xs font-medium text-rose-600 hover:underline">Quitar</button>
                 </div>
                 <div class="flex items-center gap-3">
-                  <div id="cfgLogoPreviewBox" class="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0"></div>
-                  <input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'logo')"
-                    class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
+                  <div id="cfgLogoPreviewBox" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50"></div>
+                  <input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'logo')" class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200">
                 </div>
               </div>
-
-              <!-- Banner Opcional -->
               <div>
-                <div class="flex items-center justify-between mb-1.5">
-                  <label class="text-xs font-semibold text-slate-700">Banner Portada (Opcional)</label>
-                  <button type="button" onclick="clearBrandAsset('banner')" class="text-xs text-rose-600 hover:underline font-medium">Quitar banner</button>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <span class="label mb-0">Portada (horizontal, idealmente 1600×700)</span>
+                  <button type="button" onclick="clearBrandAsset('banner')" class="text-xs font-medium text-rose-600 hover:underline">Quitar</button>
                 </div>
                 <div class="flex items-center gap-3">
-                  <div id="cfgBannerPreviewBox" class="w-20 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0"></div>
-                  <input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'banner')"
-                    class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
+                  <div id="cfgBannerPreviewBox" class="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50"></div>
+                  <input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'banner')" class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200">
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Información y WhatsApp -->
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-5">
+          <div class="card flex flex-col justify-between space-y-5 p-5 sm:p-6">
             <div class="space-y-4">
               <div>
-                <h3 class="font-display font-bold text-slate-900">Datos de Contacto y Portada</h3>
-                <p class="text-xs text-slate-500">Configura tu WhatsApp para recibir pedidos y los textos principales.</p>
+                <h3 class="font-bold text-slate-900">Datos de la tienda</h3>
+                <p class="text-xs text-slate-500">Los pedidos llegarán a este WhatsApp.</p>
               </div>
-
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre de la tienda *</label>
-                <input id="cfgNameInput" type="text" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
+                <label for="cfgNameInput" class="label">Nombre de la tienda *</label>
+                <input id="cfgNameInput" type="text" required class="input">
               </div>
-
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Slogan / Subtítulo de portada</label>
-                <textarea id="cfgSloganInput" rows="2" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300"></textarea>
+                <label for="cfgSloganInput" class="label">Frase de portada</label>
+                <textarea id="cfgSloganInput" rows="2" class="input"></textarea>
               </div>
-
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Número de WhatsApp (código de país + número)</label>
-                <input id="cfgWhatsappInput" type="text" placeholder="51987654321" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-slate-300">
+                <label for="cfgWhatsappInput" class="label">WhatsApp</label>
+                <input id="cfgWhatsappInput" type="tel" inputmode="numeric" placeholder="51987654321" class="input font-mono">
+                <p class="mt-1 text-[11px] text-slate-500">Con código de país. Si escribes solo 9 dígitos se agrega el 51 automáticamente.</p>
               </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-700 mb-1">Instagram (URL opcional)</label>
-                  <input id="cfgSocialIg" type="url" placeholder="https://instagram.com/..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl">
+                  <label for="cfgSocialIg" class="label">Instagram</label>
+                  <input id="cfgSocialIg" type="url" placeholder="https://instagram.com/..." class="input">
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-700 mb-1">Facebook / TikTok (URL opcional)</label>
-                  <input id="cfgSocialFb" type="url" placeholder="https://facebook.com/..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl">
+                  <label for="cfgSocialFb" class="label">Facebook / TikTok</label>
+                  <input id="cfgSocialFb" type="url" placeholder="https://facebook.com/..." class="input">
                 </div>
               </div>
             </div>
-
-            <button type="submit" class="w-full py-3 rounded-xl btn-primary text-sm font-bold shadow-sm flex items-center justify-center gap-2">
-              <i data-lucide="save" class="w-4 h-4"></i> Guardar Cambios
-            </button>
+            <button type="submit" class="btn-primary w-full py-3 text-sm"><i data-lucide="save" class="h-4 w-4"></i> Guardar cambios</button>
           </div>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODO 3: SUPER ADMINISTRADOR ==================== -->
-  <div id="superAdminMode" class="hidden flex-1 flex flex-col bg-slate-50 min-h-screen">
-    <header class="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+  <!-- ==================== SUPER ADMINISTRADOR ==================== -->
+  <div id="superAdminMode" class="is-hidden flex min-h-screen flex-1 flex-col bg-slate-50">
+    <header class="sticky top-0 z-40 border-b border-slate-800 bg-slate-900 text-white">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center font-bold">
-            <i data-lucide="shield" class="w-5 h-5"></i>
-          </div>
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500 text-slate-950"><i data-lucide="shield" class="h-5 w-5"></i></div>
           <div>
-            <h1 class="font-display font-bold text-sm sm:text-base leading-tight">Super Administrador</h1>
-            <p class="text-[11px] text-slate-400">Gestión global de tiendas, usuarios y contraseñas</p>
+            <h1 class="text-sm font-bold leading-tight sm:text-base">Super Administrador</h1>
+            <p class="text-[11px] text-slate-400">Tiendas, usuarios y contraseñas</p>
           </div>
         </div>
-
         <div class="flex items-center gap-2">
-          <button onclick="loadSuperAdminStores()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">Actualizar</span>
-          </button>
-          <button onclick="logoutSession()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-            <span>Salir</span>
-          </button>
+          <button onclick="loadSuperAdminStores()" class="btn h-9 bg-slate-800 px-3 text-xs text-white hover:bg-slate-700"><i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i><span class="hidden sm:inline">Actualizar</span></button>
+          <button onclick="logoutSession()" class="btn-danger h-9 px-3 text-xs"><i data-lucide="log-out" class="h-3.5 w-3.5"></i> Salir</button>
         </div>
       </div>
     </header>
 
-    <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
-      <!-- Crear Nueva Tienda / Emprendedora -->
-      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm">
+    <div class="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6">
+      <div class="card p-5 sm:p-6">
         <div class="mb-4">
-          <h2 class="text-lg font-display font-bold text-slate-900">Crear Nueva Tienda / Emprendedora</h2>
-          <p class="text-xs text-slate-500">Genera su ruta <code class="font-mono">/slug</code>, su usuario de intranet, contraseña encriptada y carpeta en Google Drive.</p>
+          <h2 class="text-lg font-bold text-slate-900">Crear nueva tienda</h2>
+          <p class="text-xs text-slate-500">Genera su enlace <code id="saSlugExample" class="font-mono"></code>, su usuario y su carpeta en Google Drive.</p>
         </div>
-
-        <form onsubmit="handleCreateStore(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
+        <form onsubmit="handleCreateStore(event)" class="grid grid-cols-1 items-end gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div><label for="saSlugInput" class="label">Enlace (slug) *</label><input id="saSlugInput" type="text" required placeholder="perfumes-ana" class="input font-mono"></div>
+          <div><label for="saStoreNameInput" class="label">Nombre de tienda *</label><input id="saStoreNameInput" type="text" required placeholder="Perfumes Ana" class="input"></div>
+          <div><label for="saUserInput" class="label">Usuario *</label><input id="saUserInput" type="text" required placeholder="ana" autocomplete="off" class="input"></div>
+          <div><label for="saPassInput" class="label">Contraseña *</label><input id="saPassInput" type="password" required minlength="4" placeholder="Mín. 4 caracteres" autocomplete="new-password" class="input"></div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">URL / Slug *</label>
-            <input id="saSlugInput" type="text" required placeholder="ej. perfumes-ana"
-              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-slate-300">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre de Tienda *</label>
-            <input id="saStoreNameInput" type="text" required placeholder="Perfumes Ana"
-              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Usuario Intranet *</label>
-            <input id="saUserInput" type="text" required placeholder="ana.admin"
-              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña *</label>
-            <input id="saPassInput" type="password" required minlength="4" placeholder="Mín. 4 caracteres"
-              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">WhatsApp</label>
+            <label for="saWhatsappInput" class="label">WhatsApp</label>
             <div class="flex gap-2">
-              <input id="saWhatsappInput" type="text" placeholder="51999888777"
-                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-slate-300">
-              <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition">
-                Crear
-              </button>
+              <input id="saWhatsappInput" type="tel" placeholder="987654321" class="input font-mono">
+              <button type="submit" class="btn-dark shrink-0 px-4 text-xs">Crear</button>
             </div>
           </div>
         </form>
       </div>
 
-      <!-- Tabla de Cuentas y Tiendas -->
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="font-display font-bold text-slate-900">Usuarios y Tiendas Registradas</h3>
-          <span id="saAccountCounter" class="text-xs text-slate-500 font-medium"></span>
+      <div class="card overflow-hidden">
+        <div class="flex items-center justify-between border-b border-slate-100 p-5">
+          <h3 class="font-bold text-slate-900">Cuentas registradas</h3>
+          <span id="saAccountCounter" class="text-xs font-medium text-slate-500"></span>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
+        <div class="relative overflow-x-auto">
+          <table class="w-full border-collapse text-left">
             <thead>
-              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <th class="py-3.5 px-4">Usuario / Rol</th>
-                <th class="py-3.5 px-4">Tienda / Ruta</th>
-                <th class="py-3.5 px-4 text-center">Productos</th>
-                <th class="py-3.5 px-4 text-center">Estado</th>
-                <th class="py-3.5 px-4 text-right">Acciones</th>
+              <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th class="px-4 py-3">Usuario</th>
+                <th class="px-4 py-3">Tienda</th>
+                <th class="hidden px-4 py-3 text-center sm:table-cell">Productos</th>
+                <th class="px-4 py-3 text-center">Estado</th>
+                <th class="px-4 py-3 text-right"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody id="saAccountsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -513,1736 +364,157 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: INICIO DE SESIÓN ==================== -->
-  <div id="loginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div class="bg-white rounded-3xl max-w-sm w-full p-6 sm:p-7 shadow-2xl animate-fade relative">
-      <button onclick="closeLoginModal()" class="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-
-      <div class="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center mb-4">
-        <i data-lucide="key-round" class="w-6 h-6"></i>
-      </div>
-      <h2 class="text-xl font-display font-bold text-slate-900">Iniciar Sesión</h2>
-      <p class="text-xs text-slate-500 mt-1">Ingresa tus credenciales para acceder a tu Intranet o al panel Super Admin.</p>
-
+  <!-- ==================== MODAL: INICIAR SESIÓN ==================== -->
+  <div id="loginModal" class="modal-backdrop is-hidden items-center justify-center p-4" onclick="if (event.target === this) closeLoginModal()">
+    <div class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 shadow-lift sm:p-7" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <button onclick="closeLoginModal()" class="icon-btn absolute right-3 top-3" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
+      <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white"><i data-lucide="key-round" class="h-6 w-6"></i></div>
+      <h2 id="loginTitle" class="text-xl font-bold text-slate-900">Acceso para tiendas</h2>
+      <p class="mt-1 text-xs text-slate-500">Ingresa para administrar tu catálogo.</p>
       <form onsubmit="handleLoginSubmit(event)" class="mt-5 space-y-3.5">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Usuario</label>
-          <input id="loginUsername" type="text" required autocomplete="username"
-            class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
-          <input id="loginPassword" type="password" required autocomplete="current-password"
-            class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-        </div>
-        <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition">
-          Ingresar
-        </button>
+        <div><label for="loginUsername" class="label">Usuario</label><input id="loginUsername" type="text" required autocomplete="username" autocapitalize="none" class="input"></div>
+        <div><label for="loginPassword" class="label">Contraseña</label><input id="loginPassword" type="password" required autocomplete="current-password" class="input"></div>
+        <button type="submit" class="btn-dark w-full py-3 text-sm">Ingresar</button>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: DETALLE DE PRODUCTO (MULTI-FOTO) ==================== -->
-  <div id="productDetailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl animate-fade relative">
-      <button onclick="closeProductDetailModal()" class="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-slate-100 shadow flex items-center justify-center text-slate-700">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-
+  <!-- ==================== MODAL: DETALLE DE PRODUCTO ==================== -->
+  <div id="productDetailModal" class="modal-backdrop is-hidden items-end justify-center md:items-center md:p-4" onclick="if (event.target === this) closeProductDetailModal()">
+    <div class="animate-sheet relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl bg-white shadow-lift md:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <button onclick="closeProductDetailModal()" class="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-card hover:bg-white" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
       <div class="grid grid-cols-1 md:grid-cols-2">
-        <div class="p-4 sm:p-6 bg-slate-50 flex flex-col justify-between">
-          <div class="relative aspect-square rounded-2xl overflow-hidden bg-white border border-slate-200/70">
-            <img id="detailMainPhoto" src="" alt="Producto" class="w-full h-full object-cover">
-            <button id="detailPrevPhoto" onclick="stepDetailPhoto(-1)" class="hidden absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow-md flex items-center justify-center text-slate-800">
-              <i data-lucide="chevron-left" class="w-5 h-5"></i>
-            </button>
-            <button id="detailNextPhoto" onclick="stepDetailPhoto(1)" class="hidden absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow-md flex items-center justify-center text-slate-800">
-              <i data-lucide="chevron-right" class="w-5 h-5"></i>
-            </button>
+        <div class="bg-slate-50 p-3 sm:p-5">
+          <div class="relative aspect-square overflow-hidden rounded-2xl bg-white">
+            <img id="detailMainPhoto" src="" alt="" class="h-full w-full object-cover">
+            <button id="detailPrevPhoto" onclick="stepDetailPhoto(-1)" class="is-hidden absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-card hover:bg-white" aria-label="Foto anterior"><i data-lucide="chevron-left" class="h-5 w-5"></i></button>
+            <button id="detailNextPhoto" onclick="stepDetailPhoto(1)" class="is-hidden absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-card hover:bg-white" aria-label="Foto siguiente"><i data-lucide="chevron-right" class="h-5 w-5"></i></button>
           </div>
-          <div id="detailThumbRow" class="flex items-center gap-2.5 mt-3 overflow-x-auto no-scrollbar pb-1"></div>
+          <div id="detailThumbRow" class="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto"></div>
         </div>
-
-        <div class="p-5 sm:p-8 flex flex-col justify-between">
+        <div class="flex flex-col justify-between p-5 sm:p-8">
           <div>
-            <span id="detailCatBadge" class="inline-block px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold mb-2"></span>
-            <h2 id="detailTitle" class="text-xl sm:text-2xl font-display font-bold text-slate-900 leading-snug"></h2>
-            <div class="flex items-baseline gap-2.5 mt-3">
-              <span id="detailPriceVal" class="text-2xl sm:text-3xl font-display font-extrabold text-primary-dyn"></span>
+            <span id="detailCatBadge" class="mb-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"></span>
+            <h2 id="detailTitle" class="text-xl font-bold leading-snug text-slate-900 sm:text-2xl"></h2>
+            <div class="mt-3 flex items-baseline gap-2.5">
+              <span id="detailPriceVal" class="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl"></span>
               <span id="detailOldPriceVal" class="text-sm text-slate-400 line-through"></span>
-              <span id="detailDiscBadge" class="hidden px-2 py-0.5 rounded-md bg-accent-dyn text-white text-xs font-bold"></span>
+              <span id="detailDiscBadge" class="is-hidden rounded-md bg-accent px-2 py-0.5 text-xs font-bold text-on-accent"></span>
             </div>
-            <p id="detailDescText" class="text-sm text-slate-600 leading-relaxed mt-4 whitespace-pre-line"></p>
+            <p id="detailDescText" class="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600"></p>
           </div>
-
-          <div class="mt-6 pt-5 border-t border-slate-100 space-y-4">
+          <div class="mt-6 space-y-4 border-t border-slate-100 pt-5 pb-safe md:pb-0">
             <div class="flex items-center justify-between">
               <span class="text-sm font-semibold text-slate-700">Cantidad</span>
-              <div class="inline-flex items-center border border-slate-200 rounded-xl bg-slate-50">
-                <button onclick="changeDetailQty(-1)" class="px-3.5 py-2 text-slate-700 hover:bg-slate-200/70 rounded-l-xl font-bold">-</button>
-                <span id="detailQtyDisplay" class="px-4 py-2 text-sm font-bold text-slate-900 min-w-[40px] text-center">1</span>
-                <button onclick="changeDetailQty(1)" class="px-3.5 py-2 text-slate-700 hover:bg-slate-200/70 rounded-r-xl font-bold">+</button>
+              <div class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50">
+                <button onclick="changeDetailQty(-1)" class="h-10 w-10 rounded-l-full font-bold text-slate-700 hover:bg-slate-200/70" aria-label="Menos">−</button>
+                <span id="detailQtyDisplay" class="min-w-[40px] text-center text-sm font-bold text-slate-900">1</span>
+                <button onclick="changeDetailQty(1)" class="h-10 w-10 rounded-r-full font-bold text-slate-700 hover:bg-slate-200/70" aria-label="Más">+</button>
               </div>
             </div>
-
-            <button onclick="addDetailProductToCart()" class="w-full py-3.5 rounded-xl btn-primary text-sm font-bold shadow-md flex items-center justify-center gap-2">
-              <i data-lucide="shopping-bag" class="w-4 h-4"></i> Agregar al Carrito
-            </button>
+            <button onclick="addDetailProductToCart()" class="btn-primary w-full py-3.5 text-sm shadow-card"><i data-lucide="shopping-bag" class="h-4 w-4"></i> Agregar al pedido</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== DRAWER: CARRITO DE COMPRAS + WHATSAPP ==================== -->
-  <div id="cartDrawer" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex justify-end">
-    <div class="bg-white w-full max-w-md h-full flex flex-col shadow-2xl animate-fade">
-      <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+  <!-- ==================== PANEL: PEDIDO + WHATSAPP ==================== -->
+  <div id="cartDrawer" class="modal-backdrop is-hidden justify-end" onclick="if (event.target === this) closeCartDrawer()">
+    <div class="animate-drawer flex h-full w-full max-w-md flex-col bg-white shadow-lift" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
         <div class="flex items-center gap-2">
-          <i data-lucide="shopping-bag" class="w-5 h-5 text-primary-dyn"></i>
-          <h2 class="font-display font-bold text-lg text-slate-900">Tu Pedido</h2>
+          <i data-lucide="shopping-bag" class="h-5 w-5 text-primary"></i>
+          <h2 id="cartTitle" class="text-lg font-bold text-slate-900">Tu pedido</h2>
         </div>
-        <button onclick="closeCartDrawer()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+        <button onclick="closeCartDrawer()" class="icon-btn" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
       </div>
-
-      <div id="cartListContainer" class="flex-1 overflow-y-auto p-5 space-y-3.5"></div>
-
-      <div id="cartCheckoutBox" class="p-5 border-t border-slate-200 bg-slate-50/80 space-y-3.5">
-        <div class="space-y-2.5">
-          <input id="buyerNameInput" type="text" placeholder="Tu nombre (opcional)"
-            class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-          <input id="buyerNoteInput" type="text" placeholder="Dirección, distrito o nota de entrega (opcional)"
-            class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-        </div>
-
+      <div id="cartListContainer" class="flex-1 space-y-3 overflow-y-auto p-5"></div>
+      <div id="cartCheckoutBox" class="space-y-3.5 border-t border-slate-200 bg-slate-50/80 p-5 pb-safe">
+        <input id="buyerNameInput" type="text" placeholder="Tu nombre (opcional)" autocomplete="name" class="input">
+        <input id="buyerNoteInput" type="text" placeholder="Dirección, distrito o nota (opcional)" class="input">
         <div class="flex items-center justify-between pt-1">
           <span class="text-sm font-medium text-slate-600">Total estimado</span>
-          <span id="cartTotalText" class="text-xl font-display font-extrabold text-slate-900">S/ 0.00</span>
+          <span id="cartTotalText" class="font-display text-xl font-extrabold text-slate-900">S/ 0.00</span>
         </div>
-
-        <button onclick="sendOrderToWhatsapp()"
-          class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-          <i data-lucide="message-circle" class="w-5 h-5"></i> Pedir por WhatsApp
-        </button>
+        <button onclick="sendOrderToWhatsapp()" class="btn-whatsapp w-full py-3.5 text-sm shadow-card"><i data-lucide="message-circle" class="h-5 w-5"></i> Enviar pedido por WhatsApp</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODAL: EDITOR DE PRODUCTO (MULTI-FOTO) ==================== -->
-  <div id="productEditorModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl animate-fade">
-      <div class="flex items-center justify-between mb-4">
-        <h2 id="prodEditorTitle" class="text-lg font-display font-bold text-slate-900">Nuevo Producto</h2>
-        <button onclick="closeProductEditor()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+  <!-- ==================== MODAL: EDITOR DE PRODUCTO ==================== -->
+  <div id="productEditorModal" class="modal-backdrop is-hidden items-center justify-center p-4">
+    <div class="max-h-[92vh] w-full max-w-2xl animate-fade overflow-y-auto rounded-3xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true" aria-labelledby="prodEditorTitle">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 id="prodEditorTitle" class="text-lg font-bold text-slate-900">Nuevo producto</h2>
+        <button onclick="closeProductEditor()" class="icon-btn" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
       </div>
-
       <form onsubmit="handleSaveProduct(event)" class="space-y-4">
         <input type="hidden" id="prodEditorId">
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre *</label>
-            <input id="prodEditorName" type="text" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría *</label>
-            <select id="prodEditorCategory" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"></select>
-          </div>
+        <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div><label for="prodEditorName" class="label">Nombre *</label><input id="prodEditorName" type="text" required class="input"></div>
+          <div><label for="prodEditorCategory" class="label">Categoría *</label><select id="prodEditorCategory" required class="input"></select></div>
         </div>
-
         <div class="grid grid-cols-2 gap-3.5">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Precio actual (S/) *</label>
-            <input id="prodEditorPrice" type="number" step="0.10" min="0.10" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Precio anterior (opcional)</label>
-            <input id="prodEditorOldPrice" type="number" step="0.10" min="0" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl">
-          </div>
+          <div><label for="prodEditorPrice" class="label">Precio (S/) *</label><input id="prodEditorPrice" type="number" step="0.10" min="0.10" required inputmode="decimal" class="input"></div>
+          <div><label for="prodEditorOldPrice" class="label">Precio anterior (opcional)</label><input id="prodEditorOldPrice" type="number" step="0.10" min="0" inputmode="decimal" class="input"></div>
         </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción *</label>
-          <textarea id="prodEditorDesc" rows="3" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl"></textarea>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <input id="prodEditorFeatured" type="checkbox" class="w-4 h-4 rounded border-slate-300">
-          <label for="prodEditorFeatured" class="text-xs font-semibold text-slate-700">Marcar como producto destacado</label>
-        </div>
-
-        <!-- Carga Multi-Foto -->
-        <div class="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div><label for="prodEditorDesc" class="label">Descripción *</label><textarea id="prodEditorDesc" rows="3" required class="input"></textarea></div>
+        <label class="flex items-center gap-2">
+          <input id="prodEditorFeatured" type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-[rgb(var(--primary))]">
+          <span class="text-xs font-semibold text-slate-700">Destacar (aparece primero en el catálogo)</span>
+        </label>
+        <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+          <div class="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
-              <label class="block text-xs font-bold text-slate-800">Galería de Fotos (1 o más imágenes)</label>
-              <p class="text-[11px] text-slate-500">Se comprimen en tu navegador y se suben a Google Drive automáticamente.</p>
+              <span class="block text-xs font-bold text-slate-800">Fotos</span>
+              <p class="text-[11px] text-slate-500">La primera es la portada. Se comprimen antes de subirse a Google Drive.</p>
             </div>
-            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
-              <i data-lucide="image-plus" class="w-4 h-4"></i> Seleccionar fotos
+            <label class="btn shrink-0 cursor-pointer border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 hover:bg-slate-100">
+              <i data-lucide="image-plus" class="h-4 w-4"></i> Agregar fotos
               <input type="file" multiple accept="image/*" onchange="handleUploadProductPhotos(event)" class="hidden">
             </label>
           </div>
-          <div id="prodEditorPhotosGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5"></div>
+          <div id="prodEditorPhotosGrid" class="grid grid-cols-3 gap-2.5 sm:grid-cols-4"></div>
         </div>
-
         <div class="flex justify-end gap-2.5 pt-2">
-          <button type="button" onclick="closeProductEditor()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Cancelar</button>
-          <button type="submit" class="px-5 py-2.5 rounded-xl btn-primary text-sm font-semibold shadow-sm">Guardar Producto</button>
+          <button type="button" onclick="closeProductEditor()" class="btn-soft px-4 py-2.5 text-sm">Cancelar</button>
+          <button type="submit" class="btn-primary px-5 py-2.5 text-sm">Guardar producto</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: CAMBIAR CONTRASEÑA (SUPER ADMIN) ==================== -->
-  <div id="passwordModal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-fade">
-      <h3 class="font-display font-bold text-slate-900 text-base">Cambiar Contraseña</h3>
-      <p id="passwordModalUserLabel" class="text-xs text-slate-500 mt-0.5"></p>
+  <!-- ==================== MODAL: CAMBIAR CONTRASEÑA ==================== -->
+  <div id="passwordModal" class="modal-backdrop is-hidden z-[70] items-center justify-center p-4">
+    <div class="w-full max-w-sm animate-fade rounded-2xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true">
+      <h3 class="text-base font-bold text-slate-900">Cambiar contraseña</h3>
+      <p id="passwordModalUserLabel" class="mt-0.5 text-xs text-slate-500"></p>
       <form onsubmit="handleUpdatePasswordSubmit(event)" class="mt-4 space-y-3">
         <input type="hidden" id="passwordTargetUserId">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Nueva contraseña (mín. 4 caracteres)</label>
-          <input id="newPasswordInput" type="password" required minlength="4"
-            class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-300">
-        </div>
+        <div><label for="newPasswordInput" class="label">Nueva contraseña (mín. 4 caracteres)</label><input id="newPasswordInput" type="password" required minlength="4" autocomplete="new-password" class="input"></div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closePasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">Cancelar</button>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Actualizar</button>
+          <button type="button" onclick="closePasswordModal()" class="btn-soft px-4 py-2 text-xs">Cancelar</button>
+          <button type="submit" class="btn-dark px-4 py-2 text-xs">Actualizar</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- ==================== MODAL: CONFIRMACIÓN ==================== -->
-  <div id="confirmDialog" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-fade">
-      <h3 id="confirmDialogTitle" class="font-display font-bold text-slate-900 text-base">Confirmar acción</h3>
-      <p id="confirmDialogMsg" class="text-sm text-slate-600 mt-1.5"></p>
+  <div id="confirmDialog" class="modal-backdrop is-hidden z-[80] items-center justify-center p-4">
+    <div class="w-full max-w-sm animate-fade rounded-2xl bg-white p-6 shadow-lift" role="alertdialog" aria-modal="true">
+      <h3 id="confirmDialogTitle" class="text-base font-bold text-slate-900">Confirmar acción</h3>
+      <p id="confirmDialogMsg" class="mt-1.5 text-sm text-slate-600"></p>
       <div class="mt-5 flex justify-end gap-2">
-        <button onclick="closeConfirmDialog()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Cancelar</button>
-        <button id="confirmDialogBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Confirmar</button>
+        <button onclick="closeConfirmDialog()" class="btn-soft px-4 py-2 text-xs">Cancelar</button>
+        <button id="confirmDialogBtn" class="btn-danger px-4 py-2 text-xs">Confirmar</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
-  <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycby5Vn06djaK1OnuJSK7YOD2wed-DbfgPLKGzgDk3JlnWAARdzjykADVuExbK205bwtm/exec';
-    const SESSION_STORAGE_KEY = 'plat_session_v1';
-    const STORE_CACHE_PREFIX = 'plat_store_cache_v1_';
-    const STORE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
-
-    // Estado global
-    let currentSlug = '';
-    let storeData = null; // { config, categorias, productos }
-    let selectedCatId = 'all';
-    let searchTerm = '';
-    let cartItems = [];
-
-    // Estado de sesión (nunca guarda contraseñas)
-    let session = loadSavedSession(); // { token, user: { id, usuario, rol, slug } }
-    let activeAdminSlug = '';
-    let adminStoreData = null; // { config, categorias, productos }
-    let currentStoreAdminTab = 'products';
-    let editorPhotos = [];
-
-    // Estado del modal de detalle de producto
-    let activeDetailProduct = null;
-    let activeDetailPhotoIdx = 0;
-    let activeDetailQty = 1;
-
-    function fallbackImg(imgEl, label = 'Imagen') {
-      imgEl.onerror = null;
-      imgEl.src = `https://placehold.co/600x600/e2e8f0/475569?text=${encodeURIComponent(label)}`;
-    }
-
-    function normalizeSlug(raw) {
-      return String(raw || '')
-        .toLowerCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9-]/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '');
-    }
-
-    function formatPEN(val) {
-      return `S/ ${Number(val || 0).toFixed(2)}`;
-    }
-
-    function showToast(msg, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const el = document.createElement('div');
-      const color = type === 'error' ? 'bg-rose-600' : (type === 'success' ? 'bg-emerald-700' : 'bg-slate-900');
-      el.className = `${color} text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg animate-fade pointer-events-auto text-center`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transition = 'opacity 0.25s';
-        setTimeout(() => el.remove(), 250);
-      }, 2800);
-    }
-
-    function setLoading(show, label = 'Cargando...') {
-      const box = document.getElementById('globalLoading');
-      document.getElementById('globalLoadingText').textContent = label;
-      box.classList.toggle('hidden', !show);
-    }
-
-    function scrollToTop() {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function applyStoreTheme(cfg) {
-      const root = document.documentElement;
-      root.style.setProperty('--color-primary', cfg.colorPrimario || '#0F4C81');
-      root.style.setProperty('--color-accent', cfg.colorAcento || '#E11D48');
-      root.style.setProperty('--color-bg', cfg.colorFondo || '#F8FAFC');
-    }
-
-    // ==================== COMPRESIÓN DE IMÁGENES EN CLIENTE ====================
-    function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let w = img.width;
-            let h = img.height;
-            if (w > maxWidth) {
-              h = Math.round((h * maxWidth) / w);
-              w = maxWidth;
-            }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          };
-          img.onerror = reject;
-          img.src = ev.target.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    // ==================== COMUNICACIÓN CON APPS SCRIPT ====================
-    async function apiGet(paramsObj) {
-      const qs = new URLSearchParams(paramsObj).toString();
-      const res = await fetch(`${API_URL}?${qs}`, { method: 'GET' });
-      if (!res.ok) throw new Error('Error de red al consultar la API.');
-      return await res.json();
-    }
-
-    async function apiPost(payloadObj) {
-      const body = { ...payloadObj };
-      if (session && session.token && !body.token) {
-        body.token = session.token;
-      }
-      // text/plain evita preflight CORS innecesario en Google Apps Script Web Apps
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(body)
-      });
-      if (!res.ok) throw new Error('Error de red al enviar datos.');
-      const data = await res.json();
-      if (data.authError) {
-        clearSavedSession();
-        openLoginModal();
-      }
-      return data;
-    }
-
-    // ==================== SESIÓN Y ENRUTAMIENTO ====================
-    function loadSavedSession() {
-      try {
-        const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function saveSession(sess) {
-      session = sess;
-      try {
-        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sess));
-      } catch (e) {}
-    }
-
-    function clearSavedSession() {
-      session = null;
-      try {
-        sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      } catch (e) {}
-    }
-
-    function detectInitialRoute() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const pathParts = window.location.pathname.split('/').filter(Boolean);
-
-      // Si viene desde 404.html en GitHub Pages (?p=/slug)
-      const redirectedPath = urlParams.get('p');
-      const effectiveParts = redirectedPath
-        ? redirectedPath.split('/').filter(Boolean)
-        : pathParts;
-
-      const querySlug = normalizeSlug(urlParams.get('tienda') || urlParams.get('slug') || '');
-      const wantsAdmin = urlParams.get('admin') === '1' || effectiveParts[0] === 'admin' || effectiveParts[0] === 'superadmin';
-
-      let slugFromPath = '';
-      if (effectiveParts.length > 0 && !['admin', 'superadmin', 'index.html'].includes(effectiveParts[0].toLowerCase())) {
-        slugFromPath = normalizeSlug(effectiveParts[0]);
-      }
-
-      return {
-        slug: querySlug || slugFromPath || '',
-        wantsAdmin: wantsAdmin
-      };
-    }
-
-    async function initApp() {
-      const route = detectInitialRoute();
-      if (route.slug) {
-        currentSlug = route.slug;
-        document.getElementById('quickSlugInput').value = currentSlug;
-      }
-
-      if (route.wantsAdmin) {
-        if (session && session.token) {
-          routeAuthenticatedUser();
-        } else {
-          showStoreMode();
-          renderStoreWelcomeNoSlug();
-          openLoginModal();
-        }
-        return;
-      }
-
-      showStoreMode();
-      if (currentSlug) {
-        await loadPublicStore(currentSlug);
-      } else {
-        renderStoreWelcomeNoSlug();
-      }
-    }
-
-    function showStoreMode() {
-      document.getElementById('storeMode').classList.remove('hidden');
-      document.getElementById('storeAdminMode').classList.add('hidden');
-      document.getElementById('superAdminMode').classList.add('hidden');
-      lucide.createIcons();
-    }
-
-    function showStoreAdminMode() {
-      document.getElementById('storeMode').classList.add('hidden');
-      document.getElementById('storeAdminMode').classList.remove('hidden');
-      document.getElementById('superAdminMode').classList.add('hidden');
-      lucide.createIcons();
-    }
-
-    function showSuperAdminMode() {
-      document.getElementById('storeMode').classList.add('hidden');
-      document.getElementById('storeAdminMode').classList.add('hidden');
-      document.getElementById('superAdminMode').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function routeAuthenticatedUser() {
-      if (!session || !session.user) {
-        showStoreMode();
-        openLoginModal();
-        return;
-      }
-      if (session.user.rol === 'SUPER_ADMIN') {
-        showSuperAdminMode();
-        loadSuperAdminStores();
-      } else {
-        openStoreAdminIntranet(session.user.slug, false);
-      }
-    }
-
-    function handleQuickSlugSubmit(e) {
-      e.preventDefault();
-      const slug = normalizeSlug(document.getElementById('quickSlugInput').value);
-      if (!slug) {
-        showToast('Ingresa un identificador de tienda válido.', 'error');
-        return;
-      }
-      openPublicStoreSlug(slug);
-    }
-
-    function openPublicStoreSlug(slug) {
-      const clean = normalizeSlug(slug);
-      currentSlug = clean;
-      document.getElementById('quickSlugInput').value = clean;
-      try {
-        const nextUrl = `${window.location.pathname}?tienda=${encodeURIComponent(clean)}`;
-        window.history.pushState({ slug: clean }, '', nextUrl);
-      } catch (e) {}
-      showStoreMode();
-      loadPublicStore(clean);
-    }
-
-    // ==================== MODO 1: TIENDA PÚBLICA ====================
-    function getCachedStore(slug) {
-      try {
-        const raw = localStorage.getItem(STORE_CACHE_PREFIX + slug);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (Date.now() - parsed.ts > STORE_CACHE_TTL_MS) return null;
-        return parsed.data;
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function setCachedStore(slug, data) {
-      try {
-        localStorage.setItem(STORE_CACHE_PREFIX + slug, JSON.stringify({ ts: Date.now(), data }));
-      } catch (e) {}
-    }
-
-    function renderStoreWelcomeNoSlug() {
-      document.getElementById('currentSlugBadge').textContent = 'ninguna';
-      document.getElementById('storeContent').classList.add('hidden');
-      const statusBox = document.getElementById('storeStatusBox');
-      statusBox.classList.remove('hidden');
-      statusBox.innerHTML = `
-        <div class="bg-white rounded-3xl border border-slate-200/80 p-8 shadow-sm space-y-4">
-          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
-            <i data-lucide="store" class="w-6 h-6"></i>
-          </div>
-          <h1 class="text-xl sm:text-2xl font-display font-bold text-slate-900">Selecciona o abre una tienda</h1>
-          <p class="text-sm text-slate-600 max-w-md mx-auto">
-            Puedes visitar una tienda usando su ruta (por ejemplo <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">?tienda=nombre-clienta</code> o <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">/nombre-clienta</code>), escribir el slug arriba o ingresar a la <strong>Intranet / Super Admin</strong>.
-          </p>
-          <div class="pt-2 flex flex-wrap justify-center gap-2.5">
-            <button onclick="openLoginModal()" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">
-              Iniciar Sesión (Intranet / Super Admin)
-            </button>
-          </div>
-        </div>
-      `;
-      renderDefaultHeaderFooter();
-      lucide.createIcons();
-    }
-
-    function renderDefaultHeaderFooter() {
-      const brandHtml = `
-        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
-          <i data-lucide="shopping-bag" class="w-5 h-5"></i>
-        </div>
-        <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-slate-900">Tiendas Online</span>
-      `;
-      document.getElementById('navBrandContainer').innerHTML = brandHtml;
-      document.getElementById('footerBrandContainer').innerHTML = brandHtml;
-      document.getElementById('footerSocialLinks').innerHTML = '';
-    }
-
-    function renderStoreErrorState(title, message, showLoginBtn = false) {
-      document.getElementById('storeContent').classList.add('hidden');
-      const statusBox = document.getElementById('storeStatusBox');
-      statusBox.classList.remove('hidden');
-      statusBox.innerHTML = `
-        <div class="bg-white rounded-3xl border border-slate-200/80 p-8 shadow-sm space-y-3">
-          <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-            <i data-lucide="alert-circle" class="w-6 h-6"></i>
-          </div>
-          <h2 class="text-lg sm:text-xl font-display font-bold text-slate-900">${title}</h2>
-          <p class="text-sm text-slate-600 max-w-md mx-auto">${message}</p>
-          ${showLoginBtn ? `<div class="pt-2"><button onclick="openLoginModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Acceso Administrador</button></div>` : ''}
-        </div>
-      `;
-      lucide.createIcons();
-    }
-
-    async function loadPublicStore(slug) {
-      document.getElementById('currentSlugBadge').textContent = '/' + slug;
-      selectedCatId = 'all';
-      searchTerm = '';
-      cartItems = [];
-      updateCartBadge();
-
-      const cached = getCachedStore(slug);
-      if (cached && cached.ok) {
-        storeData = cached;
-        renderActiveStore();
-      } else {
-        document.getElementById('storeContent').classList.add('hidden');
-        const statusBox = document.getElementById('storeStatusBox');
-        statusBox.classList.remove('hidden');
-        statusBox.innerHTML = `
-          <div class="bg-white rounded-3xl border border-slate-200/80 p-10 shadow-sm flex flex-col items-center gap-3">
-            <div class="w-8 h-8 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin"></div>
-            <p class="text-sm font-medium text-slate-600">Cargando tienda <span class="font-mono font-bold">/${slug}</span>...</p>
-          </div>
-        `;
-      }
-
-      try {
-        const res = await apiGet({ action: 'getStore', slug });
-        if (!res.ok) {
-          if (res.notFound) {
-            renderStoreErrorState('Tienda no encontrada', res.error || `No existe una tienda registrada con "/${slug}".`);
-          } else if (res.suspended) {
-            renderStoreErrorState('Tienda no disponible', res.error || 'Esta tienda se encuentra suspendida temporalmente.', true);
-          } else {
-            renderStoreErrorState('No se pudo cargar la tienda', res.error || 'Error al obtener los datos.');
-          }
-          return;
-        }
-        storeData = res;
-        setCachedStore(slug, res);
-        renderActiveStore();
-      } catch (err) {
-        if (!storeData) {
-          renderStoreErrorState('Error de conexión', 'Verifica tu conexión a internet e intenta nuevamente.');
-        }
-      }
-    }
-
-    function renderActiveStore() {
-      if (!storeData || !storeData.config) return;
-      const cfg = storeData.config;
-      document.title = `${cfg.nombre} | Tienda Online`;
-      applyStoreTheme(cfg);
-
-      document.getElementById('storeStatusBox').classList.add('hidden');
-      document.getElementById('storeContent').classList.remove('hidden');
-
-      // Marca en Header y Footer
-      const logoMarkup = cfg.logoUrl
-        ? `<img src="${cfg.logoUrl}" alt="${cfg.nombre}" class="h-9 sm:h-10 w-auto object-contain rounded-lg" onerror="fallbackImg(this, 'Logo')">`
-        : `<div class="w-9 h-9 rounded-xl bg-primary-dyn text-white flex items-center justify-center shadow-xs shrink-0">
-             <i data-lucide="shopping-bag" class="w-5 h-5"></i>
-           </div>
-           <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-slate-900">${cfg.nombre}</span>`;
-
-      document.getElementById('navBrandContainer').innerHTML = logoMarkup;
-      document.getElementById('footerBrandContainer').innerHTML = logoMarkup;
-
-      // Redes sociales opcionales en footer
-      const socials = [];
-      if (cfg.redes && cfg.redes.ig) socials.push(`<a href="${cfg.redes.ig}" target="_blank" rel="noopener" class="hover:text-slate-900 underline">Instagram</a>`);
-      if (cfg.redes && cfg.redes.fb) socials.push(`<a href="${cfg.redes.fb}" target="_blank" rel="noopener" class="hover:text-slate-900 underline">Facebook / TikTok</a>`);
-      document.getElementById('footerSocialLinks').innerHTML = socials.join(' · ');
-
-      renderStoreHero(cfg);
-      renderStoreCategories();
-      renderStoreProducts();
-      lucide.createIcons();
-    }
-
-    function renderStoreHero(cfg) {
-      const hero = document.getElementById('heroContainer');
-      if (cfg.bannerUrl) {
-        hero.innerHTML = `
-          <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-center">
-            <div class="lg:col-span-7 p-6 sm:p-10 space-y-4">
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Compra directa por WhatsApp
-              </span>
-              <h1 class="text-2xl sm:text-4xl font-display font-extrabold text-slate-900 leading-tight">${cfg.nombre}</h1>
-              ${cfg.slogan ? `<p class="text-sm sm:text-base text-slate-600 leading-relaxed">${cfg.slogan}</p>` : ''}
-              <div class="pt-1">
-                <a href="#catalogGridSection" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl btn-primary text-sm font-bold shadow-sm">
-                  Explorar productos <i data-lucide="arrow-down" class="w-4 h-4"></i>
-                </a>
-              </div>
-            </div>
-            <div class="lg:col-span-5 h-56 sm:h-72 lg:h-full min-h-[240px] bg-slate-100">
-              <img src="${cfg.bannerUrl}" alt="${cfg.nombre}" class="w-full h-full object-cover" onerror="fallbackImg(this, 'Portada')">
-            </div>
-          </div>
-        `;
-      } else {
-        hero.innerHTML = `
-          <div class="rounded-3xl p-7 sm:p-10 text-white shadow-sm" style="background: linear-gradient(135deg, var(--color-primary) 0%, #0f172a 100%);">
-            <div class="max-w-2xl space-y-3">
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">
-                Catálogo Oficial
-              </span>
-              <h1 class="text-2xl sm:text-4xl font-display font-extrabold leading-tight">${cfg.nombre}</h1>
-              ${cfg.slogan ? `<p class="text-sm sm:text-base text-white/85 leading-relaxed">${cfg.slogan}</p>` : ''}
-            </div>
-          </div>
-        `;
-      }
-    }
-
-    function renderStoreCategories() {
-      const wrap = document.getElementById('categoryChips');
-      const cats = (storeData && storeData.categorias) || [];
-
-      const allChip = `
-        <button onclick="filterByCategory('all')"
-          class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition border ${
-            selectedCatId === 'all' ? 'btn-primary border-transparent shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-          }">
-          Todos
-        </button>
-      `;
-
-      const catChips = cats.map(c => `
-        <button onclick="filterByCategory('${c.id}')"
-          class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 border ${
-            selectedCatId === c.id ? 'btn-primary border-transparent shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-          }">
-          ${c.imagen ? `<img src="${c.imagen}" alt="" class="w-4 h-4 rounded-full object-cover" onerror="this.style.display='none'">` : ''}
-          <span>${c.nombre}</span>
-        </button>
-      `).join('');
-
-      wrap.innerHTML = allChip + catChips;
-    }
-
-    function filterByCategory(catId) {
-      selectedCatId = catId;
-      renderStoreCategories();
-      renderStoreProducts();
-    }
-
-    function handleSearchInput(val) {
-      searchTerm = val.trim().toLowerCase();
-      document.getElementById('searchDesktop').value = val;
-      document.getElementById('searchMobile').value = val;
-      renderStoreProducts();
-    }
-
-    function getStoreCategoryName(catId) {
-      const found = (storeData && storeData.categorias || []).find(c => c.id === catId);
-      return found ? found.nombre : '';
-    }
-
-    function renderStoreProducts() {
-      const grid = document.getElementById('storeProductGrid');
-      const list = (storeData && storeData.productos) || [];
-
-      const filtered = list.filter(p => {
-        const okCat = selectedCatId === 'all' || p.idCat === selectedCatId;
-        const okSearch = !searchTerm ||
-          String(p.nombre || '').toLowerCase().includes(searchTerm) ||
-          String(p.descripcion || '').toLowerCase().includes(searchTerm);
-        return okCat && okSearch;
-      });
-
-      document.getElementById('storeProductCount').textContent = `${filtered.length} producto${filtered.length === 1 ? '' : 's'}`;
-
-      if (filtered.length === 0) {
-        grid.innerHTML = `
-          <div class="col-span-full py-14 text-center bg-white rounded-3xl border border-slate-200/80">
-            <p class="text-sm font-medium text-slate-500">No hay productos que coincidan con tu búsqueda o filtro.</p>
-          </div>
-        `;
-        return;
-      }
-
-      grid.innerHTML = filtered.map(p => {
-        const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
-        const cover = imgs[0] || '';
-        const hasDiscount = Number(p.precioAnterior) > Number(p.precio);
-        const pct = hasDiscount ? Math.round(((p.precioAnterior - p.precio) / p.precioAnterior) * 100) : 0;
-        const catName = getStoreCategoryName(p.idCat);
-
-        return `
-          <article class="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition overflow-hidden flex flex-col group">
-            <div onclick="openProductDetailModal('${p.id}')" class="relative aspect-square bg-slate-100 overflow-hidden cursor-pointer">
-              <img src="${cover}" alt="${p.nombre}" loading="lazy"
-                onerror="fallbackImg(this, 'Producto')"
-                class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
-              ${hasDiscount ? `<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-accent-dyn text-white text-[11px] font-bold shadow-xs">-${pct}%</span>` : ''}
-              ${imgs.length > 1 ? `
-                <span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[10px] font-semibold flex items-center gap-1">
-                  <i data-lucide="images" class="w-3 h-3"></i> ${imgs.length}
-                </span>` : ''}
-            </div>
-
-            <div class="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
-              <div>
-                ${catName ? `<span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">${catName}</span>` : ''}
-                <h3 onclick="openProductDetailModal('${p.id}')" class="font-display font-bold text-sm sm:text-base text-slate-900 leading-snug mt-0.5 line-clamp-2 cursor-pointer hover:text-primary-dyn transition">
-                  ${p.nombre}
-                </h3>
-                <div class="flex items-baseline gap-2 mt-2">
-                  <span class="font-display font-extrabold text-base sm:text-lg text-primary-dyn">${formatPEN(p.precio)}</span>
-                  ${hasDiscount ? `<span class="text-xs text-slate-400 line-through">${formatPEN(p.precioAnterior)}</span>` : ''}
-                </div>
-              </div>
-
-              <div class="grid grid-cols-2 gap-2 pt-1">
-                <button onclick="openProductDetailModal('${p.id}')" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold transition">
-                  Ver fotos
-                </button>
-                <button onclick="addToCartById('${p.id}', 1)" class="py-2 px-2 rounded-xl btn-primary text-xs font-semibold flex items-center justify-center gap-1">
-                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Agregar
-                </button>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join('');
-      lucide.createIcons();
-    }
-
-    // ==================== MODAL DETALLE MULTI-FOTO ====================
-    function openProductDetailModal(prodId) {
-      const p = (storeData && storeData.productos || []).find(x => x.id === prodId);
-      if (!p) return;
-
-      activeDetailProduct = p;
-      activeDetailPhotoIdx = 0;
-      activeDetailQty = 1;
-
-      const catName = getStoreCategoryName(p.idCat);
-      document.getElementById('detailCatBadge').textContent = catName || 'Producto';
-      document.getElementById('detailCatBadge').classList.toggle('hidden', !catName);
-      document.getElementById('detailTitle').textContent = p.nombre;
-      document.getElementById('detailPriceVal').textContent = formatPEN(p.precio);
-      document.getElementById('detailDescText').textContent = p.descripcion;
-      document.getElementById('detailQtyDisplay').textContent = '1';
-
-      const hasDiscount = Number(p.precioAnterior) > Number(p.precio);
-      document.getElementById('detailOldPriceVal').textContent = hasDiscount ? formatPEN(p.precioAnterior) : '';
-      const badge = document.getElementById('detailDiscBadge');
-      if (hasDiscount) {
-        badge.textContent = `-${Math.round(((p.precioAnterior - p.precio) / p.precioAnterior) * 100)}%`;
-        badge.classList.remove('hidden');
-      } else {
-        badge.classList.add('hidden');
-      }
-
-      renderDetailGallery();
-      document.getElementById('productDetailModal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function renderDetailGallery() {
-      if (!activeDetailProduct) return;
-      const imgs = Array.isArray(activeDetailProduct.imagenes) ? activeDetailProduct.imagenes : [];
-      const mainImg = document.getElementById('detailMainPhoto');
-      mainImg.src = imgs[activeDetailPhotoIdx] || '';
-      mainImg.onerror = () => fallbackImg(mainImg, activeDetailProduct.nombre);
-
-      const multi = imgs.length > 1;
-      document.getElementById('detailPrevPhoto').classList.toggle('hidden', !multi);
-      document.getElementById('detailNextPhoto').classList.toggle('hidden', !multi);
-
-      document.getElementById('detailThumbRow').innerHTML = imgs.map((url, idx) => `
-        <button onclick="selectDetailPhoto(${idx})"
-          class="w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition ${
-            idx === activeDetailPhotoIdx ? 'border-primary-dyn ring-2 ring-slate-200' : 'border-transparent opacity-70 hover:opacity-100'
-          }">
-          <img src="${url}" alt="Vista ${idx + 1}" class="w-full h-full object-cover" onerror="fallbackImg(this, 'Foto')">
-        </button>
-      `).join('');
-    }
-
-    function selectDetailPhoto(idx) {
-      activeDetailPhotoIdx = idx;
-      renderDetailGallery();
-    }
-
-    function stepDetailPhoto(dir) {
-      if (!activeDetailProduct || !activeDetailProduct.imagenes.length) return;
-      const len = activeDetailProduct.imagenes.length;
-      activeDetailPhotoIdx = (activeDetailPhotoIdx + dir + len) % len;
-      renderDetailGallery();
-    }
-
-    function changeDetailQty(delta) {
-      activeDetailQty = Math.max(1, activeDetailQty + delta);
-      document.getElementById('detailQtyDisplay').textContent = activeDetailQty;
-    }
-
-    function addDetailProductToCart() {
-      if (activeDetailProduct) {
-        addToCartById(activeDetailProduct.id, activeDetailQty);
-        closeProductDetailModal();
-      }
-    }
-
-    function closeProductDetailModal() {
-      document.getElementById('productDetailModal').classList.add('hidden');
-    }
-
-    // ==================== CARRITO Y WHATSAPP ====================
-    function addToCartById(prodId, qty) {
-      const existing = cartItems.find(i => i.prodId === prodId);
-      if (existing) existing.qty += qty;
-      else cartItems.push({ prodId, qty });
-      updateCartBadge(true);
-      showToast('Agregado al carrito', 'success');
-    }
-
-    function updateCartBadge(pop = false) {
-      const total = cartItems.reduce((acc, i) => acc + i.qty, 0);
-      const badge = document.getElementById('cartBadge');
-      badge.textContent = total;
-      if (pop) {
-        badge.classList.remove('pop-badge');
-        void badge.offsetWidth;
-        badge.classList.add('pop-badge');
-      }
-    }
-
-    function openCartDrawer() {
-      renderCartDrawer();
-      document.getElementById('cartDrawer').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function closeCartDrawer() {
-      document.getElementById('cartDrawer').classList.add('hidden');
-    }
-
-    function renderCartDrawer() {
-      const container = document.getElementById('cartListContainer');
-      const checkout = document.getElementById('cartCheckoutBox');
-      const products = (storeData && storeData.productos) || [];
-
-      if (cartItems.length === 0) {
-        container.innerHTML = `
-          <div class="h-full flex flex-col items-center justify-center text-center py-12">
-            <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
-              <i data-lucide="shopping-bag" class="w-7 h-7"></i>
-            </div>
-            <p class="font-display font-bold text-slate-800">Tu carrito está vacío</p>
-            <p class="text-xs text-slate-500 mt-1">Selecciona productos para armar tu pedido por WhatsApp.</p>
-          </div>
-        `;
-        checkout.classList.add('hidden');
-        lucide.createIcons();
-        return;
-      }
-
-      checkout.classList.remove('hidden');
-      let total = 0;
-
-      container.innerHTML = cartItems.map(item => {
-        const p = products.find(x => x.id === item.prodId);
-        if (!p) return '';
-        const sub = Number(p.precio) * item.qty;
-        total += sub;
-        const cover = (p.imagenes && p.imagenes[0]) || '';
-
-        return `
-          <div class="flex gap-3 p-3 rounded-2xl border border-slate-100 bg-slate-50/70">
-            <img src="${cover}" alt="${p.nombre}" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-white" onerror="fallbackImg(this, 'Img')">
-            <div class="flex-1 min-w-0">
-              <h4 class="text-xs sm:text-sm font-bold text-slate-900 truncate">${p.nombre}</h4>
-              <p class="text-xs font-semibold text-primary-dyn mt-0.5">${formatPEN(p.precio)}</p>
-              <div class="flex items-center justify-between mt-2">
-                <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg">
-                  <button onclick="changeCartItemQty('${p.id}', -1)" class="px-2 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100">-</button>
-                  <span class="px-2.5 text-xs font-bold text-slate-900">${item.qty}</span>
-                  <button onclick="changeCartItemQty('${p.id}', 1)" class="px-2 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100">+</button>
-                </div>
-                <button onclick="removeCartItem('${p.id}')" class="text-slate-400 hover:text-rose-600 p-1">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      document.getElementById('cartTotalText').textContent = formatPEN(total);
-      lucide.createIcons();
-    }
-
-    function changeCartItemQty(prodId, delta) {
-      const item = cartItems.find(i => i.prodId === prodId);
-      if (!item) return;
-      item.qty += delta;
-      if (item.qty <= 0) cartItems = cartItems.filter(i => i.prodId !== prodId);
-      updateCartBadge();
-      renderCartDrawer();
-    }
-
-    function removeCartItem(prodId) {
-      cartItems = cartItems.filter(i => i.prodId !== prodId);
-      updateCartBadge();
-      renderCartDrawer();
-    }
-
-    function sendOrderToWhatsapp() {
-      if (!storeData || !storeData.config || cartItems.length === 0) return;
-      const phone = String(storeData.config.whatsapp || '').replace(/\D/g, '');
-      if (!phone) {
-        showToast('Esta tienda aún no tiene configurado su número de WhatsApp.', 'error');
-        return;
-      }
-
-      const buyerName = document.getElementById('buyerNameInput').value.trim();
-      const buyerNote = document.getElementById('buyerNoteInput').value.trim();
-      const products = storeData.productos || [];
-      let total = 0;
-
-      const lines = [
-        `Hola *${storeData.config.nombre}*, quiero realizar el siguiente pedido: 👋`,
-        ``
-      ];
-
-      cartItems.forEach(item => {
-        const p = products.find(x => x.id === item.prodId);
-        if (p) {
-          const sub = Number(p.precio) * item.qty;
-          total += sub;
-          lines.push(`• *${item.qty}x* ${p.nombre} — ${formatPEN(sub)}`);
-        }
-      });
-
-      lines.push(``);
-      lines.push(`💰 *Total estimado:* ${formatPEN(total)}`);
-      if (buyerName) lines.push(`👤 *Nombre:* ${buyerName}`);
-      if (buyerNote) lines.push(`📍 *Entrega / Nota:* ${buyerNote}`);
-
-      const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-    }
-
-    // ==================== LOGIN Y CIERRE DE SESIÓN ====================
-    function openLoginModal() {
-      document.getElementById('loginUsername').value = '';
-      document.getElementById('loginPassword').value = '';
-      document.getElementById('loginModal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function closeLoginModal() {
-      document.getElementById('loginModal').classList.add('hidden');
-    }
-
-    async function handleLoginSubmit(e) {
-      e.preventDefault();
-      const usuario = document.getElementById('loginUsername').value.trim();
-      const password = document.getElementById('loginPassword').value;
-
-      setLoading(true, 'Verificando credenciales...');
-      try {
-        const res = await apiPost({ action: 'login', usuario, password });
-        if (!res.ok) {
-          showToast(res.error || 'Credenciales inválidas.', 'error');
-          return;
-        }
-        saveSession({ token: res.token, user: res.user });
-        closeLoginModal();
-        showToast('Sesión iniciada correctamente.', 'success');
-        routeAuthenticatedUser();
-      } catch (err) {
-        showToast('Error de conexión al iniciar sesión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    async function logoutSession() {
-      try {
-        if (session && session.token) {
-          await apiPost({ action: 'logout', token: session.token });
-        }
-      } catch (e) {}
-      clearSavedSession();
-      adminStoreData = null;
-      activeAdminSlug = '';
-      showStoreMode();
-      if (currentSlug) loadPublicStore(currentSlug);
-      else renderStoreWelcomeNoSlug();
-      showToast('Sesión cerrada.');
-    }
-
-    // ==================== MODO 2: INTRANET DE TIENDA ====================
-    async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
-      const cleanSlug = normalizeSlug(slug);
-      if (!cleanSlug) {
-        showToast('Slug de tienda no válido.', 'error');
-        return;
-      }
-      activeAdminSlug = cleanSlug;
-      showStoreAdminMode();
-      document.getElementById('adminStoreSlugLabel').textContent = cleanSlug;
-      document.getElementById('btnBackToSuperAdmin').classList.toggle('hidden', !fromSuperAdmin);
-
-      setLoading(true, 'Cargando intranet de la tienda...');
-      try {
-        const res = await apiPost({ action: 'admin_get_data', slug: cleanSlug });
-        if (!res.ok) {
-          showToast(res.error || 'No se pudieron cargar los datos de la tienda.', 'error');
-          return;
-        }
-        adminStoreData = res;
-        applyStoreTheme(res.config);
-        document.getElementById('adminStoreHeading').textContent = res.config.nombre || 'Intranet';
-        switchStoreAdminTab(currentStoreAdminTab);
-      } catch (err) {
-        showToast('Error al cargar datos de la intranet.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function returnToSuperAdmin() {
-      adminStoreData = null;
-      activeAdminSlug = '';
-      showSuperAdminMode();
-      loadSuperAdminStores();
-    }
-
-    function switchStoreAdminTab(tab) {
-      currentStoreAdminTab = tab;
-      const map = {
-        products: ['saTabProducts', 'panelStoreProducts'],
-        categories: ['saTabCategories', 'panelStoreCategories'],
-        config: ['saTabConfig', 'panelStoreConfig']
-      };
-
-      Object.entries(map).forEach(([key, [btnId, panelId]]) => {
-        const active = key === tab;
-        document.getElementById(panelId).classList.toggle('hidden', !active);
-        const btn = document.getElementById(btnId);
-        btn.className = active
-          ? 'px-4 py-2 text-sm font-semibold rounded-lg transition flex items-center gap-2 whitespace-nowrap bg-white text-slate-900 shadow-xs'
-          : 'px-4 py-2 text-sm font-semibold rounded-lg transition flex items-center gap-2 whitespace-nowrap text-slate-600 hover:text-slate-900';
-      });
-
-      if (tab === 'products') renderAdminProductsTable();
-      if (tab === 'categories') renderAdminCategoriesGrid();
-      if (tab === 'config') populateStoreConfigForm();
-      lucide.createIcons();
-    }
-
-    // --- Admin Productos ---
-    function renderAdminProductsTable() {
-      const tbody = document.getElementById('storeAdminProductRows');
-      const products = (adminStoreData && adminStoreData.productos) || [];
-
-      if (products.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">Aún no hay productos creados en esta tienda.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = products.map(p => {
-        const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
-        const catName = ((adminStoreData.categorias || []).find(c => c.id === p.idCat) || {}).nombre || 'Sin categoría';
-        const isActive = p.estado === 'ACTIVO';
-
-        return `
-          <tr class="hover:bg-slate-50/80 transition">
-            <td class="py-3 px-4">
-              <div class="flex items-center gap-3">
-                <img src="${imgs[0] || ''}" alt="${p.nombre}" class="w-11 h-11 rounded-xl object-cover bg-slate-100 shrink-0" onerror="fallbackImg(this, 'Img')">
-                <div class="min-w-0">
-                  <p class="font-semibold text-slate-900 truncate max-w-[200px]">${p.nombre}</p>
-                  <p class="text-xs text-slate-400 truncate max-w-[200px]">${p.descripcion || ''}</p>
-                </div>
-              </div>
-            </td>
-            <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">${catName}</span></td>
-            <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${formatPEN(p.precio)}</td>
-            <td class="py-3 px-4 text-center">
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-semibold">${imgs.length}</span>
-            </td>
-            <td class="py-3 px-4 text-center">
-              <button onclick="handleToggleProductStatus('${p.id}', '${isActive ? 'AGOTADO' : 'ACTIVO'}')"
-                class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${
-                  isActive ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                }">
-                ${isActive ? 'ACTIVO' : 'AGOTADO'}
-              </button>
-            </td>
-            <td class="py-3 px-4 text-right whitespace-nowrap">
-              <button onclick="openProductEditor('${p.id}')" class="p-2 rounded-lg text-slate-600 hover:bg-slate-200/70 transition" title="Editar">
-                <i data-lucide="pencil" class="w-4 h-4"></i>
-              </button>
-              <button onclick="askDeleteProduct('${p.id}', '${p.nombre.replace(/'/g, "\\'")}')" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition" title="Eliminar">
-                <i data-lucide="trash-2" class="w-4 h-4"></i>
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-      lucide.createIcons();
-    }
-
-    function openProductEditor(prodId = null) {
-      const cats = (adminStoreData && adminStoreData.categorias) || [];
-      const select = document.getElementById('prodEditorCategory');
-      select.innerHTML = cats.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
-
-      if (prodId) {
-        const p = (adminStoreData.productos || []).find(x => x.id === prodId);
-        if (!p) return;
-        document.getElementById('prodEditorTitle').textContent = 'Editar Producto';
-        document.getElementById('prodEditorId').value = p.id;
-        document.getElementById('prodEditorName').value = p.nombre;
-        document.getElementById('prodEditorCategory').value = p.idCat;
-        document.getElementById('prodEditorPrice').value = p.precio;
-        document.getElementById('prodEditorOldPrice').value = p.precioAnterior || '';
-        document.getElementById('prodEditorDesc').value = p.descripcion || '';
-        document.getElementById('prodEditorFeatured').checked = !!p.destacado;
-        editorPhotos = Array.isArray(p.imagenes) ? [...p.imagenes] : [];
-      } else {
-        document.getElementById('prodEditorTitle').textContent = 'Nuevo Producto';
-        document.getElementById('prodEditorId').value = '';
-        document.getElementById('prodEditorName').value = '';
-        document.getElementById('prodEditorPrice').value = '';
-        document.getElementById('prodEditorOldPrice').value = '';
-        document.getElementById('prodEditorDesc').value = '';
-        document.getElementById('prodEditorFeatured').checked = false;
-        editorPhotos = [];
-      }
-
-      renderEditorPhotosGrid();
-      document.getElementById('productEditorModal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function closeProductEditor() {
-      document.getElementById('productEditorModal').classList.add('hidden');
-    }
-
-    async function handleUploadProductPhotos(e) {
-      const files = Array.from(e.target.files || []);
-      e.target.value = '';
-      if (!files.length) return;
-
-      setLoading(true, `Subiendo ${files.length} foto(s) a Google Drive...`);
-      try {
-        for (const file of files) {
-          const base64 = await compressImageToBase64(file, 900, 0.78);
-          const up = await apiPost({
-            action: 'admin_upload_image',
-            slug: activeAdminSlug,
-            base64,
-            prefix: 'prod'
-          });
-          if (up.ok && up.url) {
-            editorPhotos.push(up.url);
-          } else {
-            showToast(up.error || 'Error al subir una imagen.', 'error');
-          }
-        }
-        renderEditorPhotosGrid();
-      } catch (err) {
-        showToast('Error al procesar o subir las imágenes.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function renderEditorPhotosGrid() {
-      const grid = document.getElementById('prodEditorPhotosGrid');
-      if (editorPhotos.length === 0) {
-        grid.innerHTML = `<p class="col-span-full text-center text-xs text-slate-400 py-4">Sube 1 o más fotos para este producto.</p>`;
-        return;
-      }
-
-      grid.innerHTML = editorPhotos.map((url, idx) => `
-        <div class="relative aspect-square rounded-xl overflow-hidden border-2 ${idx === 0 ? 'border-primary-dyn' : 'border-slate-200'} bg-white">
-          <img src="${url}" class="w-full h-full object-cover" onerror="fallbackImg(this, 'Foto')">
-          ${idx === 0
-            ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-primary-dyn text-white text-[10px] font-bold">Portada</span>`
-            : `<button type="button" onclick="promoteEditorPhoto(${idx})" title="Hacer portada"
-                 class="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-white/90 hover:bg-amber-400 text-slate-700 hover:text-white flex items-center justify-center shadow">
-                 <i data-lucide="star" class="w-3.5 h-3.5"></i>
-               </button>`}
-          <button type="button" onclick="removeEditorPhoto(${idx})" title="Quitar foto"
-            class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow">
-            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-      `).join('');
-      lucide.createIcons();
-    }
-
-    function promoteEditorPhoto(idx) {
-      const [picked] = editorPhotos.splice(idx, 1);
-      editorPhotos.unshift(picked);
-      renderEditorPhotosGrid();
-    }
-
-    function removeEditorPhoto(idx) {
-      editorPhotos.splice(idx, 1);
-      renderEditorPhotosGrid();
-    }
-
-    async function handleSaveProduct(e) {
-      e.preventDefault();
-      if (editorPhotos.length === 0) {
-        showToast('Debes subir al menos 1 foto para el producto.', 'error');
-        return;
-      }
-
-      const payload = {
-        action: 'admin_save_product',
-        slug: activeAdminSlug,
-        idProd: document.getElementById('prodEditorId').value || undefined,
-        nombre: document.getElementById('prodEditorName').value.trim(),
-        idCat: document.getElementById('prodEditorCategory').value,
-        precio: parseFloat(document.getElementById('prodEditorPrice').value),
-        precioAnterior: parseFloat(document.getElementById('prodEditorOldPrice').value) || 0,
-        descripcion: document.getElementById('prodEditorDesc').value.trim(),
-        imagenes: editorPhotos,
-        destacado: document.getElementById('prodEditorFeatured').checked
-      };
-
-      setLoading(true, 'Guardando producto...');
-      try {
-        const res = await apiPost(payload);
-        if (!res.ok) {
-          showToast(res.error || 'No se pudo guardar el producto.', 'error');
-          return;
-        }
-        closeProductEditor();
-        localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-        await refreshAdminStoreData();
-        showToast('Producto guardado correctamente.', 'success');
-      } catch (err) {
-        showToast('Error al guardar producto.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    async function handleToggleProductStatus(idProd, nextEstado) {
-      setLoading(true, 'Actualizando estado...');
-      try {
-        const res = await apiPost({ action: 'admin_toggle_product', slug: activeAdminSlug, idProd, estado: nextEstado });
-        if (res.ok) {
-          localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-          await refreshAdminStoreData();
-          showToast(`Estado cambiado a ${nextEstado}.`, 'success');
-        } else {
-          showToast(res.error || 'Error al cambiar estado.', 'error');
-        }
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function askDeleteProduct(idProd, name) {
-      openConfirmDialog('Eliminar producto', `¿Deseas eliminar "${name}" de forma permanente?`, async () => {
-        setLoading(true, 'Eliminando producto...');
-        try {
-          const res = await apiPost({ action: 'admin_delete_product', slug: activeAdminSlug, idProd });
-          if (res.ok) {
-            localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-            await refreshAdminStoreData();
-            showToast('Producto eliminado.', 'success');
-          } else {
-            showToast(res.error || 'No se pudo eliminar.', 'error');
-          }
-        } catch (err) {
-          showToast('Error de conexión.', 'error');
-        } finally {
-          setLoading(false);
-        }
-      });
-    }
-
-    // --- Admin Categorías ---
-    function renderAdminCategoriesGrid() {
-      const box = document.getElementById('storeAdminCategoryList');
-      const cats = (adminStoreData && adminStoreData.categorias) || [];
-      if (cats.length === 0) {
-        box.innerHTML = `<p class="text-xs text-slate-400">No hay categorías aún.</p>`;
-        return;
-      }
-
-      box.innerHTML = cats.map(c => `
-        <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div>
-            <p class="text-sm font-bold text-slate-900">${c.nombre}</p>
-            <p class="text-[11px] text-slate-500">Orden: ${c.orden || 1}</p>
-          </div>
-          <button onclick="askDeleteCategory('${c.id}', '${c.nombre.replace(/'/g, "\\'")}')" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
-        </div>
-      `).join('');
-      lucide.createIcons();
-    }
-
-    async function handleSaveCategory(e) {
-      e.preventDefault();
-      const nombre = document.getElementById('catNameInput').value.trim();
-      const orden = parseInt(document.getElementById('catOrderInput').value, 10) || 1;
-      if (!nombre) return;
-
-      setLoading(true, 'Guardando categoría...');
-      try {
-        const res = await apiPost({ action: 'admin_save_category', slug: activeAdminSlug, nombre, orden });
-        if (res.ok) {
-          document.getElementById('catNameInput').value = '';
-          localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-          await refreshAdminStoreData();
-          showToast('Categoría creada.', 'success');
-        } else {
-          showToast(res.error || 'No se pudo guardar.', 'error');
-        }
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function askDeleteCategory(idCat, name) {
-      openConfirmDialog('Eliminar categoría', `¿Eliminar la categoría "${name}"?`, async () => {
-        setLoading(true, 'Eliminando categoría...');
-        try {
-          const res = await apiPost({ action: 'admin_delete_category', slug: activeAdminSlug, idCat });
-          if (res.ok) {
-            localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-            await refreshAdminStoreData();
-            showToast('Categoría eliminada.', 'success');
-          } else {
-            showToast(res.error || 'No se pudo eliminar.', 'error');
-          }
-        } catch (err) {
-          showToast('Error de conexión.', 'error');
-        } finally {
-          setLoading(false);
-        }
-      });
-    }
-
-    // --- Admin Configuración y Apariencia ---
-    function populateStoreConfigForm() {
-      if (!adminStoreData || !adminStoreData.config) return;
-      const cfg = adminStoreData.config;
-      setConfigColorInputs(cfg.colorPrimario, cfg.colorAcento, cfg.colorFondo);
-      document.getElementById('cfgNameInput').value = cfg.nombre || '';
-      document.getElementById('cfgSloganInput').value = cfg.slogan || '';
-      document.getElementById('cfgWhatsappInput').value = cfg.whatsapp || '';
-      document.getElementById('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
-      document.getElementById('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
-      renderConfigAssetPreviews();
-    }
-
-    function setConfigColorInputs(primary, accent, bg) {
-      document.getElementById('cfgColorPrimary').value = primary || '#0F4C81';
-      document.getElementById('cfgColorAccent').value = accent || '#E11D48';
-      document.getElementById('cfgColorBg').value = bg || '#F8FAFC';
-    }
-
-    function renderConfigAssetPreviews() {
-      const cfg = (adminStoreData && adminStoreData.config) || {};
-      document.getElementById('cfgLogoPreviewBox').innerHTML = cfg.logoUrl
-        ? `<img src="${cfg.logoUrl}" class="w-full h-full object-contain" onerror="fallbackImg(this, 'Logo')">`
-        : `<span class="text-[10px] text-slate-400">Sin logo</span>`;
-
-      document.getElementById('cfgBannerPreviewBox').innerHTML = cfg.bannerUrl
-        ? `<img src="${cfg.bannerUrl}" class="w-full h-full object-cover" onerror="fallbackImg(this, 'Banner')">`
-        : `<span class="text-[10px] text-slate-400">Sin banner</span>`;
-    }
-
-    async function uploadBrandAsset(e, kind) {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-
-      setLoading(true, `Subiendo ${kind === 'logo' ? 'logo' : 'banner'} a Google Drive...`);
-      try {
-        const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : 1100, 0.8);
-        const up = await apiPost({
-          action: 'admin_upload_image',
-          slug: activeAdminSlug,
-          base64,
-          prefix: kind
-        });
-        if (up.ok && up.url) {
-          if (kind === 'logo') adminStoreData.config.logoUrl = up.url;
-          else adminStoreData.config.bannerUrl = up.url;
-          renderConfigAssetPreviews();
-          showToast(`${kind === 'logo' ? 'Logo' : 'Banner'} subido. Recuerda guardar cambios.`, 'success');
-        } else {
-          showToast(up.error || 'Error al subir imagen.', 'error');
-        }
-      } catch (err) {
-        showToast('Error al procesar imagen.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function clearBrandAsset(kind) {
-      if (!adminStoreData || !adminStoreData.config) return;
-      if (kind === 'logo') adminStoreData.config.logoUrl = '';
-      else adminStoreData.config.bannerUrl = '';
-      renderConfigAssetPreviews();
-      showToast('Imagen removida. Pulsa "Guardar Cambios" para confirmar.');
-    }
-
-    async function handleSaveStoreConfig(e) {
-      e.preventDefault();
-      const cfg = adminStoreData.config;
-      const payload = {
-        action: 'admin_save_config',
-        slug: activeAdminSlug,
-        nombre: document.getElementById('cfgNameInput').value.trim(),
-        slogan: document.getElementById('cfgSloganInput').value.trim(),
-        whatsapp: document.getElementById('cfgWhatsappInput').value.trim(),
-        colorPrimario: document.getElementById('cfgColorPrimary').value,
-        colorAcento: document.getElementById('cfgColorAccent').value,
-        colorFondo: document.getElementById('cfgColorBg').value,
-        logoUrl: cfg.logoUrl || '',
-        bannerUrl: cfg.bannerUrl || '',
-        redes: {
-          ig: document.getElementById('cfgSocialIg').value.trim(),
-          fb: document.getElementById('cfgSocialFb').value.trim()
-        }
-      };
-
-      setLoading(true, 'Guardando configuración...');
-      try {
-        const res = await apiPost(payload);
-        if (res.ok) {
-          localStorage.removeItem(STORE_CACHE_PREFIX + activeAdminSlug);
-          await refreshAdminStoreData();
-          applyStoreTheme(adminStoreData.config);
-          showToast('Configuración guardada en Google Sheets.', 'success');
-        } else {
-          showToast(res.error || 'No se pudo guardar.', 'error');
-        }
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    async function refreshAdminStoreData() {
-      const res = await apiPost({ action: 'admin_get_data', slug: activeAdminSlug });
-      if (res.ok) {
-        adminStoreData = res;
-        switchStoreAdminTab(currentStoreAdminTab);
-      }
-    }
-
-    // ==================== MODO 3: SUPER ADMINISTRADOR ====================
-    async function loadSuperAdminStores() {
-      setLoading(true, 'Cargando tiendas y usuarios...');
-      try {
-        const res = await apiPost({ action: 'sa_list_stores' });
-        if (!res.ok) {
-          showToast(res.error || 'No se pudo cargar la lista.', 'error');
-          return;
-        }
-        renderSuperAdminTable(res.cuentas || []);
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function renderSuperAdminTable(accounts) {
-      const tbody = document.getElementById('saAccountsTableBody');
-      document.getElementById('saAccountCounter').textContent = `${accounts.length} cuenta(s)`;
-
-      if (accounts.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-400">No hay cuentas registradas.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = accounts.map(acc => {
-        const isSuper = acc.rol === 'SUPER_ADMIN';
-        const isActive = acc.estado === 'ACTIVO';
-
-        return `
-          <tr class="hover:bg-slate-50/80 transition">
-            <td class="py-3.5 px-4">
-              <p class="font-bold text-slate-900">${acc.usuario}</p>
-              <span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold ${
-                isSuper ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'
-              }">${acc.rol}</span>
-            </td>
-            <td class="py-3.5 px-4">
-              ${isSuper
-                ? `<span class="text-xs text-slate-500">Acceso Global</span>`
-                : `<div>
-                     <p class="font-semibold text-slate-900">${acc.nombreTienda || acc.slug}</p>
-                     <p class="text-xs font-mono text-slate-500">/${acc.slug}</p>
-                   </div>`}
-            </td>
-            <td class="py-3.5 px-4 text-center text-xs font-semibold text-slate-700">
-              ${isSuper ? '—' : acc.totalProductos}
-            </td>
-            <td class="py-3.5 px-4 text-center">
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${
-                isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-              }">${acc.estado}</span>
-            </td>
-            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
-              ${!isSuper ? `
-                <button onclick="openStoreAdminIntranet('${acc.slug}', true)" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold transition">
-                  Administrar
-                </button>
-                <button onclick="openPublicStoreSlug('${acc.slug}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
-                  Ver Web
-                </button>
-              ` : ''}
-              <button onclick="openPasswordModal('${acc.idUsuario}', '${acc.usuario}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition">
-                Clave
-              </button>
-              ${!isSuper ? `
-                <button onclick="handleToggleAccountStatus('${acc.idUsuario}', '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')"
-                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
-                  ${isActive ? 'Suspender' : 'Activar'}
-                </button>
-                <button onclick="askDeleteStore('${acc.slug}', '${acc.usuario}')"
-                  class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition" title="Eliminar tienda">
-                  <i data-lucide="trash-2" class="w-4 h-4 inline"></i>
-                </button>
-              ` : ''}
-            </td>
-          </tr>
-        `;
-      }).join('');
-      lucide.createIcons();
-    }
-
-    async function handleCreateStore(e) {
-      e.preventDefault();
-      const payload = {
-        action: 'sa_create_store',
-        slug: normalizeSlug(document.getElementById('saSlugInput').value),
-        nombreTienda: document.getElementById('saStoreNameInput').value.trim(),
-        usuario: document.getElementById('saUserInput').value.trim(),
-        password: document.getElementById('saPassInput').value,
-        whatsapp: document.getElementById('saWhatsappInput').value.trim()
-      };
-
-      setLoading(true, 'Creando tienda y carpeta en Google Drive...');
-      try {
-        const res = await apiPost(payload);
-        if (!res.ok) {
-          showToast(res.error || 'No se pudo crear la tienda.', 'error');
-          return;
-        }
-        document.getElementById('saSlugInput').value = '';
-        document.getElementById('saStoreNameInput').value = '';
-        document.getElementById('saUserInput').value = '';
-        document.getElementById('saPassInput').value = '';
-        document.getElementById('saWhatsappInput').value = '';
-        await loadSuperAdminStores();
-        showToast(`Tienda /${res.slug} creada correctamente.`, 'success');
-      } catch (err) {
-        showToast('Error al crear tienda.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function openPasswordModal(userId, username) {
-      document.getElementById('passwordTargetUserId').value = userId;
-      document.getElementById('passwordModalUserLabel').textContent = `Usuario: ${username}`;
-      document.getElementById('newPasswordInput').value = '';
-      document.getElementById('passwordModal').classList.remove('hidden');
-    }
-
-    function closePasswordModal() {
-      document.getElementById('passwordModal').classList.add('hidden');
-    }
-
-    async function handleUpdatePasswordSubmit(e) {
-      e.preventDefault();
-      const idUsuario = document.getElementById('passwordTargetUserId').value;
-      const nuevaPassword = document.getElementById('newPasswordInput').value;
-
-      setLoading(true, 'Actualizando contraseña...');
-      try {
-        const res = await apiPost({ action: 'sa_update_password', idUsuario, nuevaPassword });
-        if (res.ok) {
-          closePasswordModal();
-          showToast('Contraseña actualizada de forma segura.', 'success');
-        } else {
-          showToast(res.error || 'No se pudo actualizar.', 'error');
-        }
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    async function handleToggleAccountStatus(idUsuario, estado) {
-      setLoading(true, 'Actualizando estado de cuenta...');
-      try {
-        const res = await apiPost({ action: 'sa_toggle_status', idUsuario, estado });
-        if (res.ok) {
-          await loadSuperAdminStores();
-          showToast(`Cuenta marcada como ${estado}.`, 'success');
-        } else {
-          showToast(res.error || 'Error al actualizar.', 'error');
-        }
-      } catch (err) {
-        showToast('Error de conexión.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    function askDeleteStore(slug, usuario) {
-      openConfirmDialog(
-        'Eliminar tienda y usuario',
-        `Se eliminará la tienda "/${slug}", el usuario "${usuario}", sus productos y su carpeta en Google Drive. Esta acción no se puede deshacer.`,
-        async () => {
-          setLoading(true, 'Eliminando tienda...');
-          try {
-            const res = await apiPost({ action: 'sa_delete_store', slug });
-            if (res.ok) {
-              localStorage.removeItem(STORE_CACHE_PREFIX + slug);
-              await loadSuperAdminStores();
-              showToast('Tienda eliminada.', 'success');
-            } else {
-              showToast(res.error || 'No se pudo eliminar.', 'error');
-            }
-          } catch (err) {
-            showToast('Error de conexión.', 'error');
-          } finally {
-            setLoading(false);
-          }
-        }
-      );
-    }
-
-    // ==================== DIÁLOGO DE CONFIRMACIÓN ====================
-    let pendingConfirmAction = null;
-    function openConfirmDialog(title, msg, onConfirm) {
-      document.getElementById('confirmDialogTitle').textContent = title;
-      document.getElementById('confirmDialogMsg').textContent = msg;
-      pendingConfirmAction = onConfirm;
-      document.getElementById('confirmDialog').classList.remove('hidden');
-    }
-
-    function closeConfirmDialog() {
-      document.getElementById('confirmDialog').classList.add('hidden');
-      pendingConfirmAction = null;
-    }
-
-    document.getElementById('confirmDialogBtn').addEventListener('click', async () => {
-      const fn = pendingConfirmAction;
-      closeConfirmDialog();
-      if (typeof fn === 'function') await fn();
-    });
-
-    // Arrancar aplicación
-    window.addEventListener('DOMContentLoaded', initApp);
-  </script>
+  <script src="/assets/vendor/icons.js"></script>
+  <script src="/assets/config.js"></script>
+  <script src="/assets/app.js"></script>
 </body>
 </html>

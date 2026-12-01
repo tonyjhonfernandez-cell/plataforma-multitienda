@@ -1,0 +1,1638 @@
+/* =============================================================================
+   CATALOKO · Frontend multi-tienda
+   Habla con el backend de Google Apps Script definido en assets/config.js
+   ========================================================================== */
+
+const CFG = window.APP_CONFIG || {};
+const API_URL = CFG.API_URL;
+const MARCA = CFG.MARCA || 'Cataloko';
+const SESSION_STORAGE_KEY = 'plat_session_v1';
+const STORE_CACHE_PREFIX = 'plat_store_cache_v1_';
+const CART_STORAGE_PREFIX = 'plat_cart_v1_';
+const STORE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+const RESERVED_SLUGS = ['admin', 'superadmin', 'index.html', 'assets', 'login', 'api'];
+
+const DEFAULT_THEME = { colorPrimario: '#0F4C81', colorAcento: '#E11D48', colorFondo: '#F8FAFC' };
+const PALETTES = [
+  { name: 'Azul', p: '#0F4C81', a: '#E11D48', b: '#F8FAFC' },
+  { name: 'Esmeralda', p: '#065F46', a: '#D97706', b: '#F6FBF9' },
+  { name: 'Vino', p: '#701A75', a: '#EC4899', b: '#FDF8FC' },
+  { name: 'Terracota', p: '#9A3412', a: '#EA580C', b: '#FFFBF7' },
+  { name: 'Grafito', p: '#1E293B', a: '#F59E0B', b: '#F8FAFC' },
+  { name: 'Lavanda', p: '#5B21B6', a: '#F472B6', b: '#FAF8FF' }
+];
+
+// Estado global
+let currentSlug = '';
+let storeData = null; // { config, categorias, productos }
+let selectedCatId = 'all';
+let searchTerm = '';
+let cartItems = [];
+
+let session = loadSavedSession(); // { token, user: { id, usuario, rol, slug } }
+let activeAdminSlug = '';
+let adminStoreData = null;
+let currentStoreAdminTab = 'products';
+let editorPhotos = [];
+
+let activeDetailProduct = null;
+let activeDetailPhotoIdx = 0;
+let activeDetailQty = 1;
+
+/* ==================== UTILIDADES ==================== */
+const $ = (id) => document.getElementById(id);
+const show = (el, visible = true) => (typeof el === 'string' ? $(el) : el).classList.toggle('is-hidden', !visible);
+
+/** Escapa texto para insertarlo en HTML (evita que datos de la hoja inyecten código). */
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/** Argumento seguro para atributos onclick="fn(...)". */
+const jsArg = (value) => esc(JSON.stringify(String(value ?? '')));
+/** Solo permite enlaces http(s). */
+const safeUrl = (url) => (/^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '');
+
+function refreshIcons() {
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function fallbackImg(imgEl) {
+  imgEl.onerror = null;
+  imgEl.removeAttribute('src');
+  imgEl.classList.add('opacity-0');
+  if (imgEl.parentElement) imgEl.parentElement.classList.add('bg-slate-100');
+}
+
+function normalizeSlug(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function normalizeWhatsapp(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 9 && digits[0] === '9') return (CFG.CODIGO_PAIS || '51') + digits;
+  return digits;
+}
+
+function formatPEN(val) {
+  return `${CFG.MONEDA || 'S/'} ${Number(val || 0).toFixed(2)}`;
+}
+
+function discountPct(p) {
+  const old = Number(p.precioAnterior);
+  const now = Number(p.precio);
+  return old > now && old > 0 ? Math.round(((old - now) / old) * 100) : 0;
+}
+
+function initials(name) {
+  return String(name || MARCA).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+}
+
+const isHttp = () => /^https?:$/.test(window.location.protocol);
+
+function storeUrl(slug) {
+  if (isHttp()) return `${window.location.origin}/${slug}`;
+  return `https://${CFG.DOMINIO || 'cataloko.net.pe'}/${slug}`;
+}
+
+function showToast(msg, type = 'info') {
+  const container = $('toastContainer');
+  container.innerHTML = ''; // una notificación a la vez
+  const el = document.createElement('div');
+  const icon = type === 'error' ? 'alert-circle' : type === 'success' ? 'check' : 'info';
+  const iconColor = type === 'error' ? 'text-rose-400' : type === 'success' ? 'text-emerald-400' : 'text-sky-300';
+  el.className = 'animate-fade pointer-events-auto flex items-center gap-2 rounded-full bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-white shadow-lift';
+  el.innerHTML = `<i data-lucide="${icon}" class="h-4 w-4 shrink-0 ${iconColor}"></i><span></span>`;
+  el.lastChild.textContent = msg;
+  container.appendChild(el);
+  refreshIcons();
+  setTimeout(() => {
+    el.style.transition = 'opacity .25s';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 250);
+  }, 2800);
+}
+
+function setLoading(visible, label = 'Cargando...') {
+  $('globalLoadingText').textContent = label;
+  show('globalLoading', visible);
+}
+
+function scrollToTop(e) {
+  if (e) e.preventDefault();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function lockScroll(locked) {
+  document.body.classList.toggle('overflow-hidden', locked);
+}
+
+/* ==================== TEMA (COLORES POR TIENDA) ==================== */
+function hexToRgb(hex) {
+  let h = String(hex || '').replace('#', '').trim();
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function luminance([r, g, b]) {
+  const ch = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+/** Blanco o casi negro, el que tenga mejor contraste con el color dado. */
+function readableOn(rgb) {
+  const L = luminance(rgb);
+  const contrastWhite = 1.05 / (L + 0.05);
+  const contrastDark = (L + 0.05) / (luminance([15, 23, 42]) + 0.05);
+  return contrastWhite >= contrastDark ? '255 255 255' : '15 23 42';
+}
+
+function applyStoreTheme(cfg = {}) {
+  const root = document.documentElement.style;
+  const primary = hexToRgb(cfg.colorPrimario) || hexToRgb(DEFAULT_THEME.colorPrimario);
+  const accent = hexToRgb(cfg.colorAcento) || hexToRgb(DEFAULT_THEME.colorAcento);
+  const page = hexToRgb(cfg.colorFondo) || hexToRgb(DEFAULT_THEME.colorFondo);
+  root.setProperty('--primary', primary.join(' '));
+  root.setProperty('--on-primary', readableOn(primary));
+  root.setProperty('--accent', accent.join(' '));
+  root.setProperty('--on-accent', readableOn(accent));
+  root.setProperty('--page', page.join(' '));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', `rgb(${page.join(',')})`);
+}
+
+/* ==================== COMPRESIÓN DE IMÁGENES ==================== */
+function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let w = img.width;
+        let h = img.height;
+        if (w > maxWidth) {
+          h = Math.round((h * maxWidth) / w);
+          w = maxWidth;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; // PNG con transparencia → fondo blanco al pasar a JPEG
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ==================== API (APPS SCRIPT) ==================== */
+async function apiGet(paramsObj) {
+  const qs = new URLSearchParams(paramsObj).toString();
+  const res = await fetch(`${API_URL}?${qs}`, { method: 'GET' });
+  if (!res.ok) throw new Error('Error de red al consultar la API.');
+  return res.json();
+}
+
+async function apiPost(payloadObj) {
+  const body = { ...payloadObj };
+  if (session && session.token && !body.token) body.token = session.token;
+  // text/plain evita el preflight CORS en Apps Script
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('Error de red al enviar datos.');
+  const data = await res.json();
+  if (data.authError) {
+    clearSavedSession();
+    openLoginModal();
+  }
+  return data;
+}
+
+/* ==================== SESIÓN Y RUTAS ==================== */
+function loadSavedSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveSession(sess) {
+  session = sess;
+  try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sess)); } catch (e) {}
+}
+
+function clearSavedSession() {
+  session = null;
+  try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+}
+
+function detectInitialRoute() {
+  const params = new URLSearchParams(window.location.search);
+  const redirectedPath = params.get('p');
+  const parts = (redirectedPath || (isHttp() ? window.location.pathname : '')).split('/').filter(Boolean);
+  const first = (parts[0] || '').toLowerCase();
+
+  const querySlug = normalizeSlug(params.get('tienda') || params.get('slug') || '');
+  const wantsAdmin = params.get('admin') === '1' || first === 'admin' || first === 'superadmin';
+  const pathSlug = first && !RESERVED_SLUGS.includes(first) ? normalizeSlug(first) : '';
+
+  return { slug: querySlug || pathSlug, wantsAdmin };
+}
+
+async function initApp() {
+  renderPalettePresets();
+  const route = detectInitialRoute();
+  if (route.slug) currentSlug = route.slug;
+
+  if (route.wantsAdmin) {
+    if (session && session.token) {
+      routeAuthenticatedUser();
+    } else {
+      showStoreMode();
+      renderStoreWelcomeNoSlug();
+      openLoginModal();
+    }
+    return;
+  }
+
+  showStoreMode();
+  if (currentSlug) await loadPublicStore(currentSlug);
+  else renderStoreWelcomeNoSlug();
+}
+
+function setMode(mode) {
+  show('storeMode', mode === 'store');
+  show('storeAdminMode', mode === 'storeAdmin');
+  show('superAdminMode', mode === 'superAdmin');
+  if (mode !== 'store') {
+    show('floatingCartBar', false);
+    document.body.style.paddingBottom = '';
+  }
+  window.scrollTo(0, 0);
+  refreshIcons();
+}
+
+const showStoreMode = () => setMode('store');
+const showStoreAdminMode = () => setMode('storeAdmin');
+const showSuperAdminMode = () => setMode('superAdmin');
+
+function routeAuthenticatedUser() {
+  if (!session || !session.user) {
+    showStoreMode();
+    openLoginModal();
+    return;
+  }
+  if (session.user.rol === 'SUPER_ADMIN') {
+    showSuperAdminMode();
+    loadSuperAdminStores();
+  } else {
+    openStoreAdminIntranet(session.user.slug, false);
+  }
+}
+
+function handleQuickSlugSubmit(e) {
+  e.preventDefault();
+  const slug = normalizeSlug($('quickSlugInput').value);
+  if (!slug) {
+    showToast('Escribe el nombre de la tienda.', 'error');
+    return;
+  }
+  openPublicStoreSlug(slug);
+}
+
+function openPublicStoreSlug(slug) {
+  const clean = normalizeSlug(slug);
+  if (!clean) return;
+  currentSlug = clean;
+  try {
+    const next = isHttp() ? `/${encodeURIComponent(clean)}` : `${window.location.pathname}?tienda=${encodeURIComponent(clean)}`;
+    window.history.pushState({ slug: clean }, '', next);
+  } catch (e) {}
+  showStoreMode();
+  loadPublicStore(clean);
+}
+
+window.addEventListener('popstate', () => {
+  const route = detectInitialRoute();
+  if (route.wantsAdmin) return;
+  if (!$('storeMode').classList.contains('is-hidden')) {
+    if (route.slug) {
+      currentSlug = route.slug;
+      loadPublicStore(route.slug);
+    } else {
+      currentSlug = '';
+      renderStoreWelcomeNoSlug();
+    }
+  }
+});
+
+/* ==================== TIENDA PÚBLICA ==================== */
+function getCachedStore(slug) {
+  try {
+    const raw = localStorage.getItem(STORE_CACHE_PREFIX + slug);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Date.now() - parsed.ts > STORE_CACHE_TTL_MS) return null;
+    return parsed.data;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setCachedStore(slug, data) {
+  try { localStorage.setItem(STORE_CACHE_PREFIX + slug, JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
+}
+
+function clearCachedStore(slug) {
+  try { localStorage.removeItem(STORE_CACHE_PREFIX + slug); } catch (e) {}
+}
+
+function brandMarkup(cfg, { size = 'md' } = {}) {
+  const box = size === 'sm' ? 'h-8 w-8 text-xs' : 'h-9 w-9 text-sm';
+  if (cfg && cfg.logoUrl) {
+    return `<img src="${esc(cfg.logoUrl)}" alt="${esc(cfg.nombre)}" class="h-9 w-auto max-w-[160px] object-contain sm:h-10" onerror="fallbackImg(this)">`;
+  }
+  const name = cfg ? cfg.nombre : MARCA;
+  const badge = cfg
+    ? `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-primary font-display font-extrabold text-on-primary">${esc(initials(name))}</span>`
+    : `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white"><i data-lucide="shopping-bag" class="h-5 w-5"></i></span>`;
+  return `${badge}<span class="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">${esc(name)}</span>`;
+}
+
+function setStoreChrome(cfg) {
+  const isStore = !!cfg;
+  $('navBrandContainer').innerHTML = brandMarkup(cfg);
+  $('footerBrandContainer').innerHTML = brandMarkup(cfg, { size: 'sm' });
+  $('footerSlogan').textContent = isStore ? (cfg.slogan || '') : 'Catálogos online con pedidos directos por WhatsApp.';
+  $('footerCredit').innerHTML = isStore
+    ? `© ${new Date().getFullYear()} ${esc(cfg.nombre)} · Catálogo creado con <a href="/" class="font-semibold text-slate-500 hover:text-slate-800">${esc(MARCA)}</a>`
+    : `© ${new Date().getFullYear()} ${esc(MARCA)}`;
+
+  const contact = [];
+  if (isStore) {
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    if (phone) {
+      contact.push(`<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="message-circle" class="h-4 w-4 text-emerald-600"></i> WhatsApp</a>`);
+    }
+    const ig = safeUrl(cfg.redes && cfg.redes.ig);
+    const fb = safeUrl(cfg.redes && cfg.redes.fb);
+    if (ig) contact.push(`<a href="${esc(ig)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="at-sign" class="h-4 w-4"></i> Instagram</a>`);
+    if (fb) contact.push(`<a href="${esc(fb)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="globe" class="h-4 w-4"></i> Redes</a>`);
+  }
+  $('footerContact').innerHTML = contact.join('');
+
+  show('searchDesktopWrap', isStore);
+  show('searchMobileWrap', isStore);
+  show('headerCartBtn', isStore);
+}
+
+function renderStoreWelcomeNoSlug() {
+  storeData = null;
+  applyStoreTheme(DEFAULT_THEME);
+  document.title = `${MARCA} · Catálogos online con pedidos por WhatsApp`;
+  setStoreChrome(null);
+  show('storeContent', false);
+  show('floatingCartBar', false);
+  const box = $('storeStatusBox');
+  show(box, true);
+  const host = esc(isHttp() ? window.location.host : CFG.DOMINIO || 'cataloko.net.pe');
+  box.innerHTML = `
+    <div class="animate-fade mx-auto max-w-3xl py-6 text-center sm:py-14">
+      <span class="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-card">
+        <span class="h-2 w-2 rounded-full bg-emerald-500"></span> Pedidos directos por WhatsApp
+      </span>
+      <h1 class="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-5xl">Tu catálogo online,<br class="hidden sm:block"> listo para vender</h1>
+      <p class="mx-auto mt-4 max-w-xl text-base text-slate-600">Muestra tus productos con fotos y precios. Tus clientes arman su pedido y te llega directo a WhatsApp.</p>
+
+      <form onsubmit="handleQuickSlugSubmit(event)" class="mx-auto mt-8 flex max-w-lg flex-col gap-2 sm:flex-row">
+        <label class="flex flex-1 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+          <span class="hidden whitespace-nowrap pl-4 text-sm text-slate-400 sm:inline">${host}/</span>
+          <input id="quickSlugInput" type="text" placeholder="nombre-de-la-tienda" autocapitalize="none" class="w-full bg-transparent px-4 py-3 font-mono text-sm text-slate-900 outline-none sm:pl-1">
+        </label>
+        <button type="submit" class="btn-primary px-6 py-3 text-sm">Ver tienda <i data-lucide="arrow-right" class="h-4 w-4"></i></button>
+      </form>
+
+      <div class="mx-auto mt-14 grid max-w-3xl grid-cols-1 gap-4 text-left sm:grid-cols-3">
+        ${[
+          ['image', 'Fotos y precios', 'Sube varias fotos por producto desde tu celular.'],
+          ['message-circle', 'Pedidos por WhatsApp', 'El cliente envía su pedido con total y datos de entrega.'],
+          ['palette', 'Con tu marca', 'Tu logo, tus colores y tu propio enlace para compartir.']
+        ].map(([icon, title, text]) => `
+          <div class="card p-5">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><i data-lucide="${icon}" class="h-5 w-5"></i></div>
+            <h3 class="mt-3 text-sm font-bold text-slate-900">${title}</h3>
+            <p class="mt-1 text-sm text-slate-500">${text}</p>
+          </div>`).join('')}
+      </div>
+
+      <button onclick="openLoginModal()" class="btn-soft mt-10 px-5 py-2.5 text-sm"><i data-lucide="lock" class="h-4 w-4"></i> Acceso para tiendas</button>
+    </div>
+  `;
+  refreshIcons();
+}
+
+function renderStoreLoading(slug) {
+  show('storeContent', false);
+  const box = $('storeStatusBox');
+  show(box, true);
+  box.innerHTML = `
+    <div class="space-y-5" aria-busy="true" aria-label="Cargando /${esc(slug)}">
+      <div class="skeleton h-48 rounded-3xl sm:h-64"></div>
+      <div class="flex gap-2">${'<div class="skeleton h-9 w-24 rounded-full"></div>'.repeat(3)}</div>
+      <div class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+        ${'<div class="space-y-2"><div class="skeleton aspect-square rounded-2xl"></div><div class="skeleton h-4 w-3/4 rounded"></div><div class="skeleton h-4 w-1/3 rounded"></div></div>'.repeat(4)}
+      </div>
+    </div>`;
+}
+
+function renderStoreErrorState(title, message, showLoginBtn = false) {
+  setStoreChrome(null);
+  show('storeContent', false);
+  show('floatingCartBar', false);
+  const box = $('storeStatusBox');
+  show(box, true);
+  box.innerHTML = `
+    <div class="card animate-fade mx-auto max-w-lg space-y-3 p-8 text-center">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><i data-lucide="store" class="h-6 w-6"></i></div>
+      <h2 class="text-lg font-bold text-slate-900 sm:text-xl">${esc(title)}</h2>
+      <p class="mx-auto max-w-md text-sm text-slate-600">${esc(message)}</p>
+      <div class="flex flex-wrap justify-center gap-2 pt-2">
+        <a href="/" onclick="event.preventDefault(); openHome()" class="btn-soft px-4 py-2 text-sm">Ir al inicio</a>
+        ${showLoginBtn ? `<button onclick="openLoginModal()" class="btn-dark px-4 py-2 text-sm">Acceso para tiendas</button>` : ''}
+      </div>
+    </div>`;
+  refreshIcons();
+}
+
+function openHome() {
+  currentSlug = '';
+  try { window.history.pushState({}, '', isHttp() ? '/' : window.location.pathname); } catch (e) {}
+  showStoreMode();
+  renderStoreWelcomeNoSlug();
+}
+
+async function loadPublicStore(slug) {
+  selectedCatId = 'all';
+  searchTerm = '';
+  $('searchDesktop').value = '';
+  $('searchMobile').value = '';
+  cartItems = loadCart(slug);
+  updateCartBadge();
+
+  const cached = getCachedStore(slug);
+  if (cached && cached.ok) {
+    storeData = cached;
+    renderActiveStore();
+  } else {
+    storeData = null;
+    renderStoreLoading(slug);
+  }
+
+  try {
+    const res = await apiGet({ action: 'getStore', slug });
+    if (slug !== currentSlug) return; // el usuario cambió de tienda mientras cargaba
+    if (!res.ok) {
+      clearCachedStore(slug);
+      if (res.notFound) renderStoreErrorState('Tienda no encontrada', res.error || `No existe una tienda con el enlace /${slug}.`);
+      else if (res.suspended) renderStoreErrorState('Tienda no disponible', res.error || 'Esta tienda no está disponible por el momento.');
+      else renderStoreErrorState('No se pudo cargar la tienda', res.error || 'Inténtalo nuevamente en unos minutos.');
+      return;
+    }
+    storeData = res;
+    setCachedStore(slug, res);
+    renderActiveStore();
+  } catch (err) {
+    if (!storeData) renderStoreErrorState('Error de conexión', 'Revisa tu conexión a internet e inténtalo nuevamente.');
+  }
+}
+
+function renderActiveStore() {
+  if (!storeData || !storeData.config) return;
+  const cfg = storeData.config;
+  document.title = `${cfg.nombre} · Catálogo online`;
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc) metaDesc.setAttribute('content', cfg.slogan || `Catálogo de ${cfg.nombre}. Haz tu pedido por WhatsApp.`);
+  applyStoreTheme(cfg);
+  setStoreChrome(cfg);
+
+  show('storeStatusBox', false);
+  show('storeContent', true);
+
+  renderStoreHero(cfg);
+  renderStoreCategories();
+  renderStoreProducts();
+  updateCartBadge();
+  refreshIcons();
+}
+
+function renderStoreHero(cfg) {
+  const hero = $('heroContainer');
+  const phone = normalizeWhatsapp(cfg.whatsapp);
+  const count = (storeData.productos || []).length;
+  const pill = `<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold %CLS%"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Pedidos por WhatsApp</span>`;
+
+  if (cfg.bannerUrl) {
+    hero.innerHTML = `
+      <div class="relative overflow-hidden rounded-3xl bg-slate-200 shadow-card">
+        <img src="${esc(cfg.bannerUrl)}" alt="" class="h-56 w-full object-cover sm:h-72 lg:h-80" onerror="fallbackImg(this)">
+        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent sm:bg-gradient-to-r sm:from-slate-950/70 sm:via-slate-950/30"></div>
+        <div class="absolute inset-x-0 bottom-0 p-5 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
+          ${pill.replace('%CLS%', 'w-fit bg-white/15 backdrop-blur text-white')}
+          <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
+          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+        </div>
+      </div>`;
+  } else {
+    hero.innerHTML = `
+      <div class="relative overflow-hidden rounded-3xl bg-primary px-6 py-9 text-on-primary shadow-card sm:px-10 sm:py-14">
+        <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-accent/30 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-white/10 blur-2xl"></div>
+        <div class="relative max-w-2xl">
+          ${pill.replace('%CLS%', 'bg-white/15')}
+          <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
+          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <div class="mt-5 flex flex-wrap gap-2">
+            <a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-white/30 px-5 py-2.5 text-sm hover:bg-white/10"><i data-lucide="message-circle" class="h-4 w-4"></i> Escríbenos</a>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+}
+
+function getStoreCategoryName(catId) {
+  const found = ((storeData && storeData.categorias) || []).find((c) => c.id === catId);
+  return found ? found.nombre : '';
+}
+
+function renderStoreCategories() {
+  const products = (storeData && storeData.productos) || [];
+  // Solo categorías con productos; si hay una sola no tiene sentido mostrar filtros
+  const cats = ((storeData && storeData.categorias) || []).filter((c) => products.some((p) => p.idCat === c.id));
+  show('categorySection', cats.length > 1);
+  if (cats.length <= 1) {
+    selectedCatId = 'all';
+    $('categoryChips').innerHTML = '';
+    return;
+  }
+
+  const chip = (id, label, img) => `
+    <button onclick="filterByCategory(${jsArg(id)})" class="${selectedCatId === id ? 'chip-on' : 'chip-off'}">
+      ${img ? `<img src="${esc(img)}" alt="" class="h-5 w-5 rounded-full object-cover" onerror="this.remove()">` : ''}
+      <span>${esc(label)}</span>
+    </button>`;
+  $('categoryChips').innerHTML = chip('all', 'Todos') + cats.map((c) => chip(c.id, c.nombre, c.imagen)).join('');
+}
+
+function filterByCategory(catId) {
+  selectedCatId = catId;
+  renderStoreCategories();
+  renderStoreProducts();
+  const grid = $('catalogGridSection');
+  if (grid.getBoundingClientRect().top < 0) grid.scrollIntoView({ behavior: 'smooth' });
+}
+
+function handleSearchInput(val) {
+  searchTerm = val.trim().toLowerCase();
+  $('searchDesktop').value = val;
+  $('searchMobile').value = val;
+  renderStoreProducts();
+}
+
+function renderStoreProducts() {
+  const grid = $('storeProductGrid');
+  const list = (storeData && storeData.productos) || [];
+
+  const filtered = list
+    .filter((p) => {
+      const okCat = selectedCatId === 'all' || p.idCat === selectedCatId;
+      const text = `${p.nombre || ''} ${p.descripcion || ''}`.toLowerCase();
+      return okCat && (!searchTerm || text.includes(searchTerm));
+    })
+    .sort((a, b) => Number(!!b.destacado) - Number(!!a.destacado));
+
+  $('catalogTitle').textContent = searchTerm
+    ? 'Resultados'
+    : selectedCatId === 'all' ? 'Catálogo' : getStoreCategoryName(selectedCatId) || 'Catálogo';
+  $('storeProductCount').textContent = `${filtered.length} producto${filtered.length === 1 ? '' : 's'}`;
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white/60 py-14 text-center">
+        <i data-lucide="search-x" class="mx-auto h-8 w-8 text-slate-300"></i>
+        <p class="mt-3 text-sm font-semibold text-slate-700">${list.length ? 'No encontramos productos' : 'Pronto habrá productos aquí'}</p>
+        <p class="mt-1 text-sm text-slate-500">${list.length ? 'Prueba con otra palabra o categoría.' : 'Vuelve en unos días.'}</p>
+      </div>`;
+    refreshIcons();
+    return;
+  }
+
+  grid.innerHTML = filtered.map((p) => {
+    const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
+    const pct = discountPct(p);
+    const catName = getStoreCategoryName(p.idCat);
+    const inCart = (cartItems.find((i) => i.prodId === p.id) || {}).qty || 0;
+
+    return `
+      <article class="group flex flex-col">
+        <button onclick="openProductDetailModal(${jsArg(p.id)})" class="relative block aspect-square overflow-hidden rounded-2xl bg-white shadow-card" aria-label="Ver ${esc(p.nombre)}">
+          ${imgs[0] ? `<img src="${esc(imgs[0])}" alt="${esc(p.nombre)}" loading="lazy" onerror="fallbackImg(this)" class="h-full w-full object-cover transition duration-500 group-hover:scale-105">`
+                   : `<span class="flex h-full w-full items-center justify-center bg-slate-100 text-slate-300"><i data-lucide="image" class="h-8 w-8"></i></span>`}
+          <span class="absolute left-2.5 top-2.5 flex flex-col items-start gap-1">
+            ${pct ? `<span class="rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent">-${pct}%</span>` : ''}
+            ${p.destacado ? `<span class="rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-bold text-slate-800 backdrop-blur">★ Destacado</span>` : ''}
+          </span>
+          ${imgs.length > 1 ? `<span class="absolute bottom-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-slate-900/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur"><i data-lucide="images" class="h-3 w-3"></i> ${imgs.length}</span>` : ''}
+        </button>
+        <div class="flex flex-1 items-start justify-between gap-2 px-0.5 pt-3">
+          <div class="min-w-0">
+            ${catName ? `<p class="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-400">${esc(catName)}</p>` : ''}
+            <h3 class="line-clamp-2 cursor-pointer text-sm font-semibold leading-snug text-slate-900 hover:text-primary sm:text-[15px]" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(p.nombre)}</h3>
+            <div class="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span class="font-display text-base font-extrabold text-slate-900">${formatPEN(p.precio)}</span>
+              ${pct ? `<span class="text-xs text-slate-400 line-through">${formatPEN(p.precioAnterior)}</span>` : ''}
+            </div>
+          </div>
+          <button onclick="addToCartById(${jsArg(p.id)}, 1)" class="btn-primary relative h-10 w-10 shrink-0 rounded-full p-0 shadow-card" aria-label="Agregar ${esc(p.nombre)} al pedido">
+            <i data-lucide="plus" class="h-5 w-5"></i>
+            ${inCart ? `<span class="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-on-accent ring-2 ring-white">${inCart}</span>` : ''}
+          </button>
+        </div>
+      </article>`;
+  }).join('');
+  refreshIcons();
+}
+
+/* ==================== DETALLE DE PRODUCTO ==================== */
+function openProductDetailModal(prodId) {
+  const p = ((storeData && storeData.productos) || []).find((x) => x.id === prodId);
+  if (!p) return;
+  activeDetailProduct = p;
+  activeDetailPhotoIdx = 0;
+  activeDetailQty = 1;
+
+  const catName = getStoreCategoryName(p.idCat);
+  $('detailCatBadge').textContent = catName;
+  show('detailCatBadge', !!catName);
+  $('detailTitle').textContent = p.nombre;
+  $('detailPriceVal').textContent = formatPEN(p.precio);
+  $('detailDescText').textContent = p.descripcion || '';
+  $('detailQtyDisplay').textContent = '1';
+
+  const pct = discountPct(p);
+  $('detailOldPriceVal').textContent = pct ? formatPEN(p.precioAnterior) : '';
+  $('detailDiscBadge').textContent = pct ? `-${pct}%` : '';
+  show('detailDiscBadge', !!pct);
+
+  renderDetailGallery();
+  show('productDetailModal', true);
+  lockScroll(true);
+  refreshIcons();
+}
+
+function renderDetailGallery() {
+  if (!activeDetailProduct) return;
+  const imgs = Array.isArray(activeDetailProduct.imagenes) ? activeDetailProduct.imagenes : [];
+  const main = $('detailMainPhoto');
+  main.classList.remove('opacity-0');
+  main.onerror = () => fallbackImg(main);
+  main.src = imgs[activeDetailPhotoIdx] || '';
+  main.alt = activeDetailProduct.nombre;
+
+  const multi = imgs.length > 1;
+  show('detailPrevPhoto', multi);
+  show('detailNextPhoto', multi);
+  $('detailThumbRow').innerHTML = multi ? imgs.map((url, idx) => `
+    <button onclick="selectDetailPhoto(${idx})" class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition ${idx === activeDetailPhotoIdx ? 'border-primary' : 'border-transparent opacity-60 hover:opacity-100'}" aria-label="Foto ${idx + 1}">
+      <img src="${esc(url)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+    </button>`).join('') : '';
+}
+
+function selectDetailPhoto(idx) {
+  activeDetailPhotoIdx = idx;
+  renderDetailGallery();
+}
+
+function stepDetailPhoto(dir) {
+  const imgs = (activeDetailProduct && activeDetailProduct.imagenes) || [];
+  if (!imgs.length) return;
+  activeDetailPhotoIdx = (activeDetailPhotoIdx + dir + imgs.length) % imgs.length;
+  renderDetailGallery();
+}
+
+function changeDetailQty(delta) {
+  activeDetailQty = Math.max(1, activeDetailQty + delta);
+  $('detailQtyDisplay').textContent = activeDetailQty;
+}
+
+function addDetailProductToCart() {
+  if (!activeDetailProduct) return;
+  addToCartById(activeDetailProduct.id, activeDetailQty);
+  closeProductDetailModal();
+}
+
+function closeProductDetailModal() {
+  show('productDetailModal', false);
+  lockScroll(false);
+}
+
+/* ==================== PEDIDO (CARRITO) Y WHATSAPP ==================== */
+function loadCart(slug) {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_PREFIX + slug);
+    const items = raw ? JSON.parse(raw) : [];
+    return Array.isArray(items) ? items.filter((i) => i && i.prodId && i.qty > 0) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveCart() {
+  if (!currentSlug) return;
+  try { localStorage.setItem(CART_STORAGE_PREFIX + currentSlug, JSON.stringify(cartItems)); } catch (e) {}
+}
+
+function cartLines() {
+  const products = (storeData && storeData.productos) || [];
+  return cartItems
+    .map((item) => ({ item, p: products.find((x) => x.id === item.prodId) }))
+    .filter((l) => l.p);
+}
+
+function cartTotals() {
+  return cartLines().reduce((acc, { item, p }) => ({
+    qty: acc.qty + item.qty,
+    total: acc.total + Number(p.precio) * item.qty
+  }), { qty: 0, total: 0 });
+}
+
+function addToCartById(prodId, qty) {
+  const existing = cartItems.find((i) => i.prodId === prodId);
+  if (existing) existing.qty += qty;
+  else cartItems.push({ prodId, qty });
+  saveCart();
+  updateCartBadge(true);
+  renderStoreProducts();
+  showToast('Agregado a tu pedido', 'success');
+}
+
+function updateCartBadge(pop = false) {
+  const { qty, total } = storeData ? cartTotals() : { qty: 0, total: 0 };
+  const badge = $('cartBadge');
+  badge.textContent = qty;
+  show(badge, qty > 0);
+  if (pop) {
+    badge.classList.remove('pop');
+    void badge.offsetWidth;
+    badge.classList.add('pop');
+  }
+  $('floatingCartCount').textContent = `${qty} producto${qty === 1 ? '' : 's'}`;
+  $('floatingCartTotal').textContent = formatPEN(total);
+  const storeVisible = !$('storeMode').classList.contains('is-hidden') && !!storeData;
+  const barVisible = storeVisible && qty > 0;
+  show('floatingCartBar', barVisible);
+  document.body.style.paddingBottom = barVisible ? '5.5rem' : '';
+}
+
+function openCartDrawer() {
+  renderCartDrawer();
+  show('cartDrawer', true);
+  lockScroll(true);
+  refreshIcons();
+}
+
+function closeCartDrawer() {
+  show('cartDrawer', false);
+  lockScroll(false);
+}
+
+function renderCartDrawer() {
+  const container = $('cartListContainer');
+  const lines = cartLines();
+
+  if (lines.length === 0) {
+    container.innerHTML = `
+      <div class="flex h-full flex-col items-center justify-center py-12 text-center">
+        <div class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><i data-lucide="shopping-bag" class="h-7 w-7"></i></div>
+        <p class="font-display font-bold text-slate-800">Tu pedido está vacío</p>
+        <p class="mt-1 text-sm text-slate-500">Agrega productos con el botón +.</p>
+        <button onclick="closeCartDrawer()" class="btn-soft mt-5 px-4 py-2 text-sm">Seguir viendo</button>
+      </div>`;
+    show('cartCheckoutBox', false);
+    refreshIcons();
+    return;
+  }
+
+  show('cartCheckoutBox', true);
+  container.innerHTML = lines.map(({ item, p }) => {
+    const cover = (p.imagenes && p.imagenes[0]) || '';
+    return `
+      <div class="flex gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-card">
+        <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+          ${cover ? `<img src="${esc(cover)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 class="line-clamp-2 text-sm font-semibold text-slate-900">${esc(p.nombre)}</h4>
+          <div class="mt-2 flex items-center justify-between">
+            <div class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50">
+              <button onclick="changeCartItemQty(${jsArg(p.id)}, -1)" class="h-8 w-8 rounded-l-full text-sm font-bold text-slate-600 hover:bg-slate-200/70" aria-label="Menos">−</button>
+              <span class="min-w-[28px] text-center text-sm font-bold text-slate-900">${item.qty}</span>
+              <button onclick="changeCartItemQty(${jsArg(p.id)}, 1)" class="h-8 w-8 rounded-r-full text-sm font-bold text-slate-600 hover:bg-slate-200/70" aria-label="Más">+</button>
+            </div>
+            <span class="font-display text-sm font-extrabold text-slate-900">${formatPEN(Number(p.precio) * item.qty)}</span>
+          </div>
+        </div>
+        <button onclick="removeCartItem(${jsArg(p.id)})" class="self-start p-1 text-slate-300 hover:text-rose-600" aria-label="Quitar"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+      </div>`;
+  }).join('');
+
+  $('cartTotalText').textContent = formatPEN(cartTotals().total);
+  refreshIcons();
+}
+
+function changeCartItemQty(prodId, delta) {
+  const item = cartItems.find((i) => i.prodId === prodId);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) cartItems = cartItems.filter((i) => i.prodId !== prodId);
+  saveCart();
+  updateCartBadge();
+  renderCartDrawer();
+  renderStoreProducts();
+}
+
+function removeCartItem(prodId) {
+  cartItems = cartItems.filter((i) => i.prodId !== prodId);
+  saveCart();
+  updateCartBadge();
+  renderCartDrawer();
+  renderStoreProducts();
+}
+
+function sendOrderToWhatsapp() {
+  if (!storeData || !storeData.config) return;
+  const lines = cartLines();
+  if (!lines.length) return;
+  const phone = normalizeWhatsapp(storeData.config.whatsapp);
+  if (!phone) {
+    showToast('Esta tienda aún no tiene WhatsApp configurado.', 'error');
+    return;
+  }
+
+  const buyerName = $('buyerNameInput').value.trim();
+  const buyerNote = $('buyerNoteInput').value.trim();
+  const msg = [`Hola *${storeData.config.nombre}*, quiero hacer este pedido: 👋`, ''];
+  lines.forEach(({ item, p }) => msg.push(`• *${item.qty}x* ${p.nombre} — ${formatPEN(Number(p.precio) * item.qty)}`));
+  msg.push('', `💰 *Total estimado:* ${formatPEN(cartTotals().total)}`);
+  if (buyerName) msg.push(`👤 *Nombre:* ${buyerName}`);
+  if (buyerNote) msg.push(`📍 *Entrega / Nota:* ${buyerNote}`);
+  msg.push('', `🛍️ ${storeUrl(currentSlug)}`);
+
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg.join('\n'))}`, '_blank', 'noopener,noreferrer');
+}
+
+/* ==================== LOGIN ==================== */
+function openLoginModal() {
+  $('loginUsername').value = '';
+  $('loginPassword').value = '';
+  show('loginModal', true);
+  refreshIcons();
+  setTimeout(() => $('loginUsername').focus(), 50);
+}
+
+function closeLoginModal() {
+  show('loginModal', false);
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const usuario = $('loginUsername').value.trim();
+  const password = $('loginPassword').value;
+
+  setLoading(true, 'Verificando...');
+  try {
+    const res = await apiPost({ action: 'login', usuario, password });
+    if (!res.ok) {
+      showToast(res.error || 'Usuario o contraseña incorrectos.', 'error');
+      return;
+    }
+    saveSession({ token: res.token, user: res.user });
+    closeLoginModal();
+    showToast('¡Bienvenida/o!', 'success');
+    routeAuthenticatedUser();
+  } catch (err) {
+    showToast('Error de conexión al iniciar sesión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function logoutSession() {
+  try {
+    if (session && session.token) await apiPost({ action: 'logout', token: session.token });
+  } catch (e) {}
+  clearSavedSession();
+  adminStoreData = null;
+  activeAdminSlug = '';
+  showStoreMode();
+  if (currentSlug) loadPublicStore(currentSlug);
+  else renderStoreWelcomeNoSlug();
+  showToast('Sesión cerrada.');
+}
+
+/* ==================== INTRANET DE TIENDA ==================== */
+async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
+  const cleanSlug = normalizeSlug(slug);
+  if (!cleanSlug) {
+    showToast('Tienda no válida.', 'error');
+    return;
+  }
+  activeAdminSlug = cleanSlug;
+  showStoreAdminMode();
+  $('adminStoreLink').textContent = storeUrl(cleanSlug).replace(/^https?:\/\//, '');
+  show('btnBackToSuperAdmin', fromSuperAdmin);
+
+  setLoading(true, 'Cargando tu tienda...');
+  try {
+    const res = await apiPost({ action: 'admin_get_data', slug: cleanSlug });
+    if (!res.ok) {
+      showToast(res.error || 'No se pudieron cargar los datos.', 'error');
+      return;
+    }
+    adminStoreData = res;
+    applyStoreTheme(res.config);
+    $('adminStoreHeading').textContent = res.config.nombre || 'Mi tienda';
+    switchStoreAdminTab(currentStoreAdminTab);
+  } catch (err) {
+    showToast('Error al cargar la intranet.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function returnToSuperAdmin() {
+  adminStoreData = null;
+  activeAdminSlug = '';
+  applyStoreTheme(DEFAULT_THEME);
+  showSuperAdminMode();
+  loadSuperAdminStores();
+}
+
+async function copyStoreLink(slug) {
+  const url = storeUrl(slug);
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Enlace copiado', 'success');
+  } catch (e) {
+    window.prompt('Copia tu enlace:', url);
+  }
+}
+
+function shareStoreLink(slug) {
+  const url = storeUrl(slug);
+  const name = (adminStoreData && adminStoreData.config && adminStoreData.config.nombre) || 'mi tienda';
+  const text = `Mira el catálogo de ${name} y haz tu pedido aquí: ${url}`;
+  if (navigator.share) {
+    navigator.share({ title: name, text, url }).catch(() => {});
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  }
+}
+
+function switchStoreAdminTab(tab) {
+  currentStoreAdminTab = tab;
+  const map = {
+    products: ['saTabProducts', 'panelStoreProducts'],
+    categories: ['saTabCategories', 'panelStoreCategories'],
+    config: ['saTabConfig', 'panelStoreConfig']
+  };
+  Object.entries(map).forEach(([key, [btnId, panelId]]) => {
+    const active = key === tab;
+    show(panelId, active);
+    $(btnId).className = active ? 'tab-on' : 'tab';
+  });
+  if (tab === 'products') renderAdminProductsTable();
+  if (tab === 'categories') renderAdminCategoriesGrid();
+  if (tab === 'config') populateStoreConfigForm();
+  refreshIcons();
+}
+
+// --- Productos ---
+function renderAdminProductsTable() {
+  const tbody = $('storeAdminProductRows');
+  const products = (adminStoreData && adminStoreData.productos) || [];
+
+  if (products.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-400">Aún no tienes productos. Crea el primero con “Nuevo producto”.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = products.map((p) => {
+    const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
+    const catName = ((adminStoreData.categorias || []).find((c) => c.id === p.idCat) || {}).nombre || 'Sin categoría';
+    const isActive = p.estado === 'ACTIVO';
+    const statusBtn = `
+      <button onclick="handleToggleProductStatus(${jsArg(p.id)}, '${isActive ? 'AGOTADO' : 'ACTIVO'}')"
+        class="rounded-full px-2.5 py-1 text-xs font-semibold transition ${isActive ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}"
+        title="Cambiar a ${isActive ? 'agotado' : 'activo'}">${isActive ? 'Activo' : 'Agotado'}</button>`;
+
+    return `
+      <tr class="transition hover:bg-slate-50/80">
+        <td class="py-3 pl-3 pr-1 sm:px-4">
+          <div class="flex items-center gap-3">
+            <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+              ${imgs[0] ? `<img src="${esc(imgs[0])}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
+              ${imgs.length > 1 ? `<span class="absolute bottom-0.5 right-0.5 rounded bg-slate-900/70 px-1 text-[9px] font-bold text-white">${imgs.length}</span>` : ''}
+            </div>
+            <div class="min-w-0">
+              <p class="max-w-[11rem] truncate font-semibold text-slate-900 sm:max-w-[220px]">${p.destacado ? '<span class="text-amber-500">★</span> ' : ''}${esc(p.nombre)}</p>
+              <p class="hidden max-w-[220px] truncate text-xs text-slate-400 sm:block">${esc(p.descripcion || '')}</p>
+              <div class="mt-1 flex items-center gap-2 sm:hidden"><span class="text-sm font-semibold text-slate-900">${formatPEN(p.precio)}</span>${statusBtn}</div>
+            </div>
+          </div>
+        </td>
+        <td class="hidden px-4 py-3 md:table-cell"><span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">${esc(catName)}</span></td>
+        <td class="hidden whitespace-nowrap px-4 py-3 font-semibold text-slate-900 sm:table-cell">${formatPEN(p.precio)}</td>
+        <td class="hidden px-4 py-3 text-center sm:table-cell">${statusBtn}</td>
+        <td class="whitespace-nowrap py-3 pl-1 pr-3 text-right sm:px-4">
+          <button onclick="openProductEditor(${jsArg(p.id)})" class="rounded-lg p-2 text-slate-600 transition hover:bg-slate-200/70" title="Editar" aria-label="Editar"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+          <button onclick="askDeleteProduct(${jsArg(p.id)})" class="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50" title="Eliminar" aria-label="Eliminar"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+        </td>
+      </tr>`;
+  }).join('');
+  refreshIcons();
+}
+
+function openProductEditor(prodId = null) {
+  const cats = (adminStoreData && adminStoreData.categorias) || [];
+  if (!cats.length) {
+    showToast('Primero crea una categoría.', 'error');
+    switchStoreAdminTab('categories');
+    return;
+  }
+  $('prodEditorCategory').innerHTML = cats.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('');
+
+  const p = prodId ? (adminStoreData.productos || []).find((x) => x.id === prodId) : null;
+  if (prodId && !p) return;
+  $('prodEditorTitle').textContent = p ? 'Editar producto' : 'Nuevo producto';
+  $('prodEditorId').value = p ? p.id : '';
+  $('prodEditorName').value = p ? p.nombre : '';
+  if (p) $('prodEditorCategory').value = p.idCat;
+  $('prodEditorPrice').value = p ? p.precio : '';
+  $('prodEditorOldPrice').value = p && p.precioAnterior ? p.precioAnterior : '';
+  $('prodEditorDesc').value = p ? p.descripcion || '' : '';
+  $('prodEditorFeatured').checked = !!(p && p.destacado);
+  editorPhotos = p && Array.isArray(p.imagenes) ? [...p.imagenes] : [];
+
+  renderEditorPhotosGrid();
+  show('productEditorModal', true);
+  lockScroll(true);
+  refreshIcons();
+}
+
+function closeProductEditor() {
+  show('productEditorModal', false);
+  lockScroll(false);
+}
+
+async function handleUploadProductPhotos(e) {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+
+  setLoading(true, `Subiendo ${files.length} foto(s)...`);
+  try {
+    for (const file of files) {
+      const base64 = await compressImageToBase64(file, 900, 0.78);
+      const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'prod' });
+      if (up.ok && up.url) editorPhotos.push(up.url);
+      else showToast(up.error || 'Error al subir una imagen.', 'error');
+    }
+    renderEditorPhotosGrid();
+  } catch (err) {
+    showToast('Error al procesar o subir las imágenes.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderEditorPhotosGrid() {
+  const grid = $('prodEditorPhotosGrid');
+  if (editorPhotos.length === 0) {
+    grid.innerHTML = `<p class="col-span-full py-4 text-center text-xs text-slate-400">Agrega al menos 1 foto.</p>`;
+    return;
+  }
+  grid.innerHTML = editorPhotos.map((url, idx) => `
+    <div class="relative aspect-square overflow-hidden rounded-xl border-2 ${idx === 0 ? 'border-primary' : 'border-slate-200'} bg-white">
+      <img src="${esc(url)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      ${idx === 0
+        ? `<span class="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary">Portada</span>`
+        : `<button type="button" onclick="promoteEditorPhoto(${idx})" title="Usar como portada" class="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-amber-400 hover:text-white"><i data-lucide="star" class="h-3.5 w-3.5"></i></button>`}
+      <button type="button" onclick="removeEditorPhoto(${idx})" title="Quitar foto" class="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-rose-600 text-white shadow"><i data-lucide="x" class="h-3.5 w-3.5"></i></button>
+    </div>`).join('');
+  refreshIcons();
+}
+
+function promoteEditorPhoto(idx) {
+  const [picked] = editorPhotos.splice(idx, 1);
+  editorPhotos.unshift(picked);
+  renderEditorPhotosGrid();
+}
+
+function removeEditorPhoto(idx) {
+  editorPhotos.splice(idx, 1);
+  renderEditorPhotosGrid();
+}
+
+async function handleSaveProduct(e) {
+  e.preventDefault();
+  if (editorPhotos.length === 0) {
+    showToast('Sube al menos 1 foto del producto.', 'error');
+    return;
+  }
+  const idProd = $('prodEditorId').value || undefined;
+  const existing = idProd ? (adminStoreData.productos || []).find((x) => x.id === idProd) : null;
+  const payload = {
+    action: 'admin_save_product',
+    slug: activeAdminSlug,
+    idProd,
+    nombre: $('prodEditorName').value.trim(),
+    idCat: $('prodEditorCategory').value,
+    precio: parseFloat($('prodEditorPrice').value),
+    precioAnterior: parseFloat($('prodEditorOldPrice').value) || 0,
+    descripcion: $('prodEditorDesc').value.trim(),
+    imagenes: editorPhotos,
+    destacado: $('prodEditorFeatured').checked,
+    estado: existing ? existing.estado : 'ACTIVO' // conserva "Agotado" al editar
+  };
+
+  setLoading(true, 'Guardando producto...');
+  try {
+    const res = await apiPost(payload);
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo guardar el producto.', 'error');
+      return;
+    }
+    closeProductEditor();
+    clearCachedStore(activeAdminSlug);
+    await refreshAdminStoreData();
+    showToast('Producto guardado.', 'success');
+  } catch (err) {
+    showToast('Error al guardar el producto.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function handleToggleProductStatus(idProd, nextEstado) {
+  setLoading(true, 'Actualizando...');
+  try {
+    const res = await apiPost({ action: 'admin_toggle_product', slug: activeAdminSlug, idProd, estado: nextEstado });
+    if (res.ok) {
+      clearCachedStore(activeAdminSlug);
+      await refreshAdminStoreData();
+      showToast(nextEstado === 'AGOTADO' ? 'Marcado como agotado (no se muestra en la tienda).' : 'Producto visible en la tienda.', 'success');
+    } else {
+      showToast(res.error || 'Error al cambiar el estado.', 'error');
+    }
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function askDeleteProduct(idProd) {
+  const p = ((adminStoreData && adminStoreData.productos) || []).find((x) => x.id === idProd);
+  openConfirmDialog('Eliminar producto', `¿Eliminar "${p ? p.nombre : 'este producto'}" de forma permanente?`, async () => {
+    setLoading(true, 'Eliminando...');
+    try {
+      const res = await apiPost({ action: 'admin_delete_product', slug: activeAdminSlug, idProd });
+      if (res.ok) {
+        clearCachedStore(activeAdminSlug);
+        await refreshAdminStoreData();
+        showToast('Producto eliminado.', 'success');
+      } else {
+        showToast(res.error || 'No se pudo eliminar.', 'error');
+      }
+    } catch (err) {
+      showToast('Error de conexión.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+}
+
+// --- Categorías ---
+function renderAdminCategoriesGrid() {
+  const box = $('storeAdminCategoryList');
+  const cats = (adminStoreData && adminStoreData.categorias) || [];
+  const products = (adminStoreData && adminStoreData.productos) || [];
+  if (cats.length === 0) {
+    box.innerHTML = `<p class="text-sm text-slate-400">Aún no hay categorías.</p>`;
+    return;
+  }
+  box.innerHTML = cats.map((c) => {
+    const n = products.filter((p) => p.idCat === c.id).length;
+    return `
+      <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div>
+          <p class="text-sm font-bold text-slate-900">${esc(c.nombre)}</p>
+          <p class="text-[11px] text-slate-500">${n} producto${n === 1 ? '' : 's'} · Orden ${esc(c.orden || 1)}</p>
+        </div>
+        <button onclick="askDeleteCategory(${jsArg(c.id)})" class="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50" aria-label="Eliminar categoría"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+      </div>`;
+  }).join('');
+  refreshIcons();
+}
+
+async function handleSaveCategory(e) {
+  e.preventDefault();
+  const nombre = $('catNameInput').value.trim();
+  const orden = parseInt($('catOrderInput').value, 10) || 1;
+  if (!nombre) return;
+
+  setLoading(true, 'Guardando categoría...');
+  try {
+    const res = await apiPost({ action: 'admin_save_category', slug: activeAdminSlug, nombre, orden });
+    if (res.ok) {
+      $('catNameInput').value = '';
+      clearCachedStore(activeAdminSlug);
+      await refreshAdminStoreData();
+      showToast('Categoría creada.', 'success');
+    } else {
+      showToast(res.error || 'No se pudo guardar.', 'error');
+    }
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function askDeleteCategory(idCat) {
+  const c = ((adminStoreData && adminStoreData.categorias) || []).find((x) => x.id === idCat);
+  const n = ((adminStoreData && adminStoreData.productos) || []).filter((p) => p.idCat === idCat).length;
+  const extra = n ? ` Tiene ${n} producto(s); quedarán sin categoría.` : '';
+  openConfirmDialog('Eliminar categoría', `¿Eliminar la categoría "${c ? c.nombre : ''}"?${extra}`, async () => {
+    setLoading(true, 'Eliminando...');
+    try {
+      const res = await apiPost({ action: 'admin_delete_category', slug: activeAdminSlug, idCat });
+      if (res.ok) {
+        clearCachedStore(activeAdminSlug);
+        await refreshAdminStoreData();
+        showToast('Categoría eliminada.', 'success');
+      } else {
+        showToast(res.error || 'No se pudo eliminar.', 'error');
+      }
+    } catch (err) {
+      showToast('Error de conexión.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+}
+
+// --- Apariencia y datos ---
+function renderPalettePresets() {
+  $('palettePresets').innerHTML = PALETTES.map((pal) => `
+    <button type="button" onclick="setConfigColorInputs('${pal.p}','${pal.a}','${pal.b}'); previewConfigColors()" class="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">
+      <span class="h-3.5 w-3.5 rounded-full" style="background:${pal.p}"></span>
+      <span class="-ml-2.5 h-3.5 w-3.5 rounded-full ring-2 ring-white" style="background:${pal.a}"></span>
+      ${pal.name}
+    </button>`).join('');
+}
+
+function populateStoreConfigForm() {
+  if (!adminStoreData || !adminStoreData.config) return;
+  const cfg = adminStoreData.config;
+  setConfigColorInputs(cfg.colorPrimario, cfg.colorAcento, cfg.colorFondo);
+  $('cfgNameInput').value = cfg.nombre || '';
+  $('cfgSloganInput').value = cfg.slogan || '';
+  $('cfgWhatsappInput').value = cfg.whatsapp || '';
+  $('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
+  $('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
+  renderConfigAssetPreviews();
+  previewConfigColors();
+}
+
+function setConfigColorInputs(primary, accent, bg) {
+  $('cfgColorPrimary').value = hexToRgb(primary) ? primary : DEFAULT_THEME.colorPrimario;
+  $('cfgColorAccent').value = hexToRgb(accent) ? accent : DEFAULT_THEME.colorAcento;
+  $('cfgColorBg').value = hexToRgb(bg) ? bg : DEFAULT_THEME.colorFondo;
+}
+
+/** Vista previa en vivo de los colores elegidos (sin guardar). */
+function previewConfigColors() {
+  const p = $('cfgColorPrimary').value;
+  const a = $('cfgColorAccent').value;
+  const b = $('cfgColorBg').value;
+  const on = (hex) => `rgb(${readableOn(hexToRgb(hex)).replace(/ /g, ',')})`;
+  $('cfgColorPreview').style.background = b;
+  $('cfgColorPreview').innerHTML = `
+    <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Vista previa</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="rounded-xl px-4 py-2 text-sm font-semibold" style="background:${p};color:${on(p)}">Agregar al pedido</span>
+      <span class="rounded-lg px-2 py-0.5 text-xs font-bold" style="background:${a};color:${on(a)}">-20%</span>
+      <span class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">Categoría</span>
+    </div>`;
+}
+
+function renderConfigAssetPreviews() {
+  const cfg = (adminStoreData && adminStoreData.config) || {};
+  $('cfgLogoPreviewBox').innerHTML = cfg.logoUrl
+    ? `<img src="${esc(cfg.logoUrl)}" alt="" class="h-full w-full object-contain" onerror="fallbackImg(this)">`
+    : `<span class="text-[10px] text-slate-400">Sin logo</span>`;
+  $('cfgBannerPreviewBox').innerHTML = cfg.bannerUrl
+    ? `<img src="${esc(cfg.bannerUrl)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
+    : `<span class="text-[10px] text-slate-400">Sin portada</span>`;
+}
+
+async function uploadBrandAsset(e, kind) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const label = kind === 'logo' ? 'logo' : 'portada';
+
+  setLoading(true, `Subiendo ${label}...`);
+  try {
+    const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : 1600, 0.82);
+    const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: kind });
+    if (up.ok && up.url) {
+      // Las portadas se piden más grandes que la miniatura por defecto (=w900)
+      const url = kind === 'banner' ? up.url.replace(/=w\d+$/, '=w1600') : up.url;
+      if (kind === 'logo') adminStoreData.config.logoUrl = url;
+      else adminStoreData.config.bannerUrl = url;
+      renderConfigAssetPreviews();
+      showToast(`${kind === 'logo' ? 'Logo' : 'Portada'} subido. Pulsa “Guardar cambios”.`, 'success');
+    } else {
+      showToast(up.error || 'Error al subir la imagen.', 'error');
+    }
+  } catch (err) {
+    showToast('Error al procesar la imagen.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function clearBrandAsset(kind) {
+  if (!adminStoreData || !adminStoreData.config) return;
+  if (kind === 'logo') adminStoreData.config.logoUrl = '';
+  else adminStoreData.config.bannerUrl = '';
+  renderConfigAssetPreviews();
+  showToast('Imagen quitada. Pulsa “Guardar cambios” para confirmar.');
+}
+
+async function handleSaveStoreConfig(e) {
+  e.preventDefault();
+  const cfg = adminStoreData.config;
+  const whatsapp = normalizeWhatsapp($('cfgWhatsappInput').value);
+  $('cfgWhatsappInput').value = whatsapp;
+  const payload = {
+    action: 'admin_save_config',
+    slug: activeAdminSlug,
+    nombre: $('cfgNameInput').value.trim(),
+    slogan: $('cfgSloganInput').value.trim(),
+    whatsapp,
+    colorPrimario: $('cfgColorPrimary').value,
+    colorAcento: $('cfgColorAccent').value,
+    colorFondo: $('cfgColorBg').value,
+    logoUrl: cfg.logoUrl || '',
+    bannerUrl: cfg.bannerUrl || '',
+    redes: { ig: $('cfgSocialIg').value.trim(), fb: $('cfgSocialFb').value.trim() }
+  };
+
+  setLoading(true, 'Guardando...');
+  try {
+    const res = await apiPost(payload);
+    if (res.ok) {
+      clearCachedStore(activeAdminSlug);
+      await refreshAdminStoreData();
+      applyStoreTheme(adminStoreData.config);
+      $('adminStoreHeading').textContent = adminStoreData.config.nombre;
+      showToast('Cambios guardados.', 'success');
+    } else {
+      showToast(res.error || 'No se pudo guardar.', 'error');
+    }
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function refreshAdminStoreData() {
+  const res = await apiPost({ action: 'admin_get_data', slug: activeAdminSlug });
+  if (res.ok) {
+    adminStoreData = res;
+    switchStoreAdminTab(currentStoreAdminTab);
+  }
+}
+
+/* ==================== SUPER ADMINISTRADOR ==================== */
+async function loadSuperAdminStores() {
+  $('saSlugExample').textContent = storeUrl('nombre').replace(/^https?:\/\//, '');
+  setLoading(true, 'Cargando tiendas...');
+  try {
+    const res = await apiPost({ action: 'sa_list_stores' });
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo cargar la lista.', 'error');
+      return;
+    }
+    renderSuperAdminTable(res.cuentas || []);
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderSuperAdminTable(accounts) {
+  const tbody = $('saAccountsTableBody');
+  $('saAccountCounter').textContent = `${accounts.length} cuenta(s)`;
+  if (accounts.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-10 text-center text-slate-400">No hay cuentas registradas.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = accounts.map((acc) => {
+    const isSuper = acc.rol === 'SUPER_ADMIN';
+    const isActive = acc.estado === 'ACTIVO';
+    return `
+      <tr class="transition hover:bg-slate-50/80">
+        <td class="px-4 py-3.5">
+          <p class="font-bold text-slate-900">${esc(acc.usuario)}</p>
+          <span class="mt-0.5 inline-block rounded px-2 py-0.5 text-[10px] font-bold ${isSuper ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}">${isSuper ? 'SUPER ADMIN' : 'TIENDA'}</span>
+        </td>
+        <td class="px-4 py-3.5">
+          ${isSuper ? '<span class="text-xs text-slate-500">Acceso global</span>' : `
+            <p class="font-semibold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
+            <p class="font-mono text-xs text-slate-500">/${esc(acc.slug)}</p>`}
+        </td>
+        <td class="hidden px-4 py-3.5 text-center text-xs font-semibold text-slate-700 sm:table-cell">${isSuper ? '—' : esc(acc.totalProductos)}</td>
+        <td class="px-4 py-3.5 text-center">
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activo' : 'Suspendido'}</span>
+        </td>
+        <td class="space-x-1 whitespace-nowrap px-4 py-3.5 text-right">
+          ${!isSuper ? `
+            <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100">Administrar</button>
+            <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200">Ver web</button>` : ''}
+          <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100">Clave</button>
+          ${!isSuper ? `
+            <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200">${isActive ? 'Suspender' : 'Activar'}</button>
+            <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar tienda"><i data-lucide="trash-2" class="inline h-4 w-4"></i></button>` : ''}
+        </td>
+      </tr>`;
+  }).join('');
+  refreshIcons();
+}
+
+async function handleCreateStore(e) {
+  e.preventDefault();
+  const payload = {
+    action: 'sa_create_store',
+    slug: normalizeSlug($('saSlugInput').value),
+    nombreTienda: $('saStoreNameInput').value.trim(),
+    usuario: $('saUserInput').value.trim(),
+    password: $('saPassInput').value,
+    whatsapp: normalizeWhatsapp($('saWhatsappInput').value)
+  };
+
+  setLoading(true, 'Creando tienda y carpeta en Drive...');
+  try {
+    const res = await apiPost(payload);
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo crear la tienda.', 'error');
+      return;
+    }
+    ['saSlugInput', 'saStoreNameInput', 'saUserInput', 'saPassInput', 'saWhatsappInput'].forEach((id) => { $(id).value = ''; });
+    await loadSuperAdminStores();
+    showToast(`Tienda /${res.slug} creada.`, 'success');
+  } catch (err) {
+    showToast('Error al crear la tienda.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function openPasswordModal(userId, username) {
+  $('passwordTargetUserId').value = userId;
+  $('passwordModalUserLabel').textContent = `Usuario: ${username}`;
+  $('newPasswordInput').value = '';
+  show('passwordModal', true);
+}
+
+function closePasswordModal() {
+  show('passwordModal', false);
+}
+
+async function handleUpdatePasswordSubmit(e) {
+  e.preventDefault();
+  setLoading(true, 'Actualizando contraseña...');
+  try {
+    const res = await apiPost({ action: 'sa_update_password', idUsuario: $('passwordTargetUserId').value, nuevaPassword: $('newPasswordInput').value });
+    if (res.ok) {
+      closePasswordModal();
+      showToast('Contraseña actualizada.', 'success');
+    } else {
+      showToast(res.error || 'No se pudo actualizar.', 'error');
+    }
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function handleToggleAccountStatus(idUsuario, estado) {
+  setLoading(true, 'Actualizando cuenta...');
+  try {
+    const res = await apiPost({ action: 'sa_toggle_status', idUsuario, estado });
+    if (res.ok) {
+      await loadSuperAdminStores();
+      showToast(`Cuenta ${estado === 'ACTIVO' ? 'activada' : 'suspendida'}.`, 'success');
+    } else {
+      showToast(res.error || 'Error al actualizar.', 'error');
+    }
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function askDeleteStore(slug, usuario) {
+  openConfirmDialog(
+    'Eliminar tienda y usuario',
+    `Se eliminará la tienda "/${slug}", el usuario "${usuario}", sus productos y su carpeta en Google Drive. No se puede deshacer.`,
+    async () => {
+      setLoading(true, 'Eliminando tienda...');
+      try {
+        const res = await apiPost({ action: 'sa_delete_store', slug });
+        if (res.ok) {
+          clearCachedStore(slug);
+          await loadSuperAdminStores();
+          showToast('Tienda eliminada.', 'success');
+        } else {
+          showToast(res.error || 'No se pudo eliminar.', 'error');
+        }
+      } catch (err) {
+        showToast('Error de conexión.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+  );
+}
+
+/* ==================== CONFIRMACIÓN ==================== */
+let pendingConfirmAction = null;
+function openConfirmDialog(title, msg, onConfirm) {
+  $('confirmDialogTitle').textContent = title;
+  $('confirmDialogMsg').textContent = msg;
+  pendingConfirmAction = onConfirm;
+  show('confirmDialog', true);
+}
+
+function closeConfirmDialog() {
+  show('confirmDialog', false);
+  pendingConfirmAction = null;
+}
+
+$('confirmDialogBtn').addEventListener('click', async () => {
+  const fn = pendingConfirmAction;
+  closeConfirmDialog();
+  if (typeof fn === 'function') await fn();
+});
+
+// Cerrar ventanas con Escape
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('confirmDialog').classList.contains('is-hidden')) closeConfirmDialog();
+  else if (!$('productDetailModal').classList.contains('is-hidden')) closeProductDetailModal();
+  else if (!$('cartDrawer').classList.contains('is-hidden')) closeCartDrawer();
+  else if (!$('loginModal').classList.contains('is-hidden')) closeLoginModal();
+  else if (!$('passwordModal').classList.contains('is-hidden')) closePasswordModal();
+});
+
+window.addEventListener('DOMContentLoaded', initApp);

@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colores de cada tienda (canales RGB). app.js los reemplaza según la configuración. */
+:root {
+  --primary: 15 76 129;
+  --on-primary: 255 255 255;
+  --accent: 225 29 72;
+  --on-accent: 255 255 255;
+  --page: 248 250 252;
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; }
+  body { @apply bg-page text-slate-900 font-sans antialiased; }
+  h1, h2, h3, h4 { @apply font-display; }
+  [x-cloak], .is-hidden { display: none !important; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary/50; }
+  .btn-primary { @apply btn bg-primary text-on-primary hover:brightness-110; }
+  .btn-soft { @apply btn bg-slate-100 text-slate-700 hover:bg-slate-200; }
+  .btn-dark { @apply btn bg-slate-900 text-white hover:bg-slate-800; }
+  .btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-whatsapp { @apply btn bg-emerald-700 text-white hover:bg-emerald-800; }
+
+  .input { @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15; }
+  .label { @apply mb-1.5 block text-xs font-semibold text-slate-700; }
+  .card { @apply rounded-2xl border border-slate-200/70 bg-white shadow-card; }
+
+  .chip { @apply inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition; }
+  .chip-on { @apply chip border-transparent bg-primary text-on-primary shadow-sm; }
+  .chip-off { @apply chip border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900; }
+
+  .tab { @apply flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 transition hover:text-slate-900; }
+  .tab-on { @apply tab bg-white text-slate-900 shadow-sm; }
+
+  .modal-backdrop { @apply fixed inset-0 z-50 flex bg-slate-900/50 backdrop-blur-sm; }
+  .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900; }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+}
+
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes slideIn { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pop { 50% { transform: scale(1.25); } }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+
+.animate-fade { animation: fadeUp .25s ease-out both; }
+.animate-drawer { animation: slideIn .28s cubic-bezier(.2,.8,.2,1) both; }
+.animate-sheet { animation: sheetUp .3s cubic-bezier(.2,.8,.2,1) both; }
+@media (min-width: 768px) { .animate-sheet { animation: fadeUp .25s ease-out both; } }
+.pop { animation: pop .3s ease; }
+
+.skeleton { position: relative; overflow: hidden; background: rgb(226 232 240); }
+.skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .6), transparent); animation: shimmer 1.3s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
