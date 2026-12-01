@@ -13,6 +13,19 @@ const STORE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 const RESERVED_SLUGS = ['admin', 'superadmin', 'index.html', 'assets', 'login', 'api'];
 
 const DEFAULT_THEME = { colorPrimario: '#0F4C81', colorAcento: '#E11D48', colorFondo: '#F8FAFC' };
+const BRAND_THEME = { colorPrimario: '#14304F', colorAcento: '#F2513F', colorFondo: '#F7F8FB' };
+const BRAND_LOGO = '/assets/brand/logo-256.webp';
+const BRAND_FAVICON = '/assets/brand/logo-48.png';
+const BACKDROPS = [
+  { id: 'liso', name: 'Liso' },
+  { id: 'degradado', name: 'Degradado' },
+  { id: 'puntos', name: 'Puntos' },
+  { id: 'cuadricula', name: 'Cuadrícula' },
+  { id: 'rayas', name: 'Rayas' },
+  { id: 'ondas', name: 'Ondas' },
+  { id: 'confeti', name: 'Confeti' },
+  { id: 'imagen', name: 'Mi imagen' }
+];
 const PALETTES = [
   { name: 'Azul', p: '#0F4C81', a: '#E11D48', b: '#F8FAFC' },
   { name: 'Esmeralda', p: '#065F46', a: '#D97706', b: '#F6FBF9' },
@@ -34,6 +47,7 @@ let activeAdminSlug = '';
 let adminStoreData = null;
 let currentStoreAdminTab = 'products';
 let editorPhotos = [];
+let configBackdrop = { tipo: 'liso', url: '' };
 
 let activeDetailProduct = null;
 let activeDetailPhotoIdx = 0;
@@ -163,18 +177,83 @@ function readableOn(rgb) {
   return contrastWhite >= contrastDark ? '255 255 255' : '15 23 42';
 }
 
-function applyStoreTheme(cfg = {}) {
-  const root = document.documentElement.style;
+function themeVars(cfg = {}) {
   const primary = hexToRgb(cfg.colorPrimario) || hexToRgb(DEFAULT_THEME.colorPrimario);
   const accent = hexToRgb(cfg.colorAcento) || hexToRgb(DEFAULT_THEME.colorAcento);
   const page = hexToRgb(cfg.colorFondo) || hexToRgb(DEFAULT_THEME.colorFondo);
-  root.setProperty('--primary', primary.join(' '));
-  root.setProperty('--on-primary', readableOn(primary));
-  root.setProperty('--accent', accent.join(' '));
-  root.setProperty('--on-accent', readableOn(accent));
-  root.setProperty('--page', page.join(' '));
+  return {
+    '--primary': primary.join(' '),
+    '--on-primary': readableOn(primary),
+    '--accent': accent.join(' '),
+    '--on-accent': readableOn(accent),
+    '--page': page.join(' ')
+  };
+}
+
+/** Atributo style con los colores de una tienda (para tarjetas y vistas previas). */
+function themeStyle(cfg) {
+  return Object.entries(themeVars(cfg)).map(([k, v]) => `${k}:${v}`).join(';');
+}
+
+function applyStoreTheme(cfg = {}) {
+  const root = document.documentElement.style;
+  const vars = themeVars(cfg);
+  Object.entries(vars).forEach(([k, v]) => root.setProperty(k, v));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', `rgb(${page.join(',')})`);
+  if (meta) meta.setAttribute('content', `rgb(${vars['--page'].replace(/ /g, ',')})`);
+}
+
+function setFavicon(url) {
+  const link = $('favicon');
+  if (link) link.href = url || BRAND_FAVICON;
+}
+
+function svgBg(svg) {
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function cssUrl(url) {
+  return safeUrl(url).replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
+}
+
+function normalizeBackdrop(fondo) {
+  const tipo = fondo && BACKDROPS.some((b) => b.id === fondo.tipo) ? fondo.tipo : 'liso';
+  return { tipo, url: (fondo && safeUrl(fondo.url)) || '' };
+}
+
+/** CSS del fondo de pantalla. Usa las variables de color del elemento (--primary, --accent, --page). */
+function backdropCss(fondo, cfg = {}) {
+  const f = normalizeBackdrop(fondo);
+  const P = 'rgb(var(--primary)';
+  const A = 'rgb(var(--accent)';
+  const hexP = hexToRgb(cfg.colorPrimario) ? cfg.colorPrimario : DEFAULT_THEME.colorPrimario;
+  const hexA = hexToRgb(cfg.colorAcento) ? cfg.colorAcento : DEFAULT_THEME.colorAcento;
+  switch (f.tipo) {
+    case 'degradado':
+      return `background-image:radial-gradient(circle at 0% 0%, ${P} / .22), transparent 45%), radial-gradient(circle at 100% 20%, ${A} / .18), transparent 40%), radial-gradient(circle at 30% 100%, ${P} / .14), transparent 50%);`;
+    case 'puntos':
+      return `background-image:radial-gradient(${P} / .18) 1.6px, transparent 1.9px);background-size:22px 22px;`;
+    case 'cuadricula':
+      return `background-image:linear-gradient(${P} / .09) 1px, transparent 1px), linear-gradient(90deg, ${P} / .09) 1px, transparent 1px);background-size:28px 28px;`;
+    case 'rayas':
+      return `background-image:repeating-linear-gradient(135deg, ${P} / .07) 0 14px, transparent 14px 28px);`;
+    case 'ondas':
+      return `background-image:${svgBg(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44"><path d="M0 22 Q15 6 30 22 T60 22 T90 22 T120 22" fill="none" stroke="${hexP}" stroke-opacity=".16" stroke-width="2.5"/></svg>`)};background-size:120px 44px;`;
+    case 'confeti':
+      return `background-image:${svgBg(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><g fill-opacity=".22"><circle cx="20" cy="30" r="5" fill="${hexP}"/><rect x="120" y="20" width="12" height="12" rx="3" transform="rotate(25 126 26)" fill="${hexA}"/><path d="M70 90l9 15h-18z" fill="${hexA}"/><circle cx="150" cy="120" r="7" fill="${hexP}"/><rect x="30" y="140" width="16" height="6" rx="3" transform="rotate(-30 38 143)" fill="${hexP}"/><circle cx="100" cy="160" r="4" fill="${hexA}"/><rect x="160" y="70" width="5" height="16" rx="2.5" transform="rotate(40 162 78)" fill="${hexA}"/></g></svg>`)};background-size:180px 180px;`;
+    case 'imagen':
+      return f.url
+        ? `background-image:linear-gradient(rgb(var(--page) / .78), rgb(var(--page) / .78)), url("${cssUrl(f.url)}");background-size:cover;background-position:center;`
+        : '';
+    default:
+      return '';
+  }
+}
+
+function applyBackdrop(fondo, cfg = {}) {
+  const css = backdropCss(fondo, cfg);
+  $('pageBackdrop').style.cssText = css;
+  document.body.classList.toggle('bg-art', !!css);
 }
 
 /* ==================== COMPRESIÓN DE IMÁGENES ==================== */
@@ -309,9 +388,22 @@ function setMode(mode) {
   if (mode !== 'store') {
     show('floatingCartBar', false);
     document.body.style.paddingBottom = '';
+    // En los paneles la dirección es /admin (no la de una tienda)
+    if (isHttp() && window.location.pathname !== '/admin') {
+      try { window.history.pushState({ admin: true }, '', '/admin'); } catch (e) {}
+    }
   }
+  updatePanelButton();
   window.scrollTo(0, 0);
   refreshIcons();
+}
+
+function updatePanelButton() {
+  show('headerPanelBtn', !!(session && session.token));
+}
+
+function goToPanel() {
+  routeAuthenticatedUser();
 }
 
 const showStoreMode = () => setMode('store');
@@ -354,17 +446,30 @@ function openPublicStoreSlug(slug) {
   loadPublicStore(clean);
 }
 
+// Ruta actual sin el #ancla: los saltos dentro de la página (#vitrina) no deben recargar la vista
+let lastRouteKey = window.location.pathname + window.location.search;
+const routeKey = () => window.location.pathname + window.location.search;
+const originalPushState = window.history.pushState.bind(window.history);
+window.history.pushState = (state, title, url) => {
+  originalPushState(state, title, url);
+  lastRouteKey = routeKey();
+};
+
 window.addEventListener('popstate', () => {
+  if (routeKey() === lastRouteKey) return;
+  lastRouteKey = routeKey();
   const route = detectInitialRoute();
-  if (route.wantsAdmin) return;
-  if (!$('storeMode').classList.contains('is-hidden')) {
-    if (route.slug) {
-      currentSlug = route.slug;
-      loadPublicStore(route.slug);
-    } else {
-      currentSlug = '';
-      renderStoreWelcomeNoSlug();
-    }
+  if (route.wantsAdmin) {
+    if (session && session.token) routeAuthenticatedUser();
+    return;
+  }
+  showStoreMode();
+  if (route.slug) {
+    currentSlug = route.slug;
+    loadPublicStore(route.slug);
+  } else {
+    currentSlug = '';
+    renderStoreWelcomeNoSlug();
   }
 });
 
@@ -397,14 +502,15 @@ function invalidateStore(slug) {
 
 function brandMarkup(cfg, { size = 'md' } = {}) {
   const box = size === 'sm' ? 'h-8 w-8 text-xs' : 'h-9 w-9 text-sm';
-  if (cfg && cfg.logoUrl) {
-    return `<img src="${esc(cfg.logoUrl)}" alt="${esc(cfg.nombre)}" class="h-9 w-auto max-w-[160px] object-contain sm:h-10" onerror="fallbackImg(this)">`;
+  if (!cfg) {
+    return `<img src="${BRAND_LOGO}" alt="" class="${box} shrink-0 rounded-full">
+      <span class="font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#14304F]">Cata</span><span class="text-[#F2513F]">loko</span></span>`;
   }
-  const name = cfg ? cfg.nombre : MARCA;
-  const badge = cfg
-    ? `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-primary font-display font-extrabold text-on-primary">${esc(initials(name))}</span>`
-    : `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white"><i data-lucide="shopping-bag" class="h-5 w-5"></i></span>`;
-  return `${badge}<span class="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">${esc(name)}</span>`;
+  if (cfg.logoUrl) {
+    return `<img src="${esc(imgUrl(cfg.logoUrl, 320))}" alt="${esc(cfg.nombre)}" class="h-9 w-auto max-w-[160px] object-contain sm:h-10" onerror="fallbackImg(this)">`;
+  }
+  return `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-primary font-display font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span>
+    <span class="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">${esc(cfg.nombre)}</span>`;
 }
 
 function setStoreChrome(cfg) {
@@ -413,8 +519,8 @@ function setStoreChrome(cfg) {
   $('footerBrandContainer').innerHTML = brandMarkup(cfg, { size: 'sm' });
   $('footerSlogan').textContent = isStore ? (cfg.slogan || '') : 'Catálogos online con pedidos directos por WhatsApp.';
   $('footerCredit').innerHTML = isStore
-    ? `© ${new Date().getFullYear()} ${esc(cfg.nombre)} · Catálogo creado con <a href="/" class="font-semibold text-slate-500 hover:text-slate-800">${esc(MARCA)}</a>`
-    : `© ${new Date().getFullYear()} ${esc(MARCA)}`;
+    ? `© ${new Date().getFullYear()} ${esc(cfg.nombre)} · Catálogo creado con <a href="/" onclick="event.preventDefault(); openHome()" class="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"><img src="${BRAND_LOGO}" alt="" class="h-4 w-4 rounded-full"> ${esc(MARCA)}</a>`
+    : `© ${new Date().getFullYear()} ${esc(MARCA)} · Catálogos online con pedidos por WhatsApp`;
 
   const contact = [];
   if (isStore) {
@@ -432,59 +538,243 @@ function setStoreChrome(cfg) {
   show('searchDesktopWrap', isStore);
   show('searchMobileWrap', isStore);
   show('headerCartBtn', isStore);
+  show('headerHomeActions', !isStore && !(session && session.token));
+  updatePanelButton();
 }
 
 function renderStoreWelcomeNoSlug() {
   storeData = null;
-  applyStoreTheme(DEFAULT_THEME);
-  document.title = `${MARCA} · Catálogos online con pedidos por WhatsApp`;
+  applyStoreTheme(BRAND_THEME);
+  applyBackdrop(null);
+  setFavicon(BRAND_FAVICON);
+  document.title = `${MARCA} · Tu tienda online con pedidos por WhatsApp`;
   setStoreChrome(null);
   show('storeContent', false);
   show('floatingCartBar', false);
   const box = $('storeStatusBox');
   show(box, true);
-  const host = esc(isHttp() ? window.location.host : CFG.DOMINIO || 'cataloko.net.pe');
+
+  const host = esc(CFG.DOMINIO || (isHttp() ? window.location.host : 'cataloko.net.pe'));
+  const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
+  const ventasUrl = ventas ? `https://wa.me/${ventas}?text=${encodeURIComponent('Hola, quiero crear mi tienda en Cataloko 🛍️')}` : '';
+  const ctaAttrs = ventasUrl ? `href="${esc(ventasUrl)}" target="_blank" rel="noopener"` : 'href="#crear-tienda"';
+
+  const steps = [
+    ['1', 'Creamos tu tienda', `Te damos tu enlace propio <span class="font-mono text-slate-800">${host}/tu-tienda</span> y tu acceso.`],
+    ['2', 'Sube tus productos', 'Desde tu celular: fotos, precios, categorías y ofertas en minutos.'],
+    ['3', 'Comparte y vende', 'Pásalo por WhatsApp, Instagram o TikTok. Los pedidos te llegan ordenados.']
+  ];
+  const benefits = [
+    ['link', 'Tu propio enlace', 'Fácil de recordar y de compartir en tus redes.'],
+    ['images', 'Fotos y precios', 'Varias fotos por producto, ofertas y destacados.'],
+    ['message-circle', 'Pedidos por WhatsApp', 'Con productos, cantidades, total y datos de entrega.'],
+    ['palette', 'Con tu marca', 'Tu logo, tus colores y tu fondo de pantalla.'],
+    ['smartphone', 'Todo desde el celular', 'Administra tu catálogo sin computadora.'],
+    ['zap', 'Rápida y segura', 'Carga veloz aunque tengas muchos visitantes.']
+  ];
+
   box.innerHTML = `
-    <div class="animate-fade mx-auto max-w-3xl py-6 text-center sm:py-14">
-      <span class="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-card">
-        <span class="h-2 w-2 rounded-full bg-emerald-500"></span> Pedidos directos por WhatsApp
-      </span>
-      <h1 class="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-5xl">Tu catálogo online,<br class="hidden sm:block"> listo para vender</h1>
-      <p class="mx-auto mt-4 max-w-xl text-base text-slate-600">Muestra tus productos con fotos y precios. Tus clientes arman su pedido y te llega directo a WhatsApp.</p>
+    <section class="relative overflow-hidden bg-[#14304F] text-white">
+      <div class="pointer-events-none absolute inset-0 opacity-25" style="background-image:radial-gradient(rgb(255 255 255 / .45) 1px, transparent 1.3px);background-size:24px 24px"></div>
+      <div class="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#F2513F]/45 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-48 -left-32 h-[28rem] w-[28rem] rounded-full bg-sky-400/25 blur-3xl"></div>
 
-      <form onsubmit="handleQuickSlugSubmit(event)" class="mx-auto mt-8 flex max-w-lg flex-col gap-2 sm:flex-row">
-        <label class="flex flex-1 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
-          <span class="hidden whitespace-nowrap pl-4 text-sm text-slate-400 sm:inline">${host}/</span>
-          <input id="quickSlugInput" type="text" placeholder="nombre-de-la-tienda" autocapitalize="none" class="w-full bg-transparent px-4 py-3 font-mono text-sm text-slate-900 outline-none sm:pl-1">
-        </label>
-        <button type="submit" class="btn-primary px-6 py-3 text-sm">Ver tienda <i data-lucide="arrow-right" class="h-4 w-4"></i></button>
-      </form>
+      <div class="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-24 pt-12 sm:px-6 md:grid-cols-2 md:pb-32 md:pt-20">
+        <div class="animate-fade">
+          <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/90 ring-1 ring-white/20">
+            <i data-lucide="sparkles" class="h-3.5 w-3.5 text-[#FF8A7D]"></i> Para emprendedoras y negocios
+          </span>
+          <h1 class="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
+            Tu tienda online, <span class="bg-gradient-to-r from-[#FF8A7D] to-[#F2513F] bg-clip-text text-transparent">lista para vender</span> por WhatsApp
+          </h1>
+          <p class="mt-5 max-w-lg text-base text-white/80 sm:text-lg">Muestra tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega directo a tu WhatsApp.</p>
+          <div class="mt-8 flex flex-wrap gap-3">
+            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-lift hover:brightness-110"><i data-lucide="rocket" class="h-5 w-5"></i> Crear mi tienda</a>
+            <a href="#vitrina" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ver tiendas</a>
+          </div>
+          <p class="mt-6 flex items-center gap-2 text-sm text-white/70"><i data-lucide="check" class="h-4 w-4 text-emerald-400"></i> Tu enlace: <span class="font-mono text-white">${host}/tu-tienda</span></p>
+        </div>
 
-      <div class="mx-auto mt-14 grid max-w-3xl grid-cols-1 gap-4 text-left sm:grid-cols-3">
-        ${[
-          ['image', 'Fotos y precios', 'Sube varias fotos por producto desde tu celular.'],
-          ['message-circle', 'Pedidos por WhatsApp', 'El cliente envía su pedido con total y datos de entrega.'],
-          ['palette', 'Con tu marca', 'Tu logo, tus colores y tu propio enlace para compartir.']
-        ].map(([icon, title, text]) => `
-          <div class="card p-5">
-            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><i data-lucide="${icon}" class="h-5 w-5"></i></div>
-            <h3 class="mt-3 text-sm font-bold text-slate-900">${title}</h3>
-            <p class="mt-1 text-sm text-slate-500">${text}</p>
+        <div class="relative mx-auto w-full max-w-[18rem] sm:max-w-xs">
+          <div class="absolute -inset-6 rounded-[3rem] bg-gradient-to-tr from-[#F2513F]/40 to-sky-400/20 blur-2xl"></div>
+          <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.4rem] border-[10px] border-slate-950 bg-white shadow-2xl">${renderPhoneMock(null)}</div>
+          <div class="absolute -left-10 bottom-16 hidden items-center gap-3 rounded-2xl bg-white px-4 py-3 text-slate-900 shadow-lift sm:flex">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><i data-lucide="message-circle" class="h-5 w-5"></i></span>
+            <span><span class="block text-xs text-slate-500">Nuevo pedido</span><span class="block text-sm font-bold">3 productos · S/ 186.00</span></span>
+          </div>
+          <div class="absolute -right-6 top-16 hidden rounded-2xl bg-white px-3 py-2 text-xs font-bold text-slate-900 shadow-lift sm:block">⭐ Tu marca, tus colores</div>
+        </div>
+      </div>
+      <svg class="absolute inset-x-0 bottom-0 h-12 w-full text-page sm:h-16" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 80V40c240-40 480-40 720 0s480 40 720 0v40z"/></svg>
+    </section>
+
+    <section id="vitrina" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Vitrina</p>
+        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Tiendas que ya venden con Cataloko</h2>
+        <p class="mt-3 text-slate-600">Entra a sus catálogos y mira cómo lo ven sus clientes.</p>
+      </div>
+      <div id="showcaseGrid" class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        ${'<div class="card overflow-hidden"><div class="skeleton h-28"></div><div class="space-y-3 p-5"><div class="skeleton h-5 w-1/2 rounded"></div><div class="grid grid-cols-3 gap-2"><div class="skeleton aspect-square rounded-xl"></div><div class="skeleton aspect-square rounded-xl"></div><div class="skeleton aspect-square rounded-xl"></div></div></div></div>'.repeat(2)}
+      </div>
+    </section>
+
+    <section class="border-y border-slate-200/70 bg-white">
+      <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <div class="mx-auto max-w-2xl text-center">
+          <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Cómo funciona</p>
+          <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Empieza a vender en 3 pasos</h2>
+        </div>
+        <div class="mt-10 grid gap-6 md:grid-cols-3">
+          ${steps.map(([n, t, d]) => `
+            <div class="relative rounded-3xl bg-slate-50 p-6">
+              <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14304F] font-display text-lg font-extrabold text-white">${n}</span>
+              <h3 class="mt-4 text-lg font-bold text-slate-900">${t}</h3>
+              <p class="mt-1 text-sm text-slate-600">${d}</p>
+            </div>`).join('')}
+        </div>
+      </div>
+    </section>
+
+    <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Todo incluido</p>
+        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Lo que necesitas para vender más</h2>
+      </div>
+      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        ${benefits.map(([icon, t, d]) => `
+          <div class="card flex gap-4 p-5">
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F2513F]/10 text-[#F2513F]"><i data-lucide="${icon}" class="h-5 w-5"></i></span>
+            <span><span class="block font-bold text-slate-900">${t}</span><span class="mt-0.5 block text-sm text-slate-600">${d}</span></span>
           </div>`).join('')}
       </div>
+    </section>
 
-      <button onclick="openLoginModal()" class="btn-soft mt-10 px-5 py-2.5 text-sm"><i data-lucide="lock" class="h-4 w-4"></i> Acceso para tiendas</button>
-    </div>
+    <section id="crear-tienda" class="mx-auto max-w-6xl scroll-mt-20 px-4 pb-16 sm:px-6">
+      <div class="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#F2513F] to-[#C93A2B] px-6 py-12 text-center text-white shadow-lift sm:px-12">
+        <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image:radial-gradient(rgb(255 255 255 / .6) 1px, transparent 1.3px);background-size:20px 20px"></div>
+        <img src="${BRAND_LOGO}" alt="" class="relative mx-auto h-16 w-16 rounded-full bg-white p-0.5 shadow-lift">
+        <h2 class="relative mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl">¿Lista para vender más?</h2>
+        <p class="relative mx-auto mt-3 max-w-xl text-white/90">Creamos tu tienda con tu marca y te enseñamos a usarla. Tú solo te encargas de vender.</p>
+        <div class="relative mt-8 flex flex-wrap justify-center gap-3">
+          ${ventasUrl
+            ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-white px-6 py-3.5 text-base text-[#C93A2B] hover:bg-white/90"><i data-lucide="message-circle" class="h-5 w-5"></i> Escríbenos por WhatsApp</a>`
+            : ''}
+          <button onclick="openLoginModal()" class="btn border border-white/40 px-6 py-3.5 text-base text-white hover:bg-white/10"><i data-lucide="lock" class="h-5 w-5"></i> Ya tengo tienda</button>
+        </div>
+      </div>
+
+      <form onsubmit="handleQuickSlugSubmit(event)" class="mx-auto mt-10 flex max-w-lg flex-col items-stretch gap-2 sm:flex-row">
+        <label class="flex flex-1 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+          <span class="pl-4 text-slate-400"><i data-lucide="search" class="h-4 w-4"></i></span>
+          <input id="quickSlugInput" type="text" placeholder="¿Buscas una tienda? Escribe su nombre" autocapitalize="none" class="w-full bg-transparent px-3 py-3 text-sm text-slate-900 outline-none">
+        </label>
+        <button type="submit" class="btn-dark px-5 py-3 text-sm">Ir a la tienda</button>
+      </form>
+    </section>
   `;
+  refreshIcons();
+  loadShowcase();
+}
+
+/** Celular de muestra en la portada: con la primera tienda de la vitrina o una tienda de ejemplo. */
+function renderPhoneMock(store) {
+  const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME, colorFondo: '#F7F8FB' };
+  const prods = store ? (store.productos || []).slice(0, 4) : [];
+  const tiles = [0, 1, 2, 3].map((i) => {
+    const p = prods[i];
+    const img = p && p.imagenes && p.imagenes[0];
+    return `<div>
+      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${img ? `<img src="${esc(imgUrl(img, 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}</div>
+      <div class="mt-1.5 h-2 w-4/5 rounded bg-slate-200 ${p ? 'hidden' : ''}"></div>
+      ${p ? `<p class="mt-1 truncate text-[10px] font-semibold text-slate-800">${esc(p.nombre)}</p><p class="text-[10px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>` : '<div class="mt-1 h-2 w-1/3 rounded bg-slate-200"></div>'}
+    </div>`;
+  }).join('');
+  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" class="absolute inset-0 h-full w-full object-cover opacity-60" onerror="this.remove()">` : '';
+  return `
+    <div class="flex h-full flex-col bg-page" style="${themeStyle(cfg)}">
+      <div class="flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2.5">
+        <span class="flex items-center gap-1.5"><span class="flex h-6 w-6 items-center justify-center rounded-lg bg-primary text-[9px] font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span><span class="text-[11px] font-extrabold text-slate-900">${esc(cfg.nombre)}</span></span>
+        <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-bag" class="h-3 w-3"></i></span>
+      </div>
+      <div class="relative m-2.5 overflow-hidden rounded-2xl bg-primary px-3 py-4 text-on-primary">
+        ${banner}
+        <p class="relative text-sm font-extrabold">${esc(cfg.nombre)}</p>
+        <p class="relative mt-0.5 line-clamp-1 text-[10px] opacity-85">${esc(cfg.slogan || '')}</p>
+      </div>
+      <div class="grid flex-1 grid-cols-2 content-start gap-2.5 px-2.5">${tiles}</div>
+      <div class="m-2.5 flex items-center justify-between rounded-xl bg-primary px-3 py-2 text-[10px] font-bold text-on-primary"><span>Ver mi pedido</span><span>S/ 136.00</span></div>
+    </div>`;
+}
+
+function renderShowcaseCard(store) {
+  const cfg = store.config;
+  const prods = (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
+  const thumbs = [0, 1, 2].map((i) => {
+    const p = prods[i];
+    return `<div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
+  }).join('');
+  const logo = cfg.logoUrl
+    ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="fallbackImg(this)">`
+    : `<span class="font-display text-lg font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span>`;
+  const count = (store.productos || []).length;
+  return `
+    <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group block overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
+      <div class="relative h-28 overflow-hidden bg-primary">
+        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : `<div class="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-accent/40 blur-2xl"></div>`}
+      </div>
+      <div class="px-5 pb-5">
+        <div class="relative -mt-8 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-primary ring-4 ring-white ${cfg.logoUrl ? 'bg-white' : ''}">${logo}</div>
+        <h3 class="mt-3 text-lg font-bold text-slate-900">${esc(cfg.nombre)}</h3>
+        <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
+        <div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>
+        <div class="mt-4 flex items-center justify-between text-sm">
+          <span class="text-slate-500">${count} producto${count === 1 ? '' : 's'}</span>
+          <span class="inline-flex items-center gap-1 font-semibold text-primary">Ver catálogo <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
+        </div>
+      </div>
+    </a>`;
+}
+
+function showcaseInviteCard() {
+  return `
+    <a href="#crear-tienda" class="group flex min-h-[18rem] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#F2513F]/40 bg-[#F2513F]/5 p-6 text-center transition hover:border-[#F2513F] hover:bg-[#F2513F]/10">
+      <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F2513F] text-white shadow-lift"><i data-lucide="store" class="h-7 w-7"></i></span>
+      <h3 class="mt-4 text-lg font-bold text-slate-900">¿Y tu tienda?</h3>
+      <p class="mt-1 max-w-[16rem] text-sm text-slate-600">Tu catálogo puede aparecer aquí. Empieza hoy.</p>
+      <span class="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#F2513F]">Quiero mi tienda <i data-lucide="arrow-right" class="h-4 w-4"></i></span>
+    </a>`;
+}
+
+async function loadShowcase() {
+  const slugs = (CFG.VITRINA || []).map(normalizeSlug).filter(Boolean);
+  const stores = (await Promise.all(slugs.map(async (slug) => {
+    const cached = getCachedStore(slug);
+    if (cached && cached.ok) return cached;
+    try {
+      const res = await apiGetStore(slug);
+      if (res && res.ok) {
+        setCachedStore(slug, res);
+        return res;
+      }
+    } catch (e) {}
+    return null;
+  }))).filter(Boolean);
+
+  const grid = $('showcaseGrid');
+  if (!grid || currentSlug) return; // la persona ya entró a una tienda
+  grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
+  if (stores[0]) $('heroPhone').innerHTML = renderPhoneMock(stores[0]);
   refreshIcons();
 }
 
 function renderStoreLoading(slug) {
+  applyBackdrop(null);
   show('storeContent', false);
   const box = $('storeStatusBox');
   show(box, true);
   box.innerHTML = `
-    <div class="space-y-5" aria-busy="true" aria-label="Cargando /${esc(slug)}">
+    <div class="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6" aria-busy="true" aria-label="Cargando /${esc(slug)}">
       <div class="skeleton h-48 rounded-3xl sm:h-64"></div>
       <div class="flex gap-2">${'<div class="skeleton h-9 w-24 rounded-full"></div>'.repeat(3)}</div>
       <div class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
@@ -500,7 +790,7 @@ function renderStoreErrorState(title, message, showLoginBtn = false) {
   const box = $('storeStatusBox');
   show(box, true);
   box.innerHTML = `
-    <div class="card animate-fade mx-auto max-w-lg space-y-3 p-8 text-center">
+    <div class="card animate-fade mx-4 my-10 max-w-lg space-y-3 p-8 text-center sm:mx-auto">
       <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><i data-lucide="store" class="h-6 w-6"></i></div>
       <h2 class="text-lg font-bold text-slate-900 sm:text-xl">${esc(title)}</h2>
       <p class="mx-auto max-w-md text-sm text-slate-600">${esc(message)}</p>
@@ -514,7 +804,7 @@ function renderStoreErrorState(title, message, showLoginBtn = false) {
 
 function openHome() {
   currentSlug = '';
-  try { window.history.pushState({}, '', isHttp() ? '/' : window.location.pathname); } catch (e) {}
+  try { window.history.pushState({}, '', isHttp() ? '/' : window.location.pathname.split('?')[0]); } catch (e) {}
   showStoreMode();
   renderStoreWelcomeNoSlug();
 }
@@ -561,6 +851,8 @@ function renderActiveStore() {
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) metaDesc.setAttribute('content', cfg.slogan || `Catálogo de ${cfg.nombre}. Haz tu pedido por WhatsApp.`);
   applyStoreTheme(cfg);
+  applyBackdrop(cfg.redes && cfg.redes.fondo, cfg);
+  setFavicon(cfg.logoUrl ? imgUrl(cfg.logoUrl, 64) : BRAND_FAVICON);
   setStoreChrome(cfg);
 
   show('storeStatusBox', false);
@@ -682,7 +974,7 @@ function renderStoreProducts() {
     const inCart = (cartItems.find((i) => i.prodId === p.id) || {}).qty || 0;
 
     return `
-      <article class="group flex flex-col">
+      <article class="product-card group flex flex-col">
         <button onclick="openProductDetailModal(${jsArg(p.id)})" class="relative block aspect-square overflow-hidden rounded-2xl bg-white shadow-card" aria-label="Ver ${esc(p.nombre)}">
           ${imgs[0] ? `<img src="${esc(imgUrl(imgs[0], 500))}" alt="${esc(p.nombre)}" ${idx < 4 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="fallbackImg(this)" class="h-full w-full object-cover transition duration-500 group-hover:scale-105">`
                    : `<span class="flex h-full w-full items-center justify-center bg-slate-100 text-slate-300"><i data-lucide="image" class="h-8 w-8"></i></span>`}
@@ -982,9 +1274,7 @@ async function logoutSession() {
   clearSavedSession();
   adminStoreData = null;
   activeAdminSlug = '';
-  showStoreMode();
-  if (currentSlug) loadPublicStore(currentSlug);
-  else renderStoreWelcomeNoSlug();
+  openHome();
   showToast('Sesión cerrada.');
 }
 
@@ -999,6 +1289,7 @@ async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
   showStoreAdminMode();
   $('adminStoreLink').textContent = storeUrl(cleanSlug).replace(/^https?:\/\//, '');
   show('btnBackToSuperAdmin', fromSuperAdmin);
+  show('adminShareCard', !fromSuperAdmin);
 
   setLoading(true, 'Cargando tu tienda...');
   try {
@@ -1360,6 +1651,7 @@ function populateStoreConfigForm() {
   $('cfgWhatsappInput').value = cfg.whatsapp || '';
   $('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
   $('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
+  configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   renderConfigAssetPreviews();
   previewConfigColors();
 }
@@ -1384,6 +1676,43 @@ function previewConfigColors() {
       <span class="rounded-lg px-2 py-0.5 text-xs font-bold" style="background:${a};color:${on(a)}">-20%</span>
       <span class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">Categoría</span>
     </div>`;
+  renderBackdropOptions();
+}
+
+function configColors() {
+  return { colorPrimario: $('cfgColorPrimary').value, colorAcento: $('cfgColorAccent').value, colorFondo: $('cfgColorBg').value };
+}
+
+function renderBackdropOptions() {
+  const box = $('cfgBackdropOptions');
+  if (!box) return;
+  const colors = configColors();
+  box.innerHTML = BACKDROPS.map((b) => {
+    const selected = configBackdrop.tipo === b.id;
+    const noImage = b.id === 'imagen' && !configBackdrop.url;
+    return `
+      <button type="button" data-backdrop="${b.id}" onclick="selectBackdrop('${b.id}')" class="relative flex h-16 items-end overflow-hidden rounded-xl border-2 p-1.5 text-left transition ${selected ? 'border-slate-900' : 'border-slate-200 hover:border-slate-300'}">
+        ${noImage ? '<span class="absolute inset-0 flex items-center justify-center text-slate-400"><i data-lucide="image-plus" class="h-5 w-5"></i></span>' : ''}
+        <span class="relative rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">${b.name}</span>
+        ${selected ? '<span class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-900 text-white"><i data-lucide="check" class="h-3 w-3"></i></span>' : ''}
+      </button>`;
+  }).join('');
+  // Cada muestra se pinta con los colores elegidos
+  const vars = themeStyle(colors);
+  box.querySelectorAll('[data-backdrop]').forEach((el) => {
+    const css = backdropCss({ tipo: el.dataset.backdrop, url: configBackdrop.url }, colors);
+    el.style.cssText = `${vars};background-color:${colors.colorFondo};${css}`;
+  });
+  refreshIcons();
+}
+
+function selectBackdrop(tipo) {
+  if (tipo === 'imagen' && !configBackdrop.url) {
+    $('cfgBackdropUpload').querySelector('input').click();
+    return;
+  }
+  configBackdrop = { ...configBackdrop, tipo };
+  renderBackdropOptions();
 }
 
 function renderConfigAssetPreviews() {
@@ -1400,19 +1729,23 @@ async function uploadBrandAsset(e, kind) {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  const label = kind === 'logo' ? 'logo' : 'portada';
+  const label = { logo: 'logo', banner: 'portada', fondo: 'fondo de pantalla' }[kind] || 'imagen';
 
   setLoading(true, `Subiendo ${label}...`);
   try {
-    const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : 1600, 0.82);
+    const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : 1600, kind === 'fondo' ? 0.78 : 0.82);
     const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: kind });
     if (up.ok && up.url) {
       // Las portadas se piden más grandes que la miniatura por defecto (=w900)
-      const url = kind === 'banner' ? up.url.replace(/=w\d+$/, '=w1600') : up.url;
+      const url = kind === 'logo' ? up.url : up.url.replace(/=w\d+$/, '=w1600');
       if (kind === 'logo') adminStoreData.config.logoUrl = url;
-      else adminStoreData.config.bannerUrl = url;
+      else if (kind === 'banner') adminStoreData.config.bannerUrl = url;
+      else {
+        configBackdrop = { tipo: 'imagen', url };
+        renderBackdropOptions();
+      }
       renderConfigAssetPreviews();
-      showToast(`${kind === 'logo' ? 'Logo' : 'Portada'} subido. Pulsa “Guardar cambios”.`, 'success');
+      showToast(`${label.charAt(0).toUpperCase() + label.slice(1)} subido. Pulsa “Guardar cambios”.`, 'success');
     } else {
       showToast(up.error || 'Error al subir la imagen.', 'error');
     }
@@ -1447,7 +1780,8 @@ async function handleSaveStoreConfig(e) {
     colorFondo: $('cfgColorBg').value,
     logoUrl: cfg.logoUrl || '',
     bannerUrl: cfg.bannerUrl || '',
-    redes: { ig: $('cfgSocialIg').value.trim(), fb: $('cfgSocialFb').value.trim() }
+    // El fondo se guarda junto a las redes (columna Redes_JSON) para no cambiar la hoja
+    redes: { ig: $('cfgSocialIg').value.trim(), fb: $('cfgSocialFb').value.trim(), fondo: configBackdrop }
   };
 
   setLoading(true, 'Guardando...');

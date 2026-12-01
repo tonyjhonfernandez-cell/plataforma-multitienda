@@ -3,7 +3,7 @@ const fs = require('fs');
 const lucide = require('lucide');
 
 // Íconos que se arman dinámicamente en app.js (no aparecen literales como data-lucide="...")
-const EXTRA = ['alert-circle', 'check', 'info', 'image', 'message-circle', 'palette'];
+const EXTRA = ['alert-circle', 'check', 'info', 'image', 'images', 'link', 'message-circle', 'palette', 'smartphone', 'zap'];
 
 const sources = ['index.html', 'assets/app.js'].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 const names = new Set(EXTRA);

@@ -41,6 +41,9 @@
   .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900; }
 }
 
+/* Con fondo de pantalla (diseño o imagen) los productos van en tarjeta blanca para leerse bien */
+.bg-art .product-card { @apply rounded-2xl bg-white/95 p-2 pb-3 shadow-card backdrop-blur; }
+
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
