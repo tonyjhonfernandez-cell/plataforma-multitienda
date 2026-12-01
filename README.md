@@ -5,11 +5,11 @@ Catálogos online con pedidos por WhatsApp. Cada tienda tiene su enlace propio: 
 | Parte | Dónde vive | Cómo se publica |
 |---|---|---|
 | Página web (tienda, intranet, super admin) | `index.html`, `assets/` | **Automático**: Cloudflare Pages publica cada cambio en `main` |
-| Backend (API) | `apps-script/Code.gs` | **Automático**: GitHub Actions lo sube a Apps Script y actualiza el mismo despliegue (la URL no cambia) |
+| Backend (API) | `apps-script/Code.gs` | **Manual** (ver abajo). Opcionalmente automático con GitHub Actions |
 | Datos | Google Sheets “PROYECTO - CATALOKO” | Se editan desde la intranet |
 | Imágenes | Google Drive (`Plataforma_Tiendas_Imagenes/<tienda>`) | Se suben desde la intranet |
 
-**Regla de oro:** todo cambio se hace en este repositorio. No edites el código en el editor de Apps Script ni subas archivos a Cloudflare a mano, porque la siguiente publicación automática los sobrescribiría.
+**Regla de oro:** todo cambio se hace en este repositorio. Si tocas el código en el editor de Apps Script, copia el cambio también a `apps-script/Code.gs`.
 
 ## Estructura
 
@@ -35,7 +35,17 @@ Si cambias clases de Tailwind en `index.html` o `assets/app.js`, ejecuta `npm ru
 
 Para probar en local: `npx serve .` y abre `http://localhost:3000/?tienda=guisela`.
 
-## Configuración única de la publicación automática del backend
+## Actualizar el backend (manual, 1 minuto)
+
+Solo hace falta cuando cambia `apps-script/Code.gs`:
+
+1. Copia el contenido de `apps-script/Code.gs` desde GitHub.
+2. En la hoja → **Extensiones → Apps Script**, reemplaza todo el código y guarda.
+3. **Implementar → Gestionar implementaciones → ✏️ → Versión: Nueva versión → Implementar.** La URL no cambia.
+
+## (Opcional) Publicación automática del backend
+
+El flujo `.github/workflows/apps-script.yml` queda apagado hasta que crees la variable `APPS_SCRIPT_ID`.
 
 1. **Activa la API de Apps Script** en tu cuenta: https://script.google.com/home/usersettings → “API de Google Apps Script” → Activada.
 2. **Obtén tus credenciales de clasp** (una sola vez, en tu computadora):

@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   deploy:
+    # Apagado hasta que exista la variable APPS_SCRIPT_ID (así no falla ni envía correos de error).
+    if: ${{ vars.APPS_SCRIPT_ID != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

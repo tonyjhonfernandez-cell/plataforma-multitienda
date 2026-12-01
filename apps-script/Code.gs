@@ -3,9 +3,8 @@
  * Incluye: Super Admin, Aislamiento por Tienda, Hash SHA-256 + Salt,
  * Tokens en CacheService, LockService y Caché de Catálogo.
  *
- * ⚠️ Este archivo se publica automáticamente desde GitHub
- *    (.github/workflows/apps-script.yml). No lo edites en el editor de
- *    Apps Script: tus cambios se sobrescribirían en la próxima publicación.
+ * ⚠️ La copia oficial de este archivo está en GitHub (apps-script/Code.gs).
+ *    Si lo cambias aquí, copia el cambio también allí.
  */
 
 const SHEETS = {
