@@ -44,6 +44,21 @@
 /* Con fondo de pantalla (diseño o imagen) los productos van en tarjeta blanca para leerse bien */
 .bg-art .product-card { @apply rounded-2xl bg-white/95 p-2 pb-3 shadow-card backdrop-blur; }
 
+/* ---- Estilos de vidrio ---- */
+.vista-vidrio #storeHeader { @apply border-white/40 bg-white/55; }
+.vista-vidrio footer { @apply border-white/40 bg-white/50 backdrop-blur-lg; }
+.vista-vidrio #catalogGridSection > div:first-child { @apply hidden; }
+/* Vidrio oscuro: cabecera, búsqueda y pie en tonos oscuros */
+.vista-dark { color-scheme: dark; background-color: #0c1018; }
+.vista-dark footer a.text-primary { @apply text-white underline underline-offset-4; }
+.vista-dark #storeHeader { @apply border-white/10 bg-[#0c1018]/70; }
+.vista-dark #storeHeader .text-slate-900, .vista-dark footer .text-slate-900 { @apply text-white; }
+.vista-dark #storeHeader .input { @apply border-white/10 bg-white/10 text-white placeholder:text-white/50; }
+.vista-dark footer { @apply border-white/10 bg-[#0c1018]/70 text-white/70; }
+.vista-dark footer p, .vista-dark footer .text-slate-500, .vista-dark footer .text-slate-600, .vista-dark footer .text-slate-400 { @apply text-white/60; }
+.vista-dark footer .border-slate-100 { @apply border-white/10; }
+.vista-dark footer a.btn { @apply border-white/15 bg-white/10 text-white; }
+
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

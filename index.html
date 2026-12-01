@@ -97,6 +97,8 @@
           <span id="storeProductCount" class="text-sm font-medium text-slate-500"></span>
         </div>
         <div id="storeProductGrid" class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"></div>
+        <!-- Estilos de vidrio: un carrusel por categoría -->
+        <div id="glassRails" class="is-hidden space-y-10"></div>
       </main>
     </div>
 
@@ -224,6 +226,13 @@
       <!-- Apariencia y datos -->
       <div id="panelStoreConfig" class="is-hidden animate-fade">
         <form onsubmit="handleSaveStoreConfig(event)" class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div class="card space-y-5 p-5 sm:p-6 lg:col-span-2">
+            <div>
+              <h3 class="font-bold text-slate-900">Estilo de la tienda</h3>
+              <p class="text-xs text-slate-500">Cambia cómo se ven tu portada y tus productos. Tus colores, logo y datos se mantienen.</p>
+            </div>
+            <div id="cfgVistaOptions" class="grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+          </div>
           <div class="card space-y-5 p-5 sm:p-6">
             <div>
               <h3 class="font-bold text-slate-900">Colores, logo y portada</h3>
@@ -252,7 +261,7 @@
             <div class="space-y-3 border-t border-slate-100 pt-4">
               <div>
                 <span class="label mb-0">Fondo de pantalla</span>
-                <p class="text-[11px] text-slate-500">Elige un diseño (usa tus colores) o sube tu propia imagen.</p>
+                <p class="text-[11px] text-slate-500">Elige un diseño (usa tus colores) o sube tu propia imagen. Solo se usa en el estilo Clásico; los estilos de vidrio tienen su propio fondo.</p>
               </div>
               <div id="cfgBackdropOptions" class="grid grid-cols-4 gap-2"></div>
               <label id="cfgBackdropUpload" class="btn-soft w-full cursor-pointer py-2 text-xs">
@@ -461,6 +470,14 @@
     </div>
   </div>
 
+  <!-- ==================== DETALLE (ESTILOS DE VIDRIO) ==================== -->
+  <div id="glassDetailModal" class="modal-backdrop is-hidden items-end justify-center md:items-center md:p-4" onclick="if (event.target === this) closeGlassDetail()">
+    <div class="animate-sheet relative max-h-[94vh] w-full max-w-md overflow-y-auto rounded-t-[28px] md:rounded-[28px]" role="dialog" aria-modal="true" aria-label="Detalle del producto">
+      <button onclick="closeGlassDetail()" class="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/85 text-slate-800 shadow-card backdrop-blur hover:bg-white" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
+      <glass-product-detail-card id="glassDetail"></glass-product-detail-card>
+    </div>
+  </div>
+
   <!-- ==================== PANEL: PEDIDO + WHATSAPP ==================== -->
   <div id="cartDrawer" class="modal-backdrop is-hidden justify-end" onclick="if (event.target === this) closeCartDrawer()">
     <div class="animate-drawer flex h-full w-full max-w-md flex-col bg-white shadow-lift" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
@@ -554,6 +571,7 @@
 
   <script src="/assets/vendor/icons.js"></script>
   <script src="/assets/config.js"></script>
+  <script src="/assets/glass.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

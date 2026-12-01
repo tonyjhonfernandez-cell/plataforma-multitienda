@@ -48,6 +48,15 @@ let adminStoreData = null;
 let currentStoreAdminTab = 'products';
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
+let configVista = 'clasico';
+
+// Estilos de tienda: el Clásico es el diseño por defecto; los de vidrio usan glass.js
+const VISTAS = [
+  { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula de productos', theme: null },
+  { id: 'vidrio-claro', name: 'Vidrio claro', desc: 'Cristal luminoso', theme: 'light' },
+  { id: 'vidrio-calido', name: 'Vidrio cálido', desc: 'Crema y café', theme: 'warm' },
+  { id: 'vidrio-oscuro', name: 'Vidrio oscuro', desc: 'Elegante y nocturno', theme: 'dark' }
+];
 
 let activeDetailProduct = null;
 let activeDetailPhotoIdx = 0;
@@ -409,6 +418,7 @@ async function initApp() {
 }
 
 function setMode(mode) {
+  if (mode !== 'store') clearVista();
   show('storeMode', mode === 'store');
   show('storeAdminMode', mode === 'storeAdmin');
   show('superAdminMode', mode === 'superAdmin');
@@ -590,6 +600,7 @@ function setStoreChrome(cfg) {
 
 function renderStoreWelcomeNoSlug() {
   storeData = null;
+  clearVista();
   applyStoreTheme(BRAND_THEME);
   applyBackdrop(null);
   setFavicon(BRAND_FAVICON);
@@ -944,6 +955,7 @@ async function loadShowcase() {
 
 function renderStoreLoading(slug) {
   applyBackdrop(null);
+  clearVista();
   show('storeContent', false);
   const box = $('storeStatusBox');
   show(box, true);
@@ -1019,6 +1031,168 @@ async function loadPublicStore(slug) {
   }
 }
 
+function storeVista(cfg) {
+  const id = cfg && cfg.redes && cfg.redes.vista;
+  return VISTAS.find((v) => v.id === id) || VISTAS[0];
+}
+
+/** Fondo detrás del vidrio: manchas suaves con los colores de la tienda. */
+function glassBackdropCss(theme) {
+  const P = 'rgb(var(--primary)';
+  const A = 'rgb(var(--accent)';
+  const base = { light: '#eef1f6', warm: '#f1e6d8', dark: '#0c1018' }[theme];
+  const k = theme === 'dark' ? [0.42, 0.3, 0.22] : [0.3, 0.24, 0.16];
+  return `background-color:${base};background-image:` +
+    `radial-gradient(40rem 32rem at 8% 0%, ${P} / ${k[0]}), transparent 70%),` +
+    `radial-gradient(36rem 30rem at 100% 18%, ${A} / ${k[1]}), transparent 70%),` +
+    `radial-gradient(44rem 34rem at 40% 100%, ${P} / ${k[2]}), transparent 70%);`;
+}
+
+function applyVista(cfg) {
+  const v = storeVista(cfg);
+  document.body.classList.toggle('vista-vidrio', !!v.theme);
+  document.body.classList.toggle('vista-dark', v.theme === 'dark');
+  document.body.style.backgroundColor = v.theme ? { light: '#eef1f6', warm: '#f1e6d8', dark: '#0c1018' }[v.theme] : '';
+  if (v.theme) {
+    $('pageBackdrop').style.cssText = glassBackdropCss(v.theme);
+    document.body.classList.remove('bg-art');
+  }
+  return v;
+}
+
+function clearVista() {
+  document.body.classList.remove('vista-vidrio', 'vista-dark');
+  document.body.style.backgroundColor = '';
+}
+
+function productBadge(p) {
+  const pct = discountPct(p);
+  if (pct) return `-${pct}%`;
+  return p.destacado ? 'Destacado' : '';
+}
+
+/** Portada en estilo vidrio: datos de la tienda + producto destacado. */
+function renderGlassHero(cfg, v) {
+  const hero = $('heroContainer');
+  const list = (storeData.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
+  const featured = list.find((p) => p.destacado) || list.find((p) => discountPct(p)) || list[0];
+  const place = locationLabel(cfg);
+  const phone = normalizeWhatsapp(cfg.whatsapp);
+  const dark = v.theme === 'dark';
+  hero.innerHTML = `
+    <div class="mb-6 ${dark ? 'text-white' : 'text-slate-900'}">
+      <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
+      ${cfg.slogan ? `<p class="mt-2 max-w-xl text-base ${dark ? 'text-white/70' : 'text-slate-600'}">${esc(cfg.slogan)}</p>` : ''}
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium ${dark ? 'text-white/60' : 'text-slate-500'}">
+        ${place ? `<span>${esc(place)}</span>` : ''}
+        ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="underline-offset-4 hover:underline">Escribir por WhatsApp</a>` : ''}
+      </div>
+    </div>
+    <div id="glassHeroSlot"></div>`;
+  if (!featured) return;
+  const h = document.createElement('glass-product-hero');
+  const catName = getStoreCategoryName(featured.idCat);
+  const feats = [catName, featured.imagenes.length > 1 ? `${featured.imagenes.length} fotos` : '', 'Pedido por WhatsApp'].filter(Boolean);
+  Object.entries({
+    theme: v.theme,
+    'product-id': featured.id,
+    badge: productBadge(featured) || 'Recomendado',
+    category: catName || 'Destacado',
+    title: featured.nombre,
+    description: featured.descripcion || '',
+    features: feats.join('|'),
+    price: featured.precio,
+    'old-price': discountPct(featured) ? featured.precioAnterior : '',
+    cta: 'Agregar al pedido',
+    image: imgUrl(featured.imagenes[0], 1000)
+  }).forEach(([k, val]) => h.setAttribute(k, String(val ?? '')));
+  $('glassHeroSlot').appendChild(h);
+}
+
+/** Un carrusel de vidrio por categoría (o uno de resultados al buscar). */
+function renderGlassRails(v) {
+  const box = $('glassRails');
+  const all = (storeData && storeData.productos) || [];
+  const match = (p) => !searchTerm || `${p.nombre || ''} ${p.descripcion || ''}`.toLowerCase().includes(searchTerm);
+  const toItem = (p) => ({
+    id: p.id,
+    title: p.nombre,
+    subtitle: getStoreCategoryName(p.idCat),
+    price: p.precio,
+    oldPrice: discountPct(p) ? p.precioAnterior : 0,
+    badge: productBadge(p),
+    image: p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 500) : ''
+  });
+  const sortF = (a, b) => Number(!!b.destacado) - Number(!!a.destacado);
+  const groups = [];
+  if (searchTerm) {
+    groups.push({ title: 'Resultados', items: all.filter(match).sort(sortF) });
+  } else {
+    (storeData.categorias || []).forEach((c) => {
+      const items = all.filter((p) => p.idCat === c.id).sort(sortF);
+      if (items.length) groups.push({ title: c.nombre, items });
+    });
+    const known = new Set((storeData.categorias || []).map((c) => c.id));
+    const rest = all.filter((p) => !known.has(p.idCat));
+    if (rest.length) groups.push({ title: groups.length ? 'Más productos' : 'Catálogo', items: rest.sort(sortF) });
+  }
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  $('catalogTitle').textContent = searchTerm ? 'Resultados' : 'Catálogo';
+  $('storeProductCount').textContent = `${total} producto${total === 1 ? '' : 's'}`;
+  const dark = v.theme === 'dark';
+  box.textContent = '';
+  if (!total) {
+    box.innerHTML = `<p class="rounded-3xl border border-dashed ${dark ? 'border-white/20 text-white/70' : 'border-slate-300 text-slate-500'} py-14 text-center text-sm">${all.length ? 'No encontramos productos con esa búsqueda.' : 'Pronto habrá productos aquí.'}</p>`;
+    return;
+  }
+  groups.forEach((g) => {
+    const sec = document.createElement('section');
+    const h = document.createElement('h3');
+    h.className = `mb-1 text-xl font-bold tracking-tight ${dark ? 'text-white' : 'text-slate-900'}`;
+    h.textContent = `${g.title} · ${g.items.length}`;
+    const rail = document.createElement('glass-product-rail');
+    rail.setAttribute('theme', v.theme);
+    rail.setAttribute('items', JSON.stringify(g.items.map(toItem)));
+    sec.append(h, rail);
+    box.appendChild(sec);
+  });
+}
+
+function openGlassDetail(prodId) {
+  const p = ((storeData && storeData.productos) || []).find((x) => x.id === prodId);
+  if (!p) return;
+  const v = storeVista(storeData.config);
+  const card = $('glassDetail');
+  Object.entries({
+    theme: v.theme || 'light',
+    'product-id': p.id,
+    title: p.nombre,
+    category: getStoreCategoryName(p.idCat),
+    description: p.descripcion || '',
+    images: (p.imagenes || []).map((u) => imgUrl(u, 900)).join('|'),
+    price: p.precio,
+    'old-price': discountPct(p) ? p.precioAnterior : ''
+  }).forEach(([k, val]) => card.setAttribute(k, String(val ?? '')));
+  if (card.reset) card.reset();
+  show('glassDetailModal', true);
+  lockScroll(true);
+  refreshIcons();
+}
+
+function closeGlassDetail() {
+  show('glassDetailModal', false);
+  lockScroll(false);
+}
+
+// Eventos de los componentes de vidrio → pedido real
+document.addEventListener('add-to-cart', (e) => {
+  const d = e.detail || {};
+  if (d.id) addToCartById(d.id, Math.max(1, Number(d.qty) || 1));
+});
+document.addEventListener('open-product', (e) => {
+  if (e.detail && e.detail.id) openGlassDetail(e.detail.id);
+});
+
 function renderActiveStore() {
   if (!storeData || !storeData.config) return;
   const cfg = storeData.config;
@@ -1027,6 +1201,7 @@ function renderActiveStore() {
   if (metaDesc) metaDesc.setAttribute('content', cfg.slogan || `Catálogo de ${cfg.nombre}. Haz tu pedido por WhatsApp.`);
   applyStoreTheme(cfg);
   applyBackdrop(cfg.redes && cfg.redes.fondo, cfg);
+  applyVista(cfg);
   setFavicon(cfg.logoUrl ? imgUrl(cfg.logoUrl, 64) : BRAND_FAVICON);
   setStoreChrome(cfg);
 
@@ -1041,6 +1216,8 @@ function renderActiveStore() {
 }
 
 function renderStoreHero(cfg) {
+  const vista = storeVista(cfg);
+  if (vista.theme) return renderGlassHero(cfg, vista);
   const hero = $('heroContainer');
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
@@ -1083,6 +1260,10 @@ function getStoreCategoryName(catId) {
 }
 
 function renderStoreCategories() {
+  if (storeData && storeVista(storeData.config).theme) {
+    show('categorySection', false); // en vidrio, cada categoría tiene su carrusel
+    return;
+  }
   const products = (storeData && storeData.productos) || [];
   // Solo categorías con productos; si hay una sola no tiene sentido mostrar filtros
   const cats = ((storeData && storeData.categorias) || []).filter((c) => products.some((p) => p.idCat === c.id));
@@ -1117,6 +1298,10 @@ function handleSearchInput(val) {
 }
 
 function renderStoreProducts() {
+  const vista = storeData ? storeVista(storeData.config) : VISTAS[0];
+  show('glassRails', !!vista.theme);
+  show('storeProductGrid', !vista.theme);
+  if (vista.theme) return renderGlassRails(vista);
   const grid = $('storeProductGrid');
   const list = (storeData && storeData.productos) || [];
 
@@ -1863,6 +2048,8 @@ function populateStoreConfigForm() {
   $('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
   $('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
+  configVista = storeVista(cfg).id;
+  renderVistaOptions();
   const u = storeLocation(cfg);
   $('cfgDireccion').value = u.direccion;
   fillLocationSelects(u);
@@ -1891,6 +2078,7 @@ function previewConfigColors() {
       <span class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">Categoría</span>
     </div>`;
   renderBackdropOptions();
+  renderVistaOptions();
 }
 
 function configColors() {
@@ -1918,6 +2106,39 @@ function renderBackdropOptions() {
     el.style.cssText = `${vars};background-color:${colors.colorFondo};${css}`;
   });
   refreshIcons();
+}
+
+function renderVistaOptions() {
+  const box = $('cfgVistaOptions');
+  if (!box) return;
+  const colors = configColors();
+  box.innerHTML = VISTAS.map((v) => {
+    const sel = configVista === v.id;
+    const dark = v.theme === 'dark';
+    const card = v.theme
+      ? `<span class="absolute inset-x-3 bottom-3 top-6 rounded-xl border ${dark ? 'border-white/15 bg-white/10' : 'border-white/80 bg-white/60'} shadow-sm backdrop-blur"></span>
+         <span class="absolute bottom-5 left-5 h-2 w-10 rounded ${dark ? 'bg-white/70' : 'bg-slate-900/70'}"></span>
+         <span class="absolute bottom-5 right-5 h-4 w-8 rounded-md ${dark ? 'bg-white' : v.theme === 'warm' ? 'bg-[#6b3f28]' : 'bg-slate-900'}"></span>`
+      : `<span class="absolute inset-x-3 top-6 grid grid-cols-3 gap-1.5"><span class="aspect-square rounded bg-white shadow-sm"></span><span class="aspect-square rounded bg-white shadow-sm"></span><span class="aspect-square rounded bg-white shadow-sm"></span></span>
+         <span class="absolute bottom-4 left-3 h-2 w-12 rounded" style="background:${colors.colorPrimario}"></span>`;
+    return `
+      <button type="button" data-vista="${v.id}" onclick="selectVista('${v.id}')" aria-pressed="${sel}"
+        class="group text-left">
+        <span class="relative block h-28 overflow-hidden rounded-2xl border-2 transition ${sel ? 'border-slate-900' : 'border-slate-200 group-hover:border-slate-300'}">${card}</span>
+        <span class="mt-2 block text-sm font-semibold text-slate-900">${v.name}${sel ? ' · elegido' : ''}</span>
+        <span class="block text-xs text-slate-500">${v.desc}</span>
+      </button>`;
+  }).join('');
+  const vars = themeStyle(colors);
+  box.querySelectorAll('[data-vista]').forEach((btn) => {
+    const v = VISTAS.find((x) => x.id === btn.dataset.vista);
+    btn.firstElementChild.style.cssText = `${vars};` + (v.theme ? glassBackdropCss(v.theme) : `background:${colors.colorFondo}`);
+  });
+}
+
+function selectVista(id) {
+  configVista = id;
+  renderVistaOptions();
 }
 
 function selectBackdrop(tipo) {
@@ -1999,6 +2220,7 @@ async function handleSaveStoreConfig(e) {
       ig: $('cfgSocialIg').value.trim(),
       fb: $('cfgSocialFb').value.trim(),
       fondo: configBackdrop,
+      vista: configVista,
       ubicacion: {
         region: $('cfgRegion').value,
         provincia: $('cfgProvincia').value,
@@ -2273,6 +2495,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('confirmDialog').classList.contains('is-hidden')) closeConfirmDialog();
   else if (!$('productDetailModal').classList.contains('is-hidden')) closeProductDetailModal();
+  else if (!$('glassDetailModal').classList.contains('is-hidden')) closeGlassDetail();
   else if (!$('cartDrawer').classList.contains('is-hidden')) closeCartDrawer();
   else if (!$('loginModal').classList.contains('is-hidden')) closeLoginModal();
   else if (!$('passwordModal').classList.contains('is-hidden')) closePasswordModal();
