@@ -504,16 +504,17 @@ function invalidateStore(slug) {
 }
 
 function brandMarkup(cfg, { size = 'md' } = {}) {
-  const box = size === 'sm' ? 'h-8 w-8 text-xs' : 'h-9 w-9 text-sm';
   if (!cfg) {
+    const box = size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
     return `<img src="${BRAND_LOGO}" alt="" class="${box} shrink-0 rounded-full">
       <span class="font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#14304F]">Cata</span><span class="text-[#F2513F]">loko</span></span>`;
   }
   if (cfg.logoUrl) {
     return `<img src="${esc(imgUrl(cfg.logoUrl, 320))}" alt="${esc(cfg.nombre)}" class="h-9 w-auto max-w-[160px] object-contain sm:h-10" onerror="fallbackImg(this)">`;
   }
-  return `<span class="flex ${box} shrink-0 items-center justify-center rounded-xl bg-primary font-display font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span>
-    <span class="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">${esc(cfg.nombre)}</span>`;
+  // Sin logo: el nombre de la tienda como marca, sin íconos de relleno
+  const text = size === 'sm' ? 'text-base' : 'text-lg sm:text-xl';
+  return `<span class="truncate font-display ${text} font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</span>`;
 }
 
 function setStoreChrome(cfg) {
@@ -529,12 +530,12 @@ function setStoreChrome(cfg) {
   if (isStore) {
     const phone = normalizeWhatsapp(cfg.whatsapp);
     if (phone) {
-      contact.push(`<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="message-circle" class="h-4 w-4 text-emerald-600"></i> WhatsApp</a>`);
+      contact.push(`<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">WhatsApp</a>`);
     }
     const ig = safeUrl(cfg.redes && cfg.redes.ig);
     const fb = safeUrl(cfg.redes && cfg.redes.fb);
-    if (ig) contact.push(`<a href="${esc(ig)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="at-sign" class="h-4 w-4"></i> Instagram</a>`);
-    if (fb) contact.push(`<a href="${esc(fb)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"><i data-lucide="globe" class="h-4 w-4"></i> Redes</a>`);
+    if (ig) contact.push(`<a href="${esc(ig)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">Instagram</a>`);
+    if (fb) contact.push(`<a href="${esc(fb)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">Facebook / TikTok</a>`);
   }
   $('footerContact').innerHTML = contact.join('');
 
@@ -585,7 +586,7 @@ function renderStoreWelcomeNoSlug() {
           </h1>
           <p class="mt-6 max-w-[34rem] text-base leading-relaxed text-white/75 sm:text-lg">Publica tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega un mensaje con todo: productos, cantidades, total y dirección de entrega.</p>
           <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
-            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-[0_10px_30px_-10px_rgb(242_81_63/.7)] hover:bg-[#E04434]"><i data-lucide="message-circle" class="h-5 w-5"></i> Quiero mi tienda</a>
+            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-[0_10px_30px_-10px_rgb(242_81_63/.7)] hover:bg-[#E04434]">Quiero mi tienda</a>
             <a href="#vitrina" class="inline-flex items-center gap-1.5 text-base font-semibold text-white/90 underline-offset-4 hover:text-white hover:underline">Ver tiendas reales <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
           </div>
           <dl id="heroStats" class="mt-12 flex gap-10 border-t border-white/10 pt-6 text-sm text-white/60">
@@ -596,7 +597,15 @@ function renderStoreWelcomeNoSlug() {
         </div>
 
         <div class="relative mx-auto w-full max-w-[17.5rem] sm:max-w-[19rem]">
-          <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">${renderPhoneMock(null)}</div>
+          <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
+            <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">
+              <div class="absolute inset-0">${renderPhoneMock(null)}</div>
+            </div>
+            <div class="mt-5 flex items-center justify-between gap-3">
+              <a id="heroCaption" href="#vitrina" class="min-w-0 text-sm text-white/70 hover:text-white"><span class="block truncate font-semibold text-white">Tu tienda</span><span class="text-white/60">Así se verá tu catálogo</span></a>
+              <div id="heroDots" class="-mr-3 flex shrink-0"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -631,12 +640,12 @@ function renderStoreWelcomeNoSlug() {
         <figure>
           <div class="mx-auto max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-[#EFEAE2] shadow-card">
             <div class="flex items-center gap-3 bg-[#075E54] px-4 py-3 text-white">
-              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-bold">G</span>
-              <span class="text-sm font-semibold">Guisela</span>
+              <img src="${BRAND_LOGO}" alt="" class="h-9 w-9 rounded-full bg-white">
+              <span class="text-sm font-semibold">Cataloko</span>
             </div>
             <div class="space-y-2 p-4 text-[13px] leading-snug text-slate-800">
               <div class="ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-[#D9FDD3] px-3 py-2 shadow-sm">
-                <p>Hola <b>Guisela</b>, quiero hacer este pedido:</p>
+                <p>Hola <b>Cataloko</b>, quiero hacer este pedido:</p>
                 <p class="mt-2">• <b>2x</b> Ekos Frescor 150 ml — S/ 136.00<br>• <b>1x</b> Humor Proprio — S/ 70.00</p>
                 <p class="mt-2"><b>Total estimado:</b> S/ 206.00<br><b>Nombre:</b> Ana<br><b>Entrega:</b> Av. Arequipa 1450, Lince</p>
                 <p class="mt-1 text-right text-[11px] text-slate-500">10:24</p>
@@ -651,10 +660,10 @@ function renderStoreWelcomeNoSlug() {
     <section class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
       <h2 class="max-w-xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Lo necesario para vender, sin complicaciones</h2>
       <div class="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-        ${features.map(([icon, t, d]) => `
+        ${features.map(([, t, d], i) => `
           <div class="border-t-2 border-[#14304F] pt-5">
-            <i data-lucide="${icon}" class="h-6 w-6 text-[#F2513F]"></i>
-            <h3 class="mt-4 font-bold text-slate-900">${t}</h3>
+            <span class="font-display text-sm font-extrabold text-[#F2513F]">0${i + 1}</span>
+            <h3 class="mt-2 font-bold text-slate-900">${t}</h3>
             <p class="mt-1 text-sm leading-relaxed text-slate-600">${d}</p>
           </div>`).join('')}
       </div>
@@ -668,7 +677,7 @@ function renderStoreWelcomeNoSlug() {
             <p class="mt-3 max-w-lg leading-relaxed text-white/75">Escríbenos y la dejamos lista con tu marca. Te enseñamos a subir tus productos en una llamada corta.</p>
           </div>
           <div class="flex shrink-0 flex-wrap gap-3">
-            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white hover:bg-[#E04434]"><i data-lucide="message-circle" class="h-5 w-5"></i> Escribir por WhatsApp</a>` : ''}
+            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white hover:bg-[#E04434]">Escribir por WhatsApp</a>` : ''}
             <button onclick="openLoginModal()" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ya tengo tienda</button>
           </div>
         </div>
@@ -690,32 +699,107 @@ function renderStoreWelcomeNoSlug() {
 
 /** Celular de muestra en la portada: con la primera tienda de la vitrina o una tienda de ejemplo. */
 /** Celular de muestra en la portada: la tienda de la vitrina con más fotos (solo productos reales). */
+/** Pantalla de una tienda dentro del celular de la portada (solo productos reales). */
 function renderPhoneMock(store) {
   const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME };
   const prods = store ? (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]).slice(0, 4) : [];
   const tile = (p) => `<div>
-      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
+      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
       <p class="mt-1.5 truncate text-[10px] font-medium text-slate-700">${esc(p.nombre)}</p>
       <p class="text-[11px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>
     </div>`;
-  const grid = prods.length
+  const body = prods.length
     ? `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${prods.map(tile).join('')}</div>`
-    : `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${'<div><div class="aspect-square rounded-xl bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div></div>'.repeat(4)}</div>`;
-  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()"><div class="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10"></div>` : '';
+    : store
+      ? `<p class="mx-2.5 rounded-xl bg-white px-3 py-8 text-center text-[11px] text-slate-500">Catálogo en preparación</p>`
+      : `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${'<div><div class="aspect-square rounded-xl bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div></div>'.repeat(4)}</div>`;
+  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()"><div class="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10"></div>` : '';
+  const brand = cfg.logoUrl
+    ? `<img src="${esc(imgUrl(cfg.logoUrl, 200))}" alt="" class="h-5 w-auto max-w-[90px] object-contain" onerror="this.remove()">`
+    : `<span class="truncate font-display text-[12px] font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</span>`;
   return `
     <div class="flex h-full flex-col bg-page" style="${themeStyle(cfg)}">
-      <div class="flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2.5">
-        <span class="flex items-center gap-1.5"><span class="flex h-6 w-6 items-center justify-center rounded-lg bg-primary text-[9px] font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span><span class="text-[11px] font-extrabold text-slate-900">${esc(cfg.nombre)}</span></span>
-        <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-bag" class="h-3 w-3"></i></span>
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-3 py-2.5">
+        ${brand}
+        <span class="shrink-0 rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold text-on-primary">Mi pedido</span>
       </div>
       <div class="relative m-2.5 overflow-hidden rounded-2xl bg-primary px-3 py-5 ${cfg.bannerUrl ? 'text-white' : 'text-on-primary'}">
         ${banner}
         <p class="relative text-sm font-extrabold">${esc(cfg.nombre)}</p>
         <p class="relative mt-0.5 line-clamp-1 text-[10px] opacity-90">${esc(cfg.slogan || '')}</p>
       </div>
-      <div class="flex-1">${grid}</div>
-      <div class="m-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 py-2.5 text-[10px] font-bold text-white"><i data-lucide="message-circle" class="h-3 w-3"></i> Enviar pedido por WhatsApp</div>
+      <div class="flex-1">${body}</div>
+      <div class="m-2.5 rounded-xl bg-[#15803D] px-3 py-2.5 text-center text-[10px] font-bold text-white">Enviar pedido por WhatsApp</div>
     </div>`;
+}
+
+let heroCarouselTimer = null;
+
+function stopHeroCarousel() {
+  if (heroCarouselTimer) clearInterval(heroCarouselTimer);
+  heroCarouselTimer = null;
+}
+
+/** Carrusel del celular: recorre todas las tiendas; clic abre la tienda. */
+function startHeroCarousel(stores) {
+  stopHeroCarousel();
+  const phone = $('heroPhone');
+  const dots = $('heroDots');
+  const caption = $('heroCaption');
+  const root = $('heroCarousel');
+  if (!phone || !stores.length) return;
+
+  phone.innerHTML = stores.map((st, i) => `
+    <a href="/${esc(st.config.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(st.config.slug)})"
+       data-slide="${i}" aria-label="Abrir la tienda ${esc(st.config.nombre)}" ${i ? 'tabindex="-1" aria-hidden="true"' : ''}
+       class="absolute inset-0 block transition-opacity duration-[400ms] ease-out ${i ? 'pointer-events-none opacity-0' : 'opacity-100'}">${renderPhoneMock(st)}</a>`).join('');
+  dots.innerHTML = stores.length > 1 ? stores.map((st, i) => `
+    <button type="button" data-dot="${i}" onclick="showHeroSlide(${i}, true)" aria-label="Ver ${esc(st.config.nombre)}"
+      class="flex h-11 w-7 items-center justify-center"><span class="h-2 rounded-full transition-all duration-300 ${i ? 'w-2 bg-white/35' : 'w-5 bg-white'}"></span></button>`).join('') : '';
+
+  let current = 0;
+  const setCaption = (st) => {
+    caption.href = `/${st.config.slug}`;
+    caption.onclick = (e) => { e.preventDefault(); openPublicStoreSlug(st.config.slug); };
+    const n = st.totalProductos ?? (st.productos || []).length;
+    caption.innerHTML = `<span class="block truncate font-semibold text-white">${esc(st.config.nombre)}</span><span class="text-white/60">${n ? `${n} producto${n === 1 ? '' : 's'} · ` : ''}Ver tienda →</span>`;
+  };
+  window.showHeroSlide = (idx, manual = false) => {
+    const slides = phone.querySelectorAll('[data-slide]');
+    if (!slides.length) return;
+    current = (idx + slides.length) % slides.length;
+    slides.forEach((el, i) => {
+      const on = i === current;
+      el.classList.toggle('opacity-100', on);
+      el.classList.toggle('opacity-0', !on);
+      el.classList.toggle('pointer-events-none', !on);
+      if (on) { el.removeAttribute('tabindex'); el.removeAttribute('aria-hidden'); }
+      else { el.setAttribute('tabindex', '-1'); el.setAttribute('aria-hidden', 'true'); }
+    });
+    dots.querySelectorAll('[data-dot] span').forEach((d, i) => {
+      d.className = `h-2 rounded-full transition-all duration-300 ${i === current ? 'w-5 bg-white' : 'w-2 bg-white/35'}`;
+    });
+    setCaption(stores[current]);
+    if (manual) restart();
+  };
+  setCaption(stores[0]);
+
+  // Avance automático cada 4,5 s; se detiene al pasar el mouse/enfocar y si se pidió reducir movimiento
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let paused = false;
+  const restart = () => {
+    stopHeroCarousel();
+    if (reduced || stores.length < 2) return;
+    heroCarouselTimer = setInterval(() => {
+      if (!document.body.contains(phone)) return stopHeroCarousel();
+      if (!paused && !document.hidden) window.showHeroSlide(current + 1);
+    }, 4500);
+  };
+  root.onmouseenter = () => { paused = true; };
+  root.onmouseleave = () => { paused = false; };
+  root.onfocusin = () => { paused = true; };
+  root.onfocusout = () => { paused = false; };
+  restart();
 }
 
 function renderShowcaseCard(store) {
@@ -725,25 +809,24 @@ function renderShowcaseCard(store) {
     const p = prods[i];
     return `<div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
   }).join('');
-  const logo = cfg.logoUrl
-    ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="fallbackImg(this)">`
-    : `<span class="font-display text-lg font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span>`;
   const count = store.totalProductos ?? (store.productos || []).length;
   return `
     <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group block overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
-      <div class="relative h-28 overflow-hidden bg-primary">
-        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : `<div class="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-accent/40 blur-2xl"></div>`}
+      <div class="relative h-24 overflow-hidden bg-primary">
+        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
       </div>
-      <div class="px-5 pb-5">
-        <div class="relative -mt-8 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-primary ring-4 ring-white ${cfg.logoUrl ? 'bg-white' : ''}">${logo}</div>
-        <h3 class="mt-3 text-lg font-bold text-slate-900">${esc(cfg.nombre)}</h3>
+      <div class="p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="truncate font-display text-lg font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</h3>
+          ${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-8 w-auto max-w-[80px] shrink-0 object-contain" onerror="this.remove()">` : ''}
+        </div>
         <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
         ${prods.length
           ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>`
           : `<p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Catálogo en preparación</p>`}
         <div class="mt-4 flex items-center justify-between text-sm">
           <span class="text-slate-500">${count ? `${count} producto${count === 1 ? '' : 's'}` : 'Próximamente'}</span>
-          <span class="inline-flex items-center gap-1 font-semibold text-primary">Ver catálogo <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
+          <span class="font-semibold text-primary group-hover:underline">Ver catálogo →</span>
         </div>
       </div>
     </a>`;
@@ -804,9 +887,9 @@ async function loadShowcase() {
   const grid = $('showcaseGrid');
   if (!grid || currentSlug) return; // la persona ya entró a una tienda
   grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
+  // Carrusel con todas las tiendas (primero las que ya tienen fotos)
   const photos = (st) => (st.productos || []).filter((p) => p.imagenes && p.imagenes[0]).length;
-  const best = stores.slice().sort((a, b) => photos(b) - photos(a))[0];
-  if (best && photos(best)) $('heroPhone').innerHTML = renderPhoneMock(best);
+  startHeroCarousel(stores.slice().sort((a, b) => photos(b) - photos(a)));
   // Cifras reales de la plataforma
   const totalProducts = stores.reduce((n, st) => n + (st.totalProductos ?? (st.productos || []).length), 0);
   const statT = document.querySelector('[data-stat="tiendas"]');
@@ -858,6 +941,7 @@ function openHome() {
 }
 
 async function loadPublicStore(slug) {
+  stopHeroCarousel();
   selectedCatId = 'all';
   searchTerm = '';
   $('searchDesktop').value = '';
@@ -917,32 +1001,30 @@ function renderStoreHero(cfg) {
   const hero = $('heroContainer');
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
-  const pill = `<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold %CLS%"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Pedidos por WhatsApp</span>`;
+  const actions = `
+    <div class="mt-6 flex flex-wrap gap-2">
+      ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>` : ''}
+      ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-white/40 px-5 py-2.5 text-sm text-white hover:bg-white/10">Escribir por WhatsApp</a>` : ''}
+    </div>`;
 
   if (cfg.bannerUrl) {
     hero.innerHTML = `
       <div class="relative overflow-hidden rounded-3xl bg-slate-200 shadow-card">
-        <img src="${esc(cfg.bannerUrl)}" alt="" class="h-56 w-full object-cover sm:h-72 lg:h-80" onerror="fallbackImg(this)">
-        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent sm:bg-gradient-to-r sm:from-slate-950/70 sm:via-slate-950/30"></div>
-        <div class="absolute inset-x-0 bottom-0 p-5 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
-          ${pill.replace('%CLS%', 'w-fit bg-white/15 backdrop-blur text-white')}
-          <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
+        <img src="${esc(cfg.bannerUrl)}" alt="" class="h-60 w-full object-cover sm:h-80" onerror="fallbackImg(this)">
+        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent sm:bg-gradient-to-r sm:from-slate-950/70 sm:via-slate-950/35"></div>
+        <div class="absolute inset-x-0 bottom-0 p-6 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <div class="hidden sm:block">${actions}</div>
         </div>
       </div>`;
   } else {
     hero.innerHTML = `
-      <div class="relative overflow-hidden rounded-3xl bg-primary px-6 py-9 text-on-primary shadow-card sm:px-10 sm:py-14">
-        <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-accent/30 blur-2xl"></div>
-        <div class="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-white/10 blur-2xl"></div>
-        <div class="relative max-w-2xl">
-          ${pill.replace('%CLS%', 'bg-white/15')}
-          <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
+      <div class="rounded-3xl bg-primary px-6 py-10 text-on-primary shadow-card sm:px-10 sm:py-14">
+        <div class="max-w-2xl">
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
-          <div class="mt-5 flex flex-wrap gap-2">
-            <a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>
-            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-white/30 px-5 py-2.5 text-sm hover:bg-white/10"><i data-lucide="message-circle" class="h-4 w-4"></i> Escríbenos</a>` : ''}
-          </div>
+          ${actions}
         </div>
       </div>`;
   }
@@ -1028,7 +1110,7 @@ function renderStoreProducts() {
                    : `<span class="flex h-full w-full items-center justify-center bg-slate-100 text-slate-300"><i data-lucide="image" class="h-8 w-8"></i></span>`}
           <span class="absolute left-2.5 top-2.5 flex flex-col items-start gap-1">
             ${pct ? `<span class="rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent">-${pct}%</span>` : ''}
-            ${p.destacado ? `<span class="rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-bold text-slate-800 backdrop-blur">★ Destacado</span>` : ''}
+            ${p.destacado ? `<span class="rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-bold text-slate-800 backdrop-blur">Destacado</span>` : ''}
           </span>
           ${imgs.length > 1 ? `<span class="absolute bottom-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-slate-900/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur"><i data-lucide="images" class="h-3 w-3"></i> ${imgs.length}</span>` : ''}
         </button>
@@ -1201,7 +1283,6 @@ function renderCartDrawer() {
   if (lines.length === 0) {
     container.innerHTML = `
       <div class="flex h-full flex-col items-center justify-center py-12 text-center">
-        <div class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><i data-lucide="shopping-bag" class="h-7 w-7"></i></div>
         <p class="font-display font-bold text-slate-800">Tu pedido está vacío</p>
         <p class="mt-1 text-sm text-slate-500">Agrega productos con el botón +.</p>
         <button onclick="closeCartDrawer()" class="btn-soft mt-5 px-4 py-2 text-sm">Seguir viendo</button>
@@ -1432,7 +1513,8 @@ function renderAdminProductsTable() {
               ${imgs.length > 1 ? `<span class="absolute bottom-0.5 right-0.5 rounded bg-slate-900/70 px-1 text-[9px] font-bold text-white">${imgs.length}</span>` : ''}
             </div>
             <div class="min-w-0">
-              <p class="max-w-[11rem] truncate font-semibold text-slate-900 sm:max-w-[220px]">${p.destacado ? '<span class="text-amber-500">★</span> ' : ''}${esc(p.nombre)}</p>
+              <p class="max-w-[11rem] truncate font-semibold text-slate-900 sm:max-w-[220px]">${esc(p.nombre)}</p>
+              ${p.destacado ? '<span class="mt-0.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Destacado</span>' : ''}
               <p class="hidden max-w-[220px] truncate text-xs text-slate-400 sm:block">${esc(p.descripcion || '')}</p>
               <div class="mt-1 flex items-center gap-2 sm:hidden"><span class="text-sm font-semibold text-slate-900">${formatPEN(p.precio)}</span>${statusBtn}</div>
             </div>

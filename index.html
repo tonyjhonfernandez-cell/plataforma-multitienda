@@ -62,10 +62,9 @@
             <i data-lucide="layout-dashboard" class="h-4 w-4"></i><span class="hidden sm:inline">Mi panel</span>
           </button>
 
-          <button id="headerCartBtn" onclick="openCartDrawer()" class="btn-primary relative h-10 shrink-0 rounded-full px-4 text-sm" aria-label="Ver pedido">
-            <i data-lucide="shopping-bag" class="h-4 w-4"></i>
-            <span class="hidden sm:inline">Mi pedido</span>
-            <span id="cartBadge" class="is-hidden -mr-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1.5 text-xs font-bold text-on-accent">0</span>
+          <button id="headerCartBtn" onclick="openCartDrawer()" class="btn-primary relative h-10 shrink-0 rounded-full px-4 text-sm" aria-label="Ver mi pedido">
+            <span>Mi pedido</span>
+            <span id="cartBadge" class="is-hidden -mr-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/25 px-1.5 text-xs font-bold">0</span>
           </button>
         </div>
 
@@ -120,10 +119,7 @@
     <!-- Barra flotante del pedido -->
     <div id="floatingCartBar" class="is-hidden fixed inset-x-0 bottom-0 z-40 px-4 pb-safe pt-3">
       <button onclick="openCartDrawer()" class="btn-primary mx-auto flex w-full max-w-md justify-between rounded-2xl px-5 py-3.5 text-sm shadow-lift">
-        <span class="flex items-center gap-2">
-          <i data-lucide="shopping-bag" class="h-5 w-5"></i>
-          Ver mi pedido · <span id="floatingCartCount">0</span>
-        </span>
+        <span>Ver mi pedido · <span id="floatingCartCount">0</span></span>
         <span id="floatingCartTotal" class="font-display text-base font-extrabold">S/ 0.00</span>
       </button>
     </div>
@@ -134,9 +130,7 @@
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex min-w-0 items-center gap-2.5">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
-            <i data-lucide="store" class="h-5 w-5"></i>
-          </div>
+          <span class="h-9 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
           <div class="min-w-0">
             <h1 id="adminStoreHeading" class="truncate text-sm font-bold text-slate-900 sm:text-base">Mi tienda</h1>
             <p class="truncate text-[11px] text-slate-500">Panel de administración</p>
@@ -438,7 +432,7 @@
                 <button onclick="changeDetailQty(1)" class="h-10 w-10 rounded-r-full font-bold text-slate-700 hover:bg-slate-200/70" aria-label="Más">+</button>
               </div>
             </div>
-            <button onclick="addDetailProductToCart()" class="btn-primary w-full py-3.5 text-sm shadow-card"><i data-lucide="shopping-bag" class="h-4 w-4"></i> Agregar al pedido</button>
+            <button onclick="addDetailProductToCart()" class="btn-primary w-full py-3.5 text-sm shadow-card">Agregar al pedido</button>
           </div>
         </div>
       </div>
@@ -449,10 +443,7 @@
   <div id="cartDrawer" class="modal-backdrop is-hidden justify-end" onclick="if (event.target === this) closeCartDrawer()">
     <div class="animate-drawer flex h-full w-full max-w-md flex-col bg-white shadow-lift" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
       <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <div class="flex items-center gap-2">
-          <i data-lucide="shopping-bag" class="h-5 w-5 text-primary"></i>
-          <h2 id="cartTitle" class="text-lg font-bold text-slate-900">Tu pedido</h2>
-        </div>
+        <h2 id="cartTitle" class="text-lg font-bold text-slate-900">Tu pedido</h2>
         <button onclick="closeCartDrawer()" class="icon-btn" aria-label="Cerrar"><i data-lucide="x" class="h-5 w-5"></i></button>
       </div>
       <div id="cartListContainer" class="flex-1 space-y-3 overflow-y-auto p-5"></div>
