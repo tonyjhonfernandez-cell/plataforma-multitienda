@@ -20,6 +20,9 @@ functions/api/tienda.js Caché en Cloudflare del catálogo de cada tienda
 functions/api/vitrina.js Caché en Cloudflare de la vitrina de la portada (todas las tiendas activas)
 lib/edge-cache.js       Lógica de caché compartida por las Functions
 assets/app.js           Lógica del frontend
+assets/plantillas.js    Plantillas de tienda (Boutique, Vitrina Glass, Mercado, Editorial, Táctil, Artesanal) y favoritos
+assets/glass.js         Componentes de vidrio propios (portada y detalle de Vitrina Glass)
+assets/vendor/glass-ui.js Copia fija del repositorio glass-ui (se carga solo si la plantilla lo usa)
 assets/app.css          Estilos compilados (generado, no editar)
 assets/vendor/icons.js  Íconos usados (generado, no editar)
 src/styles.css          Estilos fuente (Tailwind)
@@ -65,6 +68,12 @@ El flujo `.github/workflows/apps-script.yml` queda apagado hasta que crees la va
 Desde ese momento, cada cambio en `apps-script/` que llegue a `main` se publica solo.
 
 > `clasp push` reemplaza todos los archivos del proyecto de Apps Script por los de `apps-script/`. Si agregaste archivos en el editor de Apps Script, cópialos antes a esta carpeta.
+
+## Plantillas
+
+Cada tienda elige su plantilla en **Apariencia y datos** (se guarda en `Redes_JSON` → `plantilla`, `variante`, `logo`; no hace falta tocar la hoja ni el backend).
+- Para probar una plantilla sin guardar: `/<tienda>?plantilla=boutique` (también `&variante=oscuro`, `&logo=xl`, `&forma=circulo`).
+- Para actualizar glass-ui: copia de nuevo `glass-ui.js` del repositorio a `assets/vendor/glass-ui.js` y anota la versión en la primera línea.
 
 ## Dominio
 

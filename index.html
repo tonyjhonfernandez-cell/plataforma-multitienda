@@ -97,8 +97,6 @@
           <span id="storeProductCount" class="text-sm font-medium text-slate-500"></span>
         </div>
         <div id="storeProductGrid" class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"></div>
-        <!-- Estilos de vidrio: un carrusel por categoría -->
-        <div id="glassRails" class="is-hidden space-y-10"></div>
       </main>
     </div>
 
@@ -227,11 +225,26 @@
       <div id="panelStoreConfig" class="is-hidden animate-fade">
         <form onsubmit="handleSaveStoreConfig(event)" class="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div class="card space-y-5 p-5 sm:p-6 lg:col-span-2">
-            <div>
-              <h3 class="font-bold text-slate-900">Estilo de la tienda</h3>
-              <p class="text-xs text-slate-500">Cambia cómo se ven tu portada y tus productos. Tus colores, logo y datos se mantienen.</p>
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900">Plantilla de la tienda</h3>
+                <p class="text-xs text-slate-500">Cambia la tipografía, la posición del logo y el diseño de los productos. Tus productos, colores y datos se mantienen.</p>
+              </div>
+              <button type="button" onclick="previewTpl()" class="btn-soft h-9 px-3 text-xs"><i data-lucide="external-link" class="h-4 w-4"></i> Probar sin guardar</button>
             </div>
-            <div id="cfgVistaOptions" class="grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+            <div id="cfgTplOptions" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"></div>
+            <div id="cfgTplMore"></div>
+            <div id="cfgTplVariants"></div>
+            <div class="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+              <div>
+                <span class="label">Tamaño del logo</span>
+                <div id="cfgLogoSize" class="flex flex-wrap gap-2"></div>
+              </div>
+              <div>
+                <span class="label">Forma del logo</span>
+                <div id="cfgLogoShape" class="flex flex-wrap gap-2"></div>
+              </div>
+            </div>
           </div>
           <div class="card space-y-5 p-5 sm:p-6">
             <div>
@@ -261,7 +274,7 @@
             <div class="space-y-3 border-t border-slate-100 pt-4">
               <div>
                 <span class="label mb-0">Fondo de pantalla</span>
-                <p class="text-[11px] text-slate-500">Elige un diseño (usa tus colores) o sube tu propia imagen. Solo se usa en el estilo Clásico; los estilos de vidrio tienen su propio fondo.</p>
+                <p class="text-[11px] text-slate-500">Elige un diseño (usa tus colores) o sube tu propia imagen. Se usa en Clásico, Boutique, Mercado y Editorial; las demás plantillas traen su propio fondo.</p>
               </div>
               <div id="cfgBackdropOptions" class="grid grid-cols-4 gap-2"></div>
               <label id="cfgBackdropUpload" class="btn-soft w-full cursor-pointer py-2 text-xs">
@@ -571,7 +584,7 @@
 
   <script src="/assets/vendor/icons.js"></script>
   <script src="/assets/config.js"></script>
-  <script src="/assets/glass.js"></script>
+  <script src="/assets/plantillas.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>
