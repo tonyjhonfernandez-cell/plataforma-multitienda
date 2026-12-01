@@ -12,7 +12,7 @@ window.APP_CONFIG = {
 
   // WhatsApp para personas que quieren crear su tienda (botones "Crear mi tienda" de la portada).
   // Con código de país, solo números. Vacío = esos botones llevan a la sección de contacto.
-  WHATSAPP_VENTAS: '',
+  WHATSAPP_VENTAS: '51940798299',
 
   // Respaldo de la vitrina: se usa solo si el backend aún no tiene la acción "listStores".
   // Con el backend actualizado, la vitrina muestra sola todas las tiendas activas.
