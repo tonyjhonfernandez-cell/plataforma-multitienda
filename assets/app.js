@@ -559,116 +559,124 @@ function renderStoreWelcomeNoSlug() {
 
   const host = esc(CFG.DOMINIO || (isHttp() ? window.location.host : 'cataloko.net.pe'));
   const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
-  const ventasUrl = ventas ? `https://wa.me/${ventas}?text=${encodeURIComponent('Hola, quiero crear mi tienda en Cataloko 🛍️')}` : '';
+  const ventasUrl = ventas ? `https://wa.me/${ventas}?text=${encodeURIComponent('Hola, quiero crear mi tienda en Cataloko')}` : '';
   const ctaAttrs = ventasUrl ? `href="${esc(ventasUrl)}" target="_blank" rel="noopener"` : 'href="#crear-tienda"';
 
   const steps = [
-    ['1', 'Creamos tu tienda', `Te damos tu enlace propio <span class="font-mono text-slate-800">${host}/tu-tienda</span> y tu acceso.`],
-    ['2', 'Sube tus productos', 'Desde tu celular: fotos, precios, categorías y ofertas en minutos.'],
-    ['3', 'Comparte y vende', 'Pásalo por WhatsApp, Instagram o TikTok. Los pedidos te llegan ordenados.']
+    ['Te creamos tu tienda', `Con tu nombre, tu logo y tu enlace: <span class="whitespace-nowrap font-medium text-slate-900">${host}/tu-tienda</span>.`],
+    ['Subes tus productos', 'Desde el celular: fotos, precio, precio de oferta y categoría. Marca como agotado lo que ya no tengas.'],
+    ['Compartes el enlace', 'En tu estado de WhatsApp, Instagram o TikTok. Tus clientes eligen y te escriben con el pedido listo.']
   ];
-  const benefits = [
-    ['link', 'Tu propio enlace', 'Fácil de recordar y de compartir en tus redes.'],
-    ['images', 'Fotos y precios', 'Varias fotos por producto, ofertas y destacados.'],
-    ['message-circle', 'Pedidos por WhatsApp', 'Con productos, cantidades, total y datos de entrega.'],
-    ['palette', 'Con tu marca', 'Tu logo, tus colores y tu fondo de pantalla.'],
-    ['smartphone', 'Todo desde el celular', 'Administra tu catálogo sin computadora.'],
-    ['zap', 'Rápida y segura', 'Carga veloz aunque tengas muchos visitantes.']
+  const features = [
+    ['link', 'Un enlace propio', 'Fácil de recordar y de poner en tu biografía.'],
+    ['images', 'Varias fotos por producto', 'Con precio anterior para mostrar tus ofertas.'],
+    ['palette', 'Con tu identidad', 'Logo, colores y fondo de pantalla a tu gusto.'],
+    ['smartphone', 'Se administra desde el celular', 'No necesitas computadora ni conocimientos técnicos.']
   ];
 
   box.innerHTML = `
     <section class="relative overflow-hidden bg-[#14304F] text-white">
-      <div class="pointer-events-none absolute inset-0 opacity-25" style="background-image:radial-gradient(rgb(255 255 255 / .45) 1px, transparent 1.3px);background-size:24px 24px"></div>
-      <div class="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#F2513F]/45 blur-3xl"></div>
-      <div class="pointer-events-none absolute -bottom-48 -left-32 h-[28rem] w-[28rem] rounded-full bg-sky-400/25 blur-3xl"></div>
-
-      <div class="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-24 pt-12 sm:px-6 md:grid-cols-2 md:pb-32 md:pt-20">
+      <div class="pointer-events-none absolute -right-40 -top-40 h-[36rem] w-[36rem] rounded-full bg-[radial-gradient(closest-side,rgb(242_81_63/.28),transparent)]"></div>
+      <div class="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pb-16 pt-12 sm:px-6 md:grid-cols-[1.1fr_.9fr] md:pb-24 md:pt-20">
         <div class="animate-fade">
-          <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/90 ring-1 ring-white/20">
-            <i data-lucide="sparkles" class="h-3.5 w-3.5 text-[#FF8A7D]"></i> Para emprendedoras y negocios
-          </span>
-          <h1 class="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
-            Tu tienda online, <span class="bg-gradient-to-r from-[#FF8A7D] to-[#F2513F] bg-clip-text text-transparent">lista para vender</span> por WhatsApp
+          <p class="text-sm font-semibold text-[#FF9D92]">Catálogos online para emprendedoras del Perú</p>
+          <h1 class="mt-4 text-[2.5rem] font-extrabold leading-[1.08] tracking-tight sm:text-[3.5rem]">
+            Tu catálogo online.<br><span class="text-white/70">Los pedidos, directo a tu WhatsApp.</span>
           </h1>
-          <p class="mt-5 max-w-lg text-base text-white/80 sm:text-lg">Muestra tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega directo a tu WhatsApp.</p>
-          <div class="mt-8 flex flex-wrap gap-3">
-            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-lift hover:brightness-110"><i data-lucide="rocket" class="h-5 w-5"></i> Crear mi tienda</a>
-            <a href="#vitrina" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ver tiendas</a>
+          <p class="mt-6 max-w-[34rem] text-base leading-relaxed text-white/75 sm:text-lg">Publica tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega un mensaje con todo: productos, cantidades, total y dirección de entrega.</p>
+          <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-[0_10px_30px_-10px_rgb(242_81_63/.7)] hover:bg-[#E04434]"><i data-lucide="message-circle" class="h-5 w-5"></i> Quiero mi tienda</a>
+            <a href="#vitrina" class="inline-flex items-center gap-1.5 text-base font-semibold text-white/90 underline-offset-4 hover:text-white hover:underline">Ver tiendas reales <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
           </div>
-          <p class="mt-6 flex items-center gap-2 text-sm text-white/70"><i data-lucide="check" class="h-4 w-4 text-emerald-400"></i> Tu enlace: <span class="font-mono text-white">${host}/tu-tienda</span></p>
+          <dl id="heroStats" class="mt-12 flex gap-10 border-t border-white/10 pt-6 text-sm text-white/60">
+            <div><dt>Tiendas activas</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white" data-stat="tiendas">—</dd></div>
+            <div><dt>Productos publicados</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white" data-stat="productos">—</dd></div>
+            <div class="hidden sm:block"><dt>Comisión por venta</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white">0%</dd></div>
+          </dl>
         </div>
 
-        <div class="relative mx-auto w-full max-w-[18rem] sm:max-w-xs">
-          <div class="absolute -inset-6 rounded-[3rem] bg-gradient-to-tr from-[#F2513F]/40 to-sky-400/20 blur-2xl"></div>
-          <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.4rem] border-[10px] border-slate-950 bg-white shadow-2xl">${renderPhoneMock(null)}</div>
-          <div class="absolute -left-10 bottom-16 hidden items-center gap-3 rounded-2xl bg-white px-4 py-3 text-slate-900 shadow-lift sm:flex">
-            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><i data-lucide="message-circle" class="h-5 w-5"></i></span>
-            <span><span class="block text-xs text-slate-500">Nuevo pedido</span><span class="block text-sm font-bold">3 productos · S/ 186.00</span></span>
-          </div>
-          <div class="absolute -right-6 top-16 hidden rounded-2xl bg-white px-3 py-2 text-xs font-bold text-slate-900 shadow-lift sm:block">⭐ Tu marca, tus colores</div>
+        <div class="relative mx-auto w-full max-w-[17.5rem] sm:max-w-[19rem]">
+          <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">${renderPhoneMock(null)}</div>
         </div>
       </div>
-      <svg class="absolute inset-x-0 bottom-0 h-12 w-full text-page sm:h-16" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 80V40c240-40 480-40 720 0s480 40 720 0v40z"/></svg>
     </section>
 
-    <section id="vitrina" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6">
-      <div class="mx-auto max-w-2xl text-center">
-        <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Vitrina</p>
-        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Tiendas que ya venden con Cataloko</h2>
-        <p class="mt-3 text-slate-600">Entra a sus catálogos y mira cómo lo ven sus clientes.</p>
+    <section id="vitrina" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
+      <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h2 class="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Tiendas que ya venden con Cataloko</h2>
+          <p class="mt-2 max-w-xl text-slate-600">Entra a cualquiera y recorre el catálogo como lo haría un cliente.</p>
+        </div>
       </div>
-      <div id="showcaseGrid" class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div id="showcaseGrid" class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         ${'<div class="card overflow-hidden"><div class="skeleton h-28"></div><div class="space-y-3 p-5"><div class="skeleton h-5 w-1/2 rounded"></div><div class="grid grid-cols-3 gap-2"><div class="skeleton aspect-square rounded-xl"></div><div class="skeleton aspect-square rounded-xl"></div><div class="skeleton aspect-square rounded-xl"></div></div></div></div>'.repeat(2)}
       </div>
     </section>
 
-    <section class="border-y border-slate-200/70 bg-white">
-      <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-        <div class="mx-auto max-w-2xl text-center">
-          <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Cómo funciona</p>
-          <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Empieza a vender en 3 pasos</h2>
+    <section class="border-y border-slate-200/80 bg-white">
+      <div class="mx-auto grid max-w-6xl items-center gap-14 px-4 py-20 sm:px-6 md:grid-cols-2">
+        <div>
+          <h2 class="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Así funciona</h2>
+          <ol class="mt-10 space-y-8">
+            ${steps.map(([t, d], i) => `
+              <li class="relative flex gap-5">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#14304F] font-display text-base font-extrabold text-[#14304F]">${i + 1}</span>
+                <div class="pt-1.5">
+                  <h3 class="text-lg font-bold text-slate-900">${t}</h3>
+                  <p class="mt-1 leading-relaxed text-slate-600">${d}</p>
+                </div>
+              </li>`).join('')}
+          </ol>
         </div>
-        <div class="mt-10 grid gap-6 md:grid-cols-3">
-          ${steps.map(([n, t, d]) => `
-            <div class="relative rounded-3xl bg-slate-50 p-6">
-              <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14304F] font-display text-lg font-extrabold text-white">${n}</span>
-              <h3 class="mt-4 text-lg font-bold text-slate-900">${t}</h3>
-              <p class="mt-1 text-sm text-slate-600">${d}</p>
-            </div>`).join('')}
-        </div>
+        <figure>
+          <div class="mx-auto max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-[#EFEAE2] shadow-card">
+            <div class="flex items-center gap-3 bg-[#075E54] px-4 py-3 text-white">
+              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-bold">G</span>
+              <span class="text-sm font-semibold">Guisela</span>
+            </div>
+            <div class="space-y-2 p-4 text-[13px] leading-snug text-slate-800">
+              <div class="ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-[#D9FDD3] px-3 py-2 shadow-sm">
+                <p>Hola <b>Guisela</b>, quiero hacer este pedido:</p>
+                <p class="mt-2">• <b>2x</b> Ekos Frescor 150 ml — S/ 136.00<br>• <b>1x</b> Humor Proprio — S/ 70.00</p>
+                <p class="mt-2"><b>Total estimado:</b> S/ 206.00<br><b>Nombre:</b> Ana<br><b>Entrega:</b> Av. Arequipa 1450, Lince</p>
+                <p class="mt-1 text-right text-[11px] text-slate-500">10:24</p>
+              </div>
+            </div>
+          </div>
+          <figcaption class="mx-auto mt-4 max-w-md text-center text-sm text-slate-500">El mensaje que recibe la tienda cuando un cliente confirma su pedido.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-      <div class="mx-auto max-w-2xl text-center">
-        <p class="text-sm font-bold uppercase tracking-wider text-[#F2513F]">Todo incluido</p>
-        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Lo que necesitas para vender más</h2>
-      </div>
-      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        ${benefits.map(([icon, t, d]) => `
-          <div class="card flex gap-4 p-5">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F2513F]/10 text-[#F2513F]"><i data-lucide="${icon}" class="h-5 w-5"></i></span>
-            <span><span class="block font-bold text-slate-900">${t}</span><span class="mt-0.5 block text-sm text-slate-600">${d}</span></span>
+    <section class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+      <h2 class="max-w-xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Lo necesario para vender, sin complicaciones</h2>
+      <div class="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+        ${features.map(([icon, t, d]) => `
+          <div class="border-t-2 border-[#14304F] pt-5">
+            <i data-lucide="${icon}" class="h-6 w-6 text-[#F2513F]"></i>
+            <h3 class="mt-4 font-bold text-slate-900">${t}</h3>
+            <p class="mt-1 text-sm leading-relaxed text-slate-600">${d}</p>
           </div>`).join('')}
       </div>
     </section>
 
-    <section id="crear-tienda" class="mx-auto max-w-6xl scroll-mt-20 px-4 pb-16 sm:px-6">
-      <div class="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#F2513F] to-[#C93A2B] px-6 py-12 text-center text-white shadow-lift sm:px-12">
-        <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image:radial-gradient(rgb(255 255 255 / .6) 1px, transparent 1.3px);background-size:20px 20px"></div>
-        <img src="${BRAND_LOGO}" alt="" class="relative mx-auto h-16 w-16 rounded-full bg-white p-0.5 shadow-lift">
-        <h2 class="relative mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl">¿Lista para vender más?</h2>
-        <p class="relative mx-auto mt-3 max-w-xl text-white/90">Creamos tu tienda con tu marca y te enseñamos a usarla. Tú solo te encargas de vender.</p>
-        <div class="relative mt-8 flex flex-wrap justify-center gap-3">
-          ${ventasUrl
-            ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-white px-6 py-3.5 text-base text-[#C93A2B] hover:bg-white/90"><i data-lucide="message-circle" class="h-5 w-5"></i> Escríbenos por WhatsApp</a>`
-            : ''}
-          <button onclick="openLoginModal()" class="btn border border-white/40 px-6 py-3.5 text-base text-white hover:bg-white/10"><i data-lucide="lock" class="h-5 w-5"></i> Ya tengo tienda</button>
+    <section id="crear-tienda" class="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20 sm:px-6">
+      <div class="rounded-[1.75rem] bg-[#14304F] px-6 py-14 text-white sm:px-14">
+        <div class="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+          <div>
+            <h2 class="text-3xl font-extrabold tracking-tight sm:text-[2.25rem]">Abre tu tienda esta semana</h2>
+            <p class="mt-3 max-w-lg leading-relaxed text-white/75">Escríbenos y la dejamos lista con tu marca. Te enseñamos a subir tus productos en una llamada corta.</p>
+          </div>
+          <div class="flex shrink-0 flex-wrap gap-3">
+            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white hover:bg-[#E04434]"><i data-lucide="message-circle" class="h-5 w-5"></i> Escribir por WhatsApp</a>` : ''}
+            <button onclick="openLoginModal()" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ya tengo tienda</button>
+          </div>
         </div>
       </div>
 
-      <form onsubmit="handleQuickSlugSubmit(event)" class="mx-auto mt-10 flex max-w-lg flex-col items-stretch gap-2 sm:flex-row">
-        <label class="flex flex-1 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+      <form onsubmit="handleQuickSlugSubmit(event)" class="mx-auto mt-12 flex max-w-lg flex-col items-stretch gap-2 sm:flex-row">
+        <label class="flex flex-1 items-center overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+          <span class="sr-only">Nombre de la tienda</span>
           <span class="pl-4 text-slate-400"><i data-lucide="search" class="h-4 w-4"></i></span>
           <input id="quickSlugInput" type="text" placeholder="¿Buscas una tienda? Escribe su nombre" autocapitalize="none" class="w-full bg-transparent px-3 py-3 text-sm text-slate-900 outline-none">
         </label>
@@ -681,32 +689,32 @@ function renderStoreWelcomeNoSlug() {
 }
 
 /** Celular de muestra en la portada: con la primera tienda de la vitrina o una tienda de ejemplo. */
+/** Celular de muestra en la portada: la tienda de la vitrina con más fotos (solo productos reales). */
 function renderPhoneMock(store) {
-  const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME, colorFondo: '#F7F8FB' };
-  const prods = store ? (store.productos || []).slice(0, 4) : [];
-  const tiles = [0, 1, 2, 3].map((i) => {
-    const p = prods[i];
-    const img = p && p.imagenes && p.imagenes[0];
-    return `<div>
-      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${img ? `<img src="${esc(imgUrl(img, 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}</div>
-      <div class="mt-1.5 h-2 w-4/5 rounded bg-slate-200 ${p ? 'hidden' : ''}"></div>
-      ${p ? `<p class="mt-1 truncate text-[10px] font-semibold text-slate-800">${esc(p.nombre)}</p><p class="text-[10px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>` : '<div class="mt-1 h-2 w-1/3 rounded bg-slate-200"></div>'}
+  const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME };
+  const prods = store ? (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]).slice(0, 4) : [];
+  const tile = (p) => `<div>
+      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
+      <p class="mt-1.5 truncate text-[10px] font-medium text-slate-700">${esc(p.nombre)}</p>
+      <p class="text-[11px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>
     </div>`;
-  }).join('');
-  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" class="absolute inset-0 h-full w-full object-cover opacity-60" onerror="this.remove()">` : '';
+  const grid = prods.length
+    ? `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${prods.map(tile).join('')}</div>`
+    : `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${'<div><div class="aspect-square rounded-xl bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div></div>'.repeat(4)}</div>`;
+  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()"><div class="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10"></div>` : '';
   return `
     <div class="flex h-full flex-col bg-page" style="${themeStyle(cfg)}">
       <div class="flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2.5">
         <span class="flex items-center gap-1.5"><span class="flex h-6 w-6 items-center justify-center rounded-lg bg-primary text-[9px] font-extrabold text-on-primary">${esc(initials(cfg.nombre))}</span><span class="text-[11px] font-extrabold text-slate-900">${esc(cfg.nombre)}</span></span>
         <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-bag" class="h-3 w-3"></i></span>
       </div>
-      <div class="relative m-2.5 overflow-hidden rounded-2xl bg-primary px-3 py-4 text-on-primary">
+      <div class="relative m-2.5 overflow-hidden rounded-2xl bg-primary px-3 py-5 ${cfg.bannerUrl ? 'text-white' : 'text-on-primary'}">
         ${banner}
         <p class="relative text-sm font-extrabold">${esc(cfg.nombre)}</p>
-        <p class="relative mt-0.5 line-clamp-1 text-[10px] opacity-85">${esc(cfg.slogan || '')}</p>
+        <p class="relative mt-0.5 line-clamp-1 text-[10px] opacity-90">${esc(cfg.slogan || '')}</p>
       </div>
-      <div class="grid flex-1 grid-cols-2 content-start gap-2.5 px-2.5">${tiles}</div>
-      <div class="m-2.5 flex items-center justify-between rounded-xl bg-primary px-3 py-2 text-[10px] font-bold text-on-primary"><span>Ver mi pedido</span><span>S/ 136.00</span></div>
+      <div class="flex-1">${grid}</div>
+      <div class="m-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 py-2.5 text-[10px] font-bold text-white"><i data-lucide="message-circle" class="h-3 w-3"></i> Enviar pedido por WhatsApp</div>
     </div>`;
 }
 
@@ -730,9 +738,11 @@ function renderShowcaseCard(store) {
         <div class="relative -mt-8 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-primary ring-4 ring-white ${cfg.logoUrl ? 'bg-white' : ''}">${logo}</div>
         <h3 class="mt-3 text-lg font-bold text-slate-900">${esc(cfg.nombre)}</h3>
         <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
-        <div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>
+        ${prods.length
+          ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>`
+          : `<p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Catálogo en preparación</p>`}
         <div class="mt-4 flex items-center justify-between text-sm">
-          <span class="text-slate-500">${count} producto${count === 1 ? '' : 's'}</span>
+          <span class="text-slate-500">${count ? `${count} producto${count === 1 ? '' : 's'}` : 'Próximamente'}</span>
           <span class="inline-flex items-center gap-1 font-semibold text-primary">Ver catálogo <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
         </div>
       </div>
@@ -741,11 +751,12 @@ function renderShowcaseCard(store) {
 
 function showcaseInviteCard() {
   return `
-    <a href="#crear-tienda" class="group flex min-h-[18rem] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#F2513F]/40 bg-[#F2513F]/5 p-6 text-center transition hover:border-[#F2513F] hover:bg-[#F2513F]/10">
-      <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F2513F] text-white shadow-lift"><i data-lucide="store" class="h-7 w-7"></i></span>
-      <h3 class="mt-4 text-lg font-bold text-slate-900">¿Y tu tienda?</h3>
-      <p class="mt-1 max-w-[16rem] text-sm text-slate-600">Tu catálogo puede aparecer aquí. Empieza hoy.</p>
-      <span class="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#F2513F]">Quiero mi tienda <i data-lucide="arrow-right" class="h-4 w-4"></i></span>
+    <a href="#crear-tienda" class="group flex min-h-[18rem] flex-col justify-between rounded-2xl border border-dashed border-slate-300 bg-white/60 p-6 transition hover:border-[#14304F] hover:bg-white">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Tu tienda podría estar aquí</h3>
+        <p class="mt-2 text-sm leading-relaxed text-slate-600">Cada tienda nueva aparece en esta vitrina para que más clientes la descubran.</p>
+      </div>
+      <span class="inline-flex items-center gap-1 text-sm font-semibold text-[#14304F]">Quiero mi tienda <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
     </a>`;
 }
 
@@ -793,8 +804,15 @@ async function loadShowcase() {
   const grid = $('showcaseGrid');
   if (!grid || currentSlug) return; // la persona ya entró a una tienda
   grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
-  const withPhotos = stores.find((st) => (st.productos || []).some((p) => p.imagenes && p.imagenes[0])) || stores[0];
-  if (withPhotos) $('heroPhone').innerHTML = renderPhoneMock(withPhotos);
+  const photos = (st) => (st.productos || []).filter((p) => p.imagenes && p.imagenes[0]).length;
+  const best = stores.slice().sort((a, b) => photos(b) - photos(a))[0];
+  if (best && photos(best)) $('heroPhone').innerHTML = renderPhoneMock(best);
+  // Cifras reales de la plataforma
+  const totalProducts = stores.reduce((n, st) => n + (st.totalProductos ?? (st.productos || []).length), 0);
+  const statT = document.querySelector('[data-stat="tiendas"]');
+  const statP = document.querySelector('[data-stat="productos"]');
+  if (statT) statT.textContent = stores.length || '—';
+  if (statP) statP.textContent = totalProducts || '—';
   refreshIcons();
 }
 
