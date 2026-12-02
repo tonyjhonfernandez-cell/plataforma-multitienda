@@ -69,6 +69,10 @@
             <i data-lucide="layout-dashboard" class="h-4 w-4"></i><span class="hidden sm:inline">Mi panel</span>
           </button>
 
+          <a id="headerWaBtn" href="#" target="_blank" rel="noopener" class="is-hidden btn h-10 shrink-0 rounded-full px-3 text-sm" aria-label="Escríbenos por WhatsApp">
+            <i data-lucide="message-circle" class="h-5 w-5"></i><span class="hidden sm:inline">Escríbenos</span>
+          </a>
+
           <button id="headerCartBtn" onclick="openCartDrawer()" class="btn-primary relative h-10 shrink-0 rounded-full px-4 text-sm" aria-label="Ver mi pedido">
             <span>Mi pedido</span>
             <span id="cartBadge" class="is-hidden -mr-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/25 px-1.5 text-xs font-bold">0</span>
@@ -276,15 +280,18 @@
                   </div>
                 </div>
               </div>
-              <div class="flex items-center gap-4">
-                <div id="cfgBannerPreviewBox" class="flex h-20 w-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"></div>
-                <div class="min-w-0 flex-1 space-y-2">
-                  <p class="text-sm font-semibold text-slate-900">Portada</p>
-                  <div class="flex flex-wrap gap-2">
-                    <label class="btn-soft h-9 cursor-pointer px-3 text-xs"><i data-lucide="upload" class="h-4 w-4"></i> Subir portada<input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'banner')" class="hidden"></label>
-                    <button type="button" onclick="clearBrandAsset('banner')" class="btn h-9 px-3 text-xs text-rose-600 hover:bg-rose-50">Quitar</button>
-                  </div>
+              <div class="space-y-3 border-t border-slate-100 pt-4">
+                <div>
+                  <p class="text-sm font-semibold text-slate-900">Fotos de portada <span class="font-normal text-slate-500">(hasta 6)</span></p>
+                  <p class="text-xs text-slate-500">Se muestran una tras otra. La primera es la principal (también sale al compartir tu tienda).</p>
                 </div>
+                <div id="cfgCoversBox" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="block"><span class="label">Título de la portada</span><input id="cfgCoverTitle" maxlength="60" class="input" placeholder="Si lo dejas vacío, va el nombre"></label>
+                  <label class="block"><span class="label">Texto del botón</span><input id="cfgCoverBtn" maxlength="24" class="input" placeholder="Comprar ahora"></label>
+                  <label class="block sm:col-span-2"><span class="label">Texto de la portada</span><input id="cfgCoverText" maxlength="140" class="input" placeholder="Si lo dejas vacío, va tu frase (slogan)"></label>
+                </div>
+                <p class="text-xs text-slate-500">Las fotos y los textos de portada se ven en la plantilla <b>Principal</b>. Las demás plantillas usan la primera foto.</p>
               </div>
               <div class="grid gap-4 border-t border-slate-100 pt-4">
                 <div>

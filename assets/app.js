@@ -48,6 +48,7 @@ let adminStoreData = null;
 let currentStoreAdminTab = 'products';
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
+let configPortadas = []; // fotos de portada (la primera es la principal)
 let configTpl = { id: 'clasico', variante: '' }; // plantilla elegida en el panel (sin guardar aún)
 let configLogo = { tamano: 'normal', forma: '' };
 let tplUsage = null; // { plantillaId: nº de tiendas que la usan }
@@ -565,6 +566,11 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
     return `<img src="${BRAND_LOGO}" alt="" class="${box} shrink-0 rounded-full">
       <span class="font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#1E2547]">Cata</span><span class="text-[#E3263B]">loko</span></span>`;
   }
+  // Plantilla Principal: logo en círculo con el nombre y la frase al lado (como un letrero)
+  if (size !== 'sm' && typeof activeTpl !== 'undefined' && activeTpl.id === 'principal') {
+    const logo = cfg.logoUrl ? logoMarkup(cfg, 'header', { defaultForma: 'circulo', px: { normal: 52, grande: 60, xl: 68 }[storeLogo(cfg).tamano] }) : '';
+    return `${logo}<span class="pr-brand min-w-0"><span class="pr-brand-name">${esc(cfg.nombre)}</span>${cfg.slogan ? `<span class="pr-brand-sub">${esc(cfg.slogan)}</span>` : ''}</span>`;
+  }
   if (cfg.logoUrl) return logoMarkup(cfg, size === 'sm' ? 'footer' : 'header');
   // Sin logo: el nombre de la tienda como marca, sin íconos de relleno
   const text = size === 'sm' ? 'text-base' : 'text-lg sm:text-xl';
@@ -753,6 +759,12 @@ function setStoreChrome(cfg) {
   }
   $('footerContact').innerHTML = contact.join('');
 
+  const wa = isStore ? normalizeWhatsapp(cfg.whatsapp) : '';
+  const waBtn = $('headerWaBtn');
+  if (waBtn) {
+    waBtn.href = wa ? `https://wa.me/${wa}` : '#';
+    show(waBtn, !!wa && activeTpl.id === 'principal');
+  }
   show('searchDesktopWrap', isStore);
   show('searchMobileWrap', isStore);
   show('headerCartBtn', isStore);
@@ -2395,6 +2407,11 @@ function populateStoreConfigForm() {
   $('cfgSocialFb').value = fb;
   $('cfgSocialTt').value = tt;
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
+  configPortadas = storePortadas(cfg);
+  const portada = redes.portada || {};
+  $('cfgCoverTitle').value = portada.titulo || '';
+  $('cfgCoverText').value = portada.texto || '';
+  $('cfgCoverBtn').value = portada.boton || '';
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
   configLogo = storeLogo(cfg);
@@ -2638,9 +2655,61 @@ function renderConfigAssetPreviews() {
   $('cfgLogoPreviewBox').innerHTML = cfg.logoUrl
     ? `<img src="${esc(cfg.logoUrl)}" alt="" class="h-full w-full object-contain" onerror="fallbackImg(this)">`
     : `<span class="text-[10px] text-slate-400">Sin logo</span>`;
-  $('cfgBannerPreviewBox').innerHTML = cfg.bannerUrl
-    ? `<img src="${esc(cfg.bannerUrl)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
-    : `<span class="text-[10px] text-slate-400">Sin portada</span>`;
+  renderCovers();
+}
+
+const MAX_PORTADAS = 6;
+
+function renderCovers() {
+  const box = $('cfgCoversBox');
+  if (!box) return;
+  box.innerHTML = configPortadas.map((u, i) => `
+    <div class="relative aspect-[16/9] overflow-hidden rounded-xl border ${i ? 'border-slate-200' : 'border-slate-900 ring-2 ring-slate-900/10'} bg-slate-50">
+      <img src="${esc(imgUrl(u, 400))}" alt="Portada ${i + 1}" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      ${i ? '' : '<span class="absolute left-1.5 top-1.5 rounded-md bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">Principal</span>'}
+      <div class="absolute inset-x-1.5 bottom-1.5 flex justify-end gap-1">
+        ${i ? `<button type="button" onclick="moveCover(${i})" class="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-800 shadow hover:bg-white" title="Usar como principal">Principal</button>` : ''}
+        <button type="button" onclick="removeCover(${i})" class="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-rose-600 shadow hover:bg-white" aria-label="Quitar portada ${i + 1}">Quitar</button>
+      </div>
+    </div>`).join('') + (configPortadas.length < MAX_PORTADAS ? `
+    <label class="flex aspect-[16/9] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 text-xs font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50">
+      <i data-lucide="image-plus" class="h-5 w-5"></i>${configPortadas.length ? 'Agregar foto' : 'Subir portada'}
+      <input type="file" accept="image/*" multiple onchange="uploadCovers(event)" class="hidden">
+    </label>` : '');
+  refreshIcons();
+}
+
+function removeCover(i) {
+  configPortadas.splice(i, 1);
+  renderCovers();
+  showToast('Foto quitada. Pulsa “Guardar cambios” para confirmar.');
+}
+
+function moveCover(i) {
+  const [u] = configPortadas.splice(i, 1);
+  configPortadas.unshift(u);
+  renderCovers();
+}
+
+async function uploadCovers(e) {
+  const files = [...(e.target.files || [])].slice(0, MAX_PORTADAS - configPortadas.length);
+  e.target.value = '';
+  if (!files.length) return;
+  let okCount = 0;
+  for (let k = 0; k < files.length; k++) {
+    setLoading(true, files.length > 1 ? `Subiendo portada ${k + 1} de ${files.length}...` : 'Subiendo portada...');
+    try {
+      const base64 = await compressImageToBase64(files[k], 1600, 0.82);
+      const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'banner' });
+      if (up.ok && up.url) { configPortadas.push(up.url); okCount++; }
+      else showToast(up.error || 'Error al subir la imagen.', 'error');
+    } catch (err) {
+      showToast('Error al procesar la imagen.', 'error');
+    }
+  }
+  setLoading(false);
+  renderCovers();
+  if (okCount) showToast(`${okCount === 1 ? 'Portada subida' : `${okCount} portadas subidas`}. Pulsa “Guardar cambios”.`, 'success');
 }
 
 async function uploadBrandAsset(e, kind) {
@@ -2771,7 +2840,7 @@ async function handleSaveStoreConfig(e) {
     colorAcento: $('cfgColorAccent').value,
     colorFondo: $('cfgColorBg').value,
     logoUrl: cfg.logoUrl || '',
-    bannerUrl: cfg.bannerUrl || '',
+    bannerUrl: configPortadas[0] || '',
     // El fondo se guarda junto a las redes (columna Redes_JSON) para no cambiar la hoja
     redes: {
       ig: socialUrl($('cfgSocialIg').value, 'ig'),
@@ -2796,6 +2865,12 @@ async function handleSaveStoreConfig(e) {
       },
       horario: { activo: $('cfgHoursOn').checked, dias: readHoursRows() },
       fondo: configBackdrop,
+      portadas: configPortadas.slice(1, MAX_PORTADAS),
+      portada: {
+        titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
+        texto: $('cfgCoverText').value.trim().slice(0, 140),
+        boton: $('cfgCoverBtn').value.trim().slice(0, 24)
+      },
       plantilla: configTpl.id,
       variante: configTpl.variante,
       logo: { tamano: configLogo.tamano, forma: configLogo.forma },

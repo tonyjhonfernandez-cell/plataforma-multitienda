@@ -10,6 +10,7 @@
 const NEON_COLORS = { naranja: '#ff6a00', verde: '#10e58b', rojo: '#ff3b30', cian: '#22d3ee' };
 
 const PLANTILLAS = [
+  { id: 'principal', name: 'Principal', desc: 'Portada con varias fotos y categorías al lado' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
     variantes: [
@@ -73,7 +74,7 @@ function savedPlantilla(cfg) {
     return { id, variante: r.plantilla === 'tactil' ? 'naranja' : (r.variante || '') };
   }
   if (LEGACY_VISTAS[r.vista]) return { id: LEGACY_VISTAS[r.vista][0], variante: LEGACY_VISTAS[r.vista][1] };
-  return { id: 'clasico', variante: '' };
+  return { id: 'principal', variante: '' };
 }
 
 function storePlantilla(cfg, { preview = true } = {}) {
@@ -197,7 +198,8 @@ function clearPlantilla() {
   document.body.style.backgroundColor = '';
   document.body.style.removeProperty('--neon');
   document.body.style.removeProperty('--neon-hex');
-  ['tplDock', 'tplTopbar', 'arDetail'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  if (prTimer) { clearInterval(prTimer); prTimer = null; }
 }
 
 /** Fondo de Vitrina Glass: la portada de la tienda muy desenfocada + manchas con sus colores. */
@@ -970,7 +972,212 @@ const TplEditorial = {
 };
 
 /* ---------- Registro y enlace con app.js ---------- */
+
+/* =============================================================================
+   PRINCIPAL · cabecera del color de la tienda, portada con varias fotos,
+   franja con lo que ofrece la tienda, categorías al lado y tarjetas con "Agregar"
+   ========================================================================== */
+let prTimer = null;
+const safeImg = (u) => typeof u === 'string' && (/^\/uploads\//.test(u) || /^https:\/\//i.test(u));
+let prSortMode = 'recientes';
+const PR_ICON = {
+  todo: '<path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4"/>',
+  heart: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>',
+  truck: '<path d="M3 6h11v9H3zM14 9h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  card: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  chat: '<path d="M4 18.5l1.2-3.6A7.5 7.5 0 1 1 8.6 18z"/>',
+  pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  cart: '<path d="M3 4h2.2l2.1 10.2h10.6L20 7.5H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>'
+};
+const prSvg = (name, cls = 'h-5 w-5') => `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PR_ICON[name] || ''}</svg>`;
+
+/** Fotos de portada: la portada principal y las extra (redes.portadas), solo imágenes válidas. */
+function storePortadas(cfg) {
+  const extra = Array.isArray(cfg && cfg.redes && cfg.redes.portadas) ? cfg.redes.portadas : [];
+  return [cfg && cfg.bannerUrl, ...extra].filter(safeImg).filter((u, i, a) => a.indexOf(u) === i).slice(0, 6);
+}
+
+/** Lo que de verdad ofrece la tienda (entrega, pagos, horario, WhatsApp), sin promesas inventadas. */
+function prPerks(cfg) {
+  const out = [];
+  const ent = storeEntrega(cfg);
+  if (ent) {
+    const t = ent.delivery ? 'Delivery' : 'Recojo en tienda';
+    const d = ent.delivery
+      ? (ent.costo ? (ent.gratisDesde ? `Gratis desde ${formatPEN(ent.gratisDesde)}` : `Desde ${formatPEN(ent.costo)}`) : 'Envío gratis') + (ent.recojo ? ' · o recojo' : '')
+      : (locationLabel(cfg) || 'Coordina tu recojo');
+    out.push(['truck', t, d]);
+  } else if (locationLabel(cfg)) {
+    out.push(['pin', 'Estamos en', locationLabel(cfg)]);
+  }
+  const pays = payMethods(cfg);
+  if (pays.length) out.push(['card', 'Formas de pago', pays.map((m) => PAGO_LABEL[m]).join(' · ')]);
+  const st = openStatus(cfg);
+  if (st) out.push(['clock', st.open ? 'Abierto ahora' : 'Cerrado ahora', st.text.replace(/^(Abierto|Cerrado)( ahora)?\s*[·-]?\s*/i, '').replace(/^./, (c) => c.toUpperCase()) || 'Revisa nuestro horario']);
+  if (normalizeWhatsapp(cfg.whatsapp)) out.push(['chat', 'Pedidos por WhatsApp', 'Te respondemos directo']);
+  return out.slice(0, 4);
+}
+
+function prGo(i) {
+  const root = $('prHero');
+  if (!root) return;
+  const slides = root.querySelectorAll('.pr-slide');
+  const n = slides.length;
+  if (!n) return;
+  const cur = ((i % n) + n) % n;
+  root.dataset.cur = cur;
+  slides.forEach((el, k) => {
+    el.classList.toggle('is-on', k === cur);
+    el.setAttribute('aria-hidden', k === cur ? 'false' : 'true');
+  });
+  root.querySelectorAll('.pr-dot').forEach((d, k) => d.setAttribute('aria-current', k === cur ? 'true' : 'false'));
+}
+
+function prStartCarousel() {
+  const root = $('prHero');
+  if (prTimer) clearInterval(prTimer);
+  prTimer = null;
+  if (!root || root.querySelectorAll('.pr-slide').length < 2) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let paused = false;
+  if (!reduced) {
+    prTimer = setInterval(() => {
+      if (!document.body.contains(root)) { clearInterval(prTimer); prTimer = null; return; }
+      if (!paused && !document.hidden) prGo(Number(root.dataset.cur || 0) + 1);
+    }, 5500);
+  }
+  root.onmouseenter = () => { paused = true; };
+  root.onmouseleave = () => { paused = false; };
+  // Deslizar con el dedo o arrastrar con el mouse
+  let x0 = null, y0 = 0;
+  root.onpointerdown = (e) => { if (e.target.closest('a,button')) return; x0 = e.clientX; y0 = e.clientY; };
+  root.onpointerup = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) prGo(Number(root.dataset.cur || 0) + (dx < 0 ? 1 : -1));
+  };
+  root.onpointercancel = () => { x0 = null; };
+  root.ondragstart = (e) => e.preventDefault();
+}
+
+const TplPrincipal = {
+  hero(cfg) {
+    const fotos = storePortadas(cfg);
+    const p = (cfg.redes && cfg.redes.portada) || {};
+    const titulo = String(p.titulo || '').trim() || cfg.nombre;
+    const texto = String(p.texto || '').trim() || cfg.slogan || '';
+    const boton = String(p.boton || '').trim() || 'Comprar ahora';
+    const count = (storeData.productos || []).length;
+    const perks = prPerks(cfg);
+    $('heroContainer').innerHTML = `
+      <section id="prHero" class="pr-hero ${fotos.length ? '' : 'pr-hero-plain'}" data-cur="0" aria-roledescription="carrusel" aria-label="Portada de ${esc(cfg.nombre)}">
+        <div class="pr-stage">
+        ${fotos.map((u, i) => `<div class="pr-slide ${i ? '' : 'is-on'}" aria-hidden="${i ? 'true' : 'false'}"><img src="${esc(imgUrl(u, 1600))}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" draggable="false" onerror="this.closest('.pr-slide').remove()"></div>`).join('')}
+        ${fotos.length > 1 ? `
+          <button type="button" class="pr-arrow pr-prev" onclick="prGo(Number($('prHero').dataset.cur) - 1)" aria-label="Foto anterior">${prSvg('left')}</button>
+          <button type="button" class="pr-arrow pr-next" onclick="prGo(Number($('prHero').dataset.cur) + 1)" aria-label="Foto siguiente">${prSvg('right')}</button>
+          <div class="pr-dots">${fotos.map((_, i) => `<button type="button" class="pr-dot" onclick="prGo(${i})" aria-current="${i ? 'false' : 'true'}" aria-label="Foto ${i + 1} de ${fotos.length}"></button>`).join('')}</div>` : ''}
+        </div>
+        <div class="pr-shade" aria-hidden="true"></div>
+        <div class="pr-copy">
+          ${openStatusPill(cfg, 'pr-open')}
+          <h1 class="pr-title">${esc(titulo)}</h1>
+          ${texto ? `<p class="pr-sub">${esc(texto)}</p>` : ''}
+          ${count ? `<a href="#catalogGridSection" class="pr-cta">${prSvg('cart', 'h-5 w-5')}<span>${esc(boton)}</span></a>` : ''}
+        </div>
+      </section>
+      ${perks.length ? `<ul class="pr-perks pr-perks-${perks.length}">${perks.map(([ic, t, d]) => `
+        <li><span class="pr-perk-ic">${prSvg(ic, 'h-6 w-6')}</span><span class="min-w-0"><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join('')}</ul>` : ''}`;
+    prStartCarousel();
+  },
+  categories() {
+    const items = tplCategoryItems();
+    const icon = (c) => {
+      if (c.id === 'all') return prSvg('todo');
+      if (c.id === FAV_CAT) return prSvg('heart');
+      const cat = (storeData.categorias || []).find((x) => x.id === c.id);
+      return cat && safeImg(cat.imagen) ? `<img src="${esc(imgUrl(cat.imagen, 80))}" alt="" class="h-7 w-7 rounded-lg object-cover" onerror="this.outerHTML=''">` : prSvg('tag');
+    };
+    const name = (c) => (c.id === 'all' ? 'Todos los productos' : c.name);
+    // Celular: fila de botones arriba
+    show('categorySection', items.length > 0);
+    $('categoryChips').innerHTML = items.map((c) => `
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="pr-chip ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.id === 'all' ? 'Todos' : c.name)}</button>`).join('');
+    // Computadora: lista al costado
+    const main = $('catalogGridSection');
+    let side = $('prSide');
+    if (!items.length) { if (side) side.remove(); main.classList.remove('pr-has-side'); return; }
+    if (!side) {
+      side = document.createElement('aside');
+      side.id = 'prSide';
+      side.className = 'pr-side';
+      main.prepend(side);
+    }
+    main.classList.add('pr-has-side');
+    side.innerHTML = `<h2 class="pr-side-head">Categorías</h2>
+      <nav aria-label="Categorías">${items.map((c) => `
+        <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="pr-side-item ${selectedCatId === c.id ? 'is-on' : ''}">
+          <span class="pr-side-ic">${icon(c)}</span><span class="min-w-0 flex-1">${esc(name(c))}</span><span class="pr-side-n">${c.count}</span>
+        </button>`).join('')}</nav>`;
+  },
+  products() {
+    const sorters = {
+      recientes: null,
+      'precio-asc': (a, b) => Number(a.precio || 0) - Number(b.precio || 0),
+      'precio-desc': (a, b) => Number(b.precio || 0) - Number(a.precio || 0),
+      nombre: (a, b) => prodName(a).localeCompare(prodName(b), 'es')
+    };
+    let list = tplFilteredProducts();
+    if (sorters[prSortMode]) list = list.slice().sort(sorters[prSortMode]);
+    tplSetHeading(list.length);
+    if (!searchTerm && selectedCatId === 'all') $('catalogTitle').textContent = 'Nuestros productos';
+    // "Ordenar por" junto al título
+    if (!$('prSort') && list.length > 1) {
+      const wrap = document.createElement('label');
+      wrap.id = 'prSort';
+      wrap.className = 'pr-sort';
+      wrap.innerHTML = `<span>Ordenar por</span><select onchange="prSortMode = this.value; renderStoreProducts()" aria-label="Ordenar productos">
+        <option value="recientes">Más recientes</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option><option value="nombre">Nombre (A-Z)</option></select>`;
+      $('storeProductCount').after(wrap);
+    }
+    if ($('prSort')) $('prSort').querySelector('select').value = prSortMode;
+    const grid = $('storeProductGrid');
+    grid.className = 'pr-grid';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const desc = String(p.descripcion || '').split('\n')[0].trim();
+      return `
+      <article class="pr-card">
+        <div class="pr-media" onclick="openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 500, 'h-full w-full object-cover transition duration-500 hover:scale-105', i)}
+          ${pct ? `<span class="pr-badge">-${pct}%</span>` : p.destacado ? '<span class="pr-badge pr-badge-soft">Destacado</span>' : ''}
+          ${heartButton(p, 'pr-heart')}
+        </div>
+        <div class="pr-body">
+          <h3 class="pr-name" onclick="openTplDetail(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+          ${desc ? `<p class="pr-desc">${esc(desc)}</p>` : ''}
+          <p class="pr-price">${formatPEN(p.precio)} ${oldPrice(p, 'pr-old')}</p>
+          ${qty ? `
+          <div class="pr-step" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+            <span aria-live="polite">${qty}</span>
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+          </div>` : `
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="pr-add" aria-label="Agregar ${esc(prodName(p))} al pedido">${prSvg('cart', 'h-[18px] w-[18px]')}<span>Agregar</span></button>`}
+        </div>
+      </article>`;
+    }).join('') : tplEmpty();
+  }
+};
+
 const TPL_RENDER = {
+  principal: TplPrincipal,
   neon: TplNeon,
   vitrina: TplVitrina,
   artesanal: TplArtesanal,

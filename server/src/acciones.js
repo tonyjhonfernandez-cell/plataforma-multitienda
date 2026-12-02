@@ -286,6 +286,15 @@ export async function adminGuardarConfig(slug, d) {
   if (!t) return err('Configuración no encontrada.');
   const redes = d.redes && typeof d.redes === 'object' && !Array.isArray(d.redes) ? d.redes : {};
   if (JSON.stringify(redes).length > 50000) return err('Demasiados datos en la configuración.');
+  // Fotos extra de portada (plantilla Principal): solo direcciones de imagen válidas, máximo 5
+  if (redes.portadas !== undefined) {
+    redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
+      .map((u) => urlImagen(u)).filter((u) => /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)).slice(0, 5);
+  }
+  if (redes.portada !== undefined) {
+    const p = redes.portada && typeof redes.portada === 'object' ? redes.portada : {};
+    redes.portada = { titulo: texto(p.titulo, 60).trim(), texto: texto(p.texto, 140).trim(), boton: texto(p.boton, 24).trim() };
+  }
   await q(`UPDATE tiendas SET nombre = $2, slogan = $3, logo_url = $4, banner_url = $5, color_primario = $6,
       color_acento = $7, color_fondo = $8, whatsapp = $9, redes = $10, actualizado_en = now() WHERE slug = $1`, [
     slug,

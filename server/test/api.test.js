@@ -124,3 +124,16 @@ test('registro propio con Koko: crea tienda, inicia sesión y frena abusos', asy
   await post({ action: 'registro_tienda', nombreTienda: 'T3', slug: 'tienda-tres', whatsapp: '987654321', usuario: 'tiendatres', password: 'clave-segura' });
   assert.match((await post({ action: 'registro_tienda', nombreTienda: 'T4', slug: 'tienda-cuatro', whatsapp: '987654321', usuario: 'tiendacuatro', password: 'clave-segura' })).error, /varias tiendas/);
 });
+
+test('portadas de la plantilla Principal: se guardan limpias', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', bannerUrl: '/uploads/dulces-ana/a.webp',
+    redes: { plantilla: 'principal', portadas: ['/uploads/dulces-ana/b.webp', 'javascript:alert(1)', 'https://x.com/c.webp', '"><img>', 5, '/uploads/x/d.webp', '/uploads/x/e.webp', '/uploads/x/f.webp', '/uploads/x/g.webp'],
+      portada: { titulo: 'Hola'.repeat(40), texto: 'Rico', boton: 'Pedir', extra: 'x' } } });
+  assert.equal(r.ok, true);
+  const pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.deepEqual(pub.config.redes.portadas, ['/uploads/dulces-ana/b.webp', 'https://x.com/c.webp', '/uploads/x/d.webp', '/uploads/x/e.webp', '/uploads/x/f.webp']);
+  assert.equal(pub.config.redes.portada.titulo.length, 60);
+  assert.equal(pub.config.redes.portada.extra, undefined);
+  assert.equal(pub.config.bannerUrl, '/uploads/dulces-ana/a.webp');
+});
