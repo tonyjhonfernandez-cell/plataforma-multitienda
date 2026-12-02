@@ -20,7 +20,8 @@ functions/api/tienda.js Caché en Cloudflare del catálogo de cada tienda
 functions/api/vitrina.js Caché en Cloudflare de la vitrina de la portada (todas las tiendas activas)
 lib/edge-cache.js       Lógica de caché compartida por las Functions
 assets/app.js           Lógica del frontend
-assets/plantillas.js    Plantillas de tienda (Boutique, Vitrina Glass, Mercado, Editorial, Táctil, Artesanal) y favoritos
+assets/plantillas.js    Plantillas de tienda (Neón, Vitrina Glass, Artesanal, Boutique, Mercado, Editorial) y favoritos
+assets/plantillas.css   Estilos de las plantillas (el Clásico no los usa)
 assets/glass.js         Componentes de vidrio propios (portada y detalle de Vitrina Glass)
 assets/vendor/glass-ui.js Copia fija del repositorio glass-ui (se carga solo si la plantilla lo usa)
 assets/app.css          Estilos compilados (generado, no editar)
@@ -71,8 +72,8 @@ Desde ese momento, cada cambio en `apps-script/` que llegue a `main` se publica 
 
 ## Plantillas
 
-Cada tienda elige su plantilla en **Apariencia y datos** (se guarda en `Redes_JSON` → `plantilla`, `variante`, `logo`; no hace falta tocar la hoja ni el backend).
-- Para probar una plantilla sin guardar: `/<tienda>?plantilla=boutique` (también `&variante=oscuro`, `&logo=xl`, `&forma=circulo`).
+Cada tienda elige su plantilla en **Diseño** (se guarda en `Redes_JSON` → `plantilla`, `variante`, `logo`; no hace falta tocar la hoja ni el backend).
+- Para probar una plantilla sin guardar: `/<tienda>?plantilla=neon` (también `&variante=verde`, `&logo=xl`, `&forma=circulo`).
 - Para actualizar glass-ui: copia de nuevo `glass-ui.js` del repositorio a `assets/vendor/glass-ui.js` y anota la versión en la primera línea.
 
 ## Dominio

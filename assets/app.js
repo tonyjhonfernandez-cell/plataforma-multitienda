@@ -546,6 +546,47 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
   return `<span class="truncate font-display ${text} font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</span>`;
 }
 
+/* ---- Redes sociales ---- */
+const SOCIAL_BASE = { ig: 'https://www.instagram.com/', fb: 'https://www.facebook.com/', tt: 'https://www.tiktok.com/@' };
+
+/** Convierte lo que escribió la tienda (enlace o @usuario) en un enlace a su perfil. Vacío o sin perfil → ''. */
+function socialUrl(raw, kind) {
+  let v = String(raw || '').trim();
+  if (!v) return '';
+  const handle = v.match(/^@?([A-Za-z0-9._-]{2,40})$/);
+  if (handle && !/\.(com|pe|net|org)$/i.test(handle[1])) return SOCIAL_BASE[kind] + handle[1];
+  if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+  try {
+    const u = new URL(v);
+    if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return '';
+    const path = u.pathname.replace(/\/+$/, '');
+    if (!path || path === '/@') return ''; // solo el dominio, sin perfil: no lleva a ningún lado
+    return u.toString();
+  } catch (e) {
+    return '';
+  }
+}
+
+function socialLabel(url) {
+  const h = (() => { try { return new URL(url).hostname; } catch (e) { return ''; } })();
+  if (/instagram\./i.test(h)) return 'Instagram';
+  if (/tiktok\./i.test(h)) return 'TikTok';
+  if (/(facebook|fb)\./i.test(h)) return 'Facebook';
+  if (/youtube\.|youtu\.be/i.test(h)) return 'YouTube';
+  return 'Redes sociales';
+}
+
+/** Enlaces de redes de la tienda, sin vacíos ni repetidos, con el nombre real de cada red. */
+function socialLinks(cfg) {
+  const r = (cfg && cfg.redes) || {};
+  const out = [];
+  [['ig', r.ig], ['fb', r.fb], ['tt', r.tt]].forEach(([kind, raw]) => {
+    const url = socialUrl(raw, kind);
+    if (url && !out.some((x) => x.url === url)) out.push({ url, label: socialLabel(url) });
+  });
+  return out;
+}
+
 function setStoreChrome(cfg) {
   const isStore = !!cfg;
   $('navBrandContainer').innerHTML = brandMarkup(cfg);
@@ -576,10 +617,8 @@ function setStoreChrome(cfg) {
     if (phone) {
       contact.push(`<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">WhatsApp</a>`);
     }
-    const ig = safeUrl(cfg.redes && cfg.redes.ig);
-    const fb = safeUrl(cfg.redes && cfg.redes.fb);
-    if (ig) contact.push(`<a href="${esc(ig)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">Instagram</a>`);
-    if (fb) contact.push(`<a href="${esc(fb)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">Facebook / TikTok</a>`);
+    // Solo redes con un enlace a un perfil real (si están vacías no se muestran)
+    socialLinks(cfg).forEach((l) => contact.push(`<a href="${esc(l.url)}" target="_blank" rel="noopener" class="btn border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">${l.label}</a>`));
   }
   $('footerContact').innerHTML = contact.join('');
 
@@ -1245,9 +1284,9 @@ function openProductDetailModal(prodId) {
   activeDetailQty = 1;
 
   const catName = getStoreCategoryName(p.idCat);
-  $('detailCatBadge').textContent = catName;
+  $('detailCatBadge').textContent = activeTpl.id === 'clasico' ? catName : niceName(catName);
   show('detailCatBadge', !!catName);
-  $('detailTitle').textContent = p.nombre;
+  $('detailTitle').textContent = activeTpl.id === 'clasico' ? p.nombre : niceName(p.nombre);
   $('detailPriceVal').textContent = formatPEN(p.precio);
   $('detailDescText').textContent = p.descripcion || '';
   $('detailQtyDisplay').textContent = '1';
@@ -1519,6 +1558,7 @@ async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
     return;
   }
   activeAdminSlug = cleanSlug;
+  cfgFormSlug = '';
   loadGlassUi().catch(() => {}); // interruptores con relieve del panel
   showStoreAdminMode();
   $('adminStoreLink').textContent = storeUrl(cleanSlug).replace(/^https?:\/\//, '');
@@ -1572,28 +1612,66 @@ function shareStoreLink(slug) {
   }
 }
 
+let cfgFormSlug = ''; // el formulario de Diseño/Datos se llena una sola vez por tienda (no se pierden cambios al cambiar de pestaña)
+
 function switchStoreAdminTab(tab) {
+  if (tab === 'config') tab = 'design';
   currentStoreAdminTab = tab;
   const map = {
     products: ['saTabProducts', 'panelStoreProducts'],
     categories: ['saTabCategories', 'panelStoreCategories'],
-    config: ['saTabConfig', 'panelStoreConfig']
+    design: ['saTabDesign', 'panelStoreDesign'],
+    data: ['saTabData', 'panelStoreData']
   };
   Object.entries(map).forEach(([key, [btnId, panelId]]) => {
     const active = key === tab;
     show(panelId, active);
     $(btnId).className = active ? 'tab-on' : 'tab';
+    $(btnId).setAttribute('aria-current', active ? 'page' : 'false');
   });
+  const isCfg = tab === 'design' || tab === 'data';
+  show('cfgSaveBar', isCfg);
   if (tab === 'products') renderAdminProductsTable();
   if (tab === 'categories') renderAdminCategoriesGrid();
-  if (tab === 'config') populateStoreConfigForm();
+  if (isCfg && cfgFormSlug !== activeAdminSlug) {
+    cfgFormSlug = activeAdminSlug;
+    populateStoreConfigForm();
+  }
+  renderAdminStats();
   refreshIcons();
+}
+
+/** Cifras del panel y foto de la tienda. */
+function renderAdminStats() {
+  const box = $('adminStats');
+  if (!box || !adminStoreData) return;
+  const prods = adminStoreData.productos || [];
+  const active = prods.filter((p) => p.estado !== 'AGOTADO').length;
+  const cats = (adminStoreData.categorias || []).length;
+  const stat = (label, value, tone = 'text-slate-900') => `
+    <div class="card px-3 py-3 text-center sm:px-4">
+      <dt class="text-[11px] font-semibold text-slate-500">${label}</dt>
+      <dd class="mt-0.5 font-display text-xl font-extrabold ${tone}">${value}</dd>
+    </div>`;
+  box.innerHTML = stat('Visibles', active) + stat('Agotados', prods.length - active, prods.length - active ? 'text-amber-600' : 'text-slate-900') + stat('Categorías', cats);
+  const cfg = adminStoreData.config || {};
+  $('adminStoreAvatar').innerHTML = cfg.logoUrl
+    ? `<img src="${esc(imgUrl(cfg.logoUrl, 120))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
+    : esc(initials(cfg.nombre || 'T'));
 }
 
 // --- Productos ---
 function renderAdminProductsTable() {
   const tbody = $('storeAdminProductRows');
-  const products = (adminStoreData && adminStoreData.productos) || [];
+  const all = (adminStoreData && adminStoreData.productos) || [];
+  const q = (($('adminProductSearch') || {}).value || '').trim().toLowerCase();
+  const products = q ? all.filter((p) => `${p.nombre || ''} ${p.descripcion || ''}`.toLowerCase().includes(q)) : all;
+  $('adminProductCount').textContent = all.length ? `· ${all.length}` : '';
+  renderAdminStats();
+  if (q && !products.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-400">Ningún producto coincide con “${esc(q)}”.</td></tr>`;
+    return;
+  }
 
   if (products.length === 0) {
     tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-400">Aún no tienes productos. Crea el primero con “Nuevo producto”.</td></tr>`;
@@ -1933,8 +2011,14 @@ function populateStoreConfigForm() {
   $('cfgNameInput').value = cfg.nombre || '';
   $('cfgSloganInput').value = cfg.slogan || '';
   $('cfgWhatsappInput').value = cfg.whatsapp || '';
-  $('cfgSocialIg').value = (cfg.redes && cfg.redes.ig) || '';
-  $('cfgSocialFb').value = (cfg.redes && cfg.redes.fb) || '';
+  const redes = cfg.redes || {};
+  let fb = redes.fb || '';
+  let tt = redes.tt || '';
+  // Antes había un solo campo "Facebook / TikTok": si ahí hay un TikTok, se pasa a su campo
+  if (!tt && /tiktok\./i.test(fb)) { tt = fb; fb = ''; }
+  $('cfgSocialIg').value = redes.ig || '';
+  $('cfgSocialFb').value = fb;
+  $('cfgSocialTt').value = tt;
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
@@ -2037,11 +2121,11 @@ function tplThumb(t, variante, colors) {
   const sq = (cls, style = '') => `<span class="absolute ${cls}" style="${style}"></span>`;
   switch (t.id) {
     case 'boutique':
-      return `<span class="absolute inset-0" style="background:${colors.colorFondo}"></span>${sq('inset-x-2 top-2 h-9 rounded-lg', `background:${P};opacity:.25`)}
-        ${sq('left-1/2 top-6 h-8 w-8 -translate-x-1/2 rounded-full border-2 border-white bg-white shadow')}
-        ${sq('left-1/2 top-[3.6rem] h-1.5 w-14 -translate-x-1/2 rounded bg-slate-800')}
-        ${sq('bottom-2 left-3 h-9 w-[42%] rounded-md bg-white shadow-sm')}${sq('bottom-2 right-3 h-9 w-[42%] rounded-md bg-white shadow-sm')}
-        <span class="absolute left-1/2 top-[4.15rem] -translate-x-1/2 font-serif text-[9px] italic text-slate-600">Aa</span>`;
+      return `<span class="absolute inset-0 bg-[#fbf9f6]"></span>${sq('inset-x-0 top-0 h-2 bg-[#1d1a16]')}
+        ${sq('inset-x-0 top-2 h-14', 'background:linear-gradient(180deg,#8a7563,#2a241d)')}
+        ${sq('left-1/2 top-4 h-5 w-5 -translate-x-1/2 rounded-full border border-white/70 bg-white/90')}
+        <span class="absolute left-1/2 top-10 -translate-x-1/2 font-serif text-[11px] text-white">Aa</span>
+        ${sq('bottom-2 left-3 h-[2.6rem] w-[27%] bg-[#e6ddd0]')}${sq('bottom-2 left-1/2 h-[2.6rem] w-[27%] -translate-x-1/2 bg-[#e6ddd0]')}${sq('bottom-2 right-3 h-[2.6rem] w-[27%] bg-[#e6ddd0]')}`;
     case 'editorial':
       return `<span class="absolute inset-0 bg-white"></span><span class="absolute left-2 top-1 font-sans text-[26px] font-black uppercase leading-none tracking-tighter text-slate-900">AB</span>
         ${sq('inset-x-2 top-9 h-0.5 bg-slate-900')}${sq('bottom-2 left-2 h-11 w-[44%] border-2 border-slate-900')}${sq('bottom-2 right-2 h-11 w-[44%] border-2 border-slate-900')}
@@ -2052,29 +2136,27 @@ function tplThumb(t, variante, colors) {
         ${[0, 1, 2].map((k) => `${sq(`inset-x-2 h-5 rounded-lg bg-white shadow-sm`, `top:${44 + k * 24}px`)}${sq('h-3 w-3 rounded bg-slate-200', `top:${48 + k * 24}px;left:12px`)}${sq('h-3 w-6 rounded-full', `top:${48 + k * 24}px;right:12px;background:${P}`)}`).join('')}`;
     case 'vitrina': {
       const dark = vt === 'dark';
-      return `<span class="absolute inset-0" style="${glassBackdropCss(vt)}"></span>
+      return `<span class="absolute inset-0" style="${vitrinaBackdropCss(vt)}"></span>
         ${sq(`inset-x-3 bottom-3 top-5 rounded-xl border ${dark ? 'border-white/15 bg-white/10' : 'border-white/80 bg-white/55'} shadow-sm backdrop-blur`)}
         ${sq(`left-5 top-7 h-9 w-[calc(100%-2.5rem)] rounded-lg ${dark ? 'bg-white/15' : 'bg-white/70'}`)}
         ${sq(`bottom-5 left-5 h-2 w-10 rounded ${dark ? 'bg-white/70' : 'bg-slate-900/70'}`)}
         ${sq(`bottom-5 right-5 h-4 w-8 rounded-md ${dark ? 'bg-white' : vt === 'warm' ? 'bg-[#6b3f28]' : 'bg-slate-900'}`)}`;
     }
-    case 'tactil': {
-      const dark = vt === 'dark';
-      const bg = dark ? '#17191e' : '#e6e9ef';
-      const surf = dark ? 'linear-gradient(155deg,#343943,#1b1e25)' : 'linear-gradient(155deg,#f4f6f9,#d6dae2)';
-      const sh = dark ? '0 6px 12px -4px rgba(0,0,0,.7)' : '-3px -3px 6px #fff,4px 5px 10px rgba(140,149,166,.5)';
-      return `<span class="absolute inset-0" style="background:${bg}"></span>
-        ${sq('left-3 right-3 top-3 h-5 rounded-full', `background:${dark ? '#0b0b0e' : '#d5d9e1'};box-shadow:inset 0 3px 6px rgba(0,0,0,${dark ? '.8' : '.2'})`)}
-        ${sq('left-4 top-[15px] h-3 w-10 rounded-full', `background:${P};box-shadow:0 0 10px ${P}`)}
-        ${sq('bottom-3 left-3 h-[3.4rem] w-[42%] rounded-xl', `background:${surf};box-shadow:${sh}`)}${sq('bottom-3 right-3 h-[3.4rem] w-[42%] rounded-xl', `background:${surf};box-shadow:${sh}`)}
-        ${sq('bottom-5 right-5 h-4 w-4 rounded-full', `background:${surf};box-shadow:${sh};outline:2px solid ${P}40`)}`;
+    case 'neon': {
+      const N = { naranja: '#ff6a00', verde: '#10e58b', rojo: '#ff3b30', cian: '#22d3ee' }[variante] || (variante === 'tienda' ? P : '#ff6a00');
+      return `<span class="absolute inset-0" style="background:radial-gradient(circle at 80% 0%, ${N}44, transparent 55%), #0d0d11"></span>
+        ${sq('left-3 right-3 top-3 h-6 rounded-full border border-white/10', 'background:linear-gradient(180deg,#0b0b0e,#141419);box-shadow:inset 0 3px 6px #000')}
+        ${sq('left-4 top-[15px] h-4 w-12 rounded-full', `background:${N}aa;box-shadow:0 0 12px ${N}`)}
+        ${sq('bottom-3 left-3 h-[3.6rem] w-[42%] rounded-xl border border-white/10', 'background:linear-gradient(180deg,#17171c,#0f0f13)')}${sq('bottom-3 right-3 h-[3.6rem] w-[42%] rounded-xl border border-white/10', 'background:linear-gradient(180deg,#17171c,#0f0f13)')}
+        ${sq('bottom-5 left-5 h-2 w-8 rounded', `background:${N};box-shadow:0 0 8px ${N}`)}
+        ${sq('bottom-[1.1rem] right-5 h-5 w-5 rounded-full', `background:repeating-linear-gradient(135deg,#0008 0 2px,transparent 2px 4px),${N};box-shadow:0 0 10px ${N}`)}`;
     }
     case 'artesanal':
-      return `<span class="absolute inset-0 bg-[#f5efe6]"></span>${sq('inset-x-0 top-0 h-10', `background:#ecdfcd;border-radius:0 0 50% 50% / 0 0 40% 40%`)}
-        ${sq('left-1/2 top-3 h-6 w-6 -translate-x-1/2 rounded-full border-2 border-[#f5efe6] bg-white')}
-        ${sq('bottom-2 left-3 h-10 w-[42%] rounded-xl bg-white shadow-sm')}${sq('bottom-2 right-3 h-10 w-[42%] rounded-xl bg-white shadow-sm')}
-        ${sq('bottom-8 left-[22%] h-7 w-7 -translate-x-1/2 rounded-full bg-[#d9c4a8] shadow')}${sq('bottom-8 right-[22%] h-7 w-7 translate-x-1/2 rounded-full bg-[#d9c4a8] shadow')}
-        ${sq('bottom-3 left-[30%] h-3 w-3 rounded-full', `background:${P}`)}`;
+      return `<span class="absolute inset-0 bg-[#faf8f5]"></span>${sq('inset-x-2 top-2 h-11 rounded-t-xl', 'background:linear-gradient(160deg,#6b4423,#3a2414);border-radius:10px 10px 50% 50% / 10px 10px 30% 30%')}
+        ${sq('left-1/2 top-9 h-6 w-6 -translate-x-1/2 rounded-full border-2 border-[#faf8f5] bg-[#efe4d6]')}
+        ${sq('bottom-2 left-3 h-9 w-[42%] rounded-xl', 'background:linear-gradient(180deg,#5a3a22,#2a1a0e)')}${sq('bottom-2 right-3 h-9 w-[42%] rounded-xl', 'background:linear-gradient(180deg,#5a3a22,#2a1a0e)')}
+        ${sq('bottom-7 left-[25%] h-7 w-7 -translate-x-1/2 rounded-full border-2 border-white bg-[#d9c4a8] shadow')}${sq('bottom-7 right-[25%] h-7 w-7 translate-x-1/2 rounded-full border-2 border-white bg-[#d9c4a8] shadow')}
+        ${sq('bottom-3 right-5 h-3 w-3 rounded-full bg-white')}${sq('bottom-3 left-[3.4rem] h-3 w-3 rounded-full bg-white')}`;
     default:
       return `<span class="absolute inset-0" style="background:${colors.colorFondo}"></span>
         ${sq('inset-x-3 top-3 h-8 rounded-lg', `background:${P}`)}
@@ -2243,8 +2325,9 @@ async function handleSaveStoreConfig(e) {
     bannerUrl: cfg.bannerUrl || '',
     // El fondo se guarda junto a las redes (columna Redes_JSON) para no cambiar la hoja
     redes: {
-      ig: $('cfgSocialIg').value.trim(),
-      fb: $('cfgSocialFb').value.trim(),
+      ig: socialUrl($('cfgSocialIg').value, 'ig'),
+      fb: socialUrl($('cfgSocialFb').value, 'fb'),
+      tt: socialUrl($('cfgSocialTt').value, 'tt'),
       fondo: configBackdrop,
       plantilla: configTpl.id,
       variante: configTpl.variante,
@@ -2277,6 +2360,11 @@ async function handleSaveStoreConfig(e) {
       });
       applyStoreTheme(adminStoreData.config);
       $('adminStoreHeading').textContent = adminStoreData.config.nombre;
+      $('cfgSocialIg').value = payload.redes.ig;
+      $('cfgSocialFb').value = payload.redes.fb;
+      $('cfgSocialTt').value = payload.redes.tt;
+      renderAdminStats();
+      renderTplOptions();
       showToast('Cambios guardados.', 'success');
     } else {
       showToast(res.error || 'No se pudo guardar.', 'error');
@@ -2360,43 +2448,74 @@ async function loadSuperAdminStores() {
   }
 }
 
-function renderSuperAdminTable(accounts) {
-  const tbody = $('saAccountsTableBody');
-  $('saAccountCounter').textContent = `${accounts.length} cuenta(s)`;
-  if (accounts.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-10 text-center text-slate-400">No hay cuentas registradas.</td></tr>`;
-    return;
-  }
+let saAccounts = [];
 
-  tbody.innerHTML = accounts.map((acc) => {
-    const isSuper = acc.rol === 'SUPER_ADMIN';
-    const isActive = acc.estado === 'ACTIVO';
-    return `
-      <tr class="transition hover:bg-slate-50/80">
-        <td class="px-4 py-3.5">
-          <p class="font-bold text-slate-900">${esc(acc.usuario)}</p>
-          <span class="mt-0.5 inline-block rounded px-2 py-0.5 text-[10px] font-bold ${isSuper ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}">${isSuper ? 'SUPER ADMIN' : 'TIENDA'}</span>
-        </td>
-        <td class="px-4 py-3.5">
-          ${isSuper ? '<span class="text-xs text-slate-500">Acceso global</span>' : `
-            <p class="font-semibold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
-            <p class="font-mono text-xs text-slate-500">/${esc(acc.slug)}</p>`}
-        </td>
-        <td class="hidden px-4 py-3.5 text-center text-xs font-semibold text-slate-700 sm:table-cell">${isSuper ? '—' : esc(acc.totalProductos)}</td>
-        <td class="px-4 py-3.5 text-center">
-          <span class="rounded-full px-2.5 py-1 text-xs font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activo' : 'Suspendido'}</span>
-        </td>
-        <td class="space-x-1 whitespace-nowrap px-4 py-3.5 text-right">
-          ${!isSuper ? `
-            <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100">Administrar</button>
-            <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200">Ver web</button>` : ''}
-          <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100">Clave</button>
-          ${!isSuper ? `
-            <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200">${isActive ? 'Suspender' : 'Activar'}</button>
-            <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar tienda"><i data-lucide="trash-2" class="inline h-4 w-4"></i></button>` : ''}
-        </td>
-      </tr>`;
-  }).join('');
+function toggleCreateStore(open) {
+  const card = $('saCreateCard');
+  const willOpen = typeof open === 'boolean' ? open : card.classList.contains('is-hidden');
+  show(card, willOpen);
+  $('saCreateToggle').setAttribute('aria-expanded', String(willOpen));
+  if (willOpen) setTimeout(() => $('saSlugInput').focus(), 50);
+}
+
+function renderSuperAdminTable(accounts) {
+  if (Array.isArray(accounts)) saAccounts = accounts;
+  const stores = saAccounts.filter((a) => a.rol !== 'SUPER_ADMIN');
+  const own = saAccounts.find((a) => a.rol === 'SUPER_ADMIN');
+  const q = (($('saSearch') || {}).value || '').trim().toLowerCase();
+  const list = q ? stores.filter((a) => `${a.nombreTienda || ''} ${a.slug} ${a.usuario}`.toLowerCase().includes(q)) : stores;
+  const activeN = stores.filter((a) => a.estado === 'ACTIVO').length;
+  const products = stores.reduce((n, a) => n + (Number(a.totalProductos) || 0), 0);
+  const stat = (label, value, tone = 'text-slate-900') => `
+    <div class="card px-3 py-3 text-center sm:px-5 sm:text-left">
+      <dt class="text-[11px] font-semibold text-slate-500">${label}</dt>
+      <dd class="mt-0.5 font-display text-2xl font-extrabold ${tone}">${value}</dd>
+    </div>`;
+  $('saStats').innerHTML = stat('Tiendas activas', activeN) + stat('Suspendidas', stores.length - activeN, stores.length - activeN ? 'text-rose-600' : 'text-slate-900') + stat('Productos', products);
+  $('saAccountCounter').textContent = `· ${stores.length}`;
+
+  const box = $('saAccountsList');
+  if (!list.length) {
+    box.innerHTML = `<div class="card px-4 py-12 text-center text-sm text-slate-400">${q ? `Ninguna tienda coincide con “${esc(q)}”.` : 'Aún no hay tiendas. Crea la primera con “Nueva tienda”.'}</div>`;
+  } else {
+    box.innerHTML = list.map((acc) => {
+      const isActive = acc.estado === 'ACTIVO';
+      const n = Number(acc.totalProductos) || 0;
+      return `
+      <article class="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">${esc(initials(acc.nombreTienda || acc.slug))}</span>
+          <div class="min-w-0">
+            <p class="truncate font-bold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
+            <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs sm:w-44 sm:justify-center">
+          <span class="rounded-full px-2.5 py-1 font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
+          <span class="font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+          <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="btn-dark h-9 px-3 text-xs">Administrar</button>
+          <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
+          <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
+          <div class="flex gap-2">
+            <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
+            <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+  }
+  $('saOwnAccount').innerHTML = own ? `
+    <div class="flex items-center gap-3">
+      <img src="${BRAND_LOGO}" alt="" class="h-10 w-10 rounded-full bg-white">
+      <div>
+        <p class="text-sm font-bold text-slate-900">Tu cuenta: ${esc(own.usuario)}</p>
+        <p class="text-xs text-slate-500">Super administrador · acceso a todas las tiendas</p>
+      </div>
+    </div>
+    <button onclick="openPasswordModal(${jsArg(own.idUsuario)}, ${jsArg(own.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar mi clave</button>` : '';
+  show('saOwnAccount', !!own);
   refreshIcons();
 }
 
@@ -2419,6 +2538,7 @@ async function handleCreateStore(e) {
       return;
     }
     ['saSlugInput', 'saStoreNameInput', 'saUserInput', 'saPassInput', 'saWhatsappInput'].forEach((id) => { $(id).value = ''; });
+    toggleCreateStore(false);
     await loadSuperAdminStores();
     showToast(`Tienda /${res.slug} creada.`, 'success');
   } catch (err) {

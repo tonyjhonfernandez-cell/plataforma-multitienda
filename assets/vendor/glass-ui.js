@@ -1,4 +1,4 @@
-/*! glass-ui (https://github.com/tonyjhonfernandez-cell/glass-ui) — copia fija de la versión 5b0d4aa.
+/*! glass-ui (https://github.com/tonyjhonfernandez-cell/glass-ui) — copia fija de la versión 1892bb9.
     No editar aquí: actualizar copiando de nuevo desde el repositorio glass-ui. */
 /**
  * Glass UI — Librería modular de Web Components (Vanilla JS + Shadow DOM)
@@ -4976,4 +4976,245 @@ if (!customElements.get('market-pill-nav')) {
   if (!customElements.get('artisan-curved-hero')) customElements.define('artisan-curved-hero', ArtisanCurvedHero);
   if (!customElements.get('artisan-variant-stepper')) customElements.define('artisan-variant-stepper', ArtisanVariantStepper);
   if (!customElements.get('artisan-checkout-bar')) customElements.define('artisan-checkout-bar', ArtisanCheckoutBar);
+})();
+
+/* #####################################################################
+ * DIVISIÓN ICON FOUNDRY — íconos SVG animados (SVG + CSS puro)
+ * <foundry-icon icon="carrier-bird" size="64" accent="#94A3B8" ink="#F3F4F6" duration="1.5">
+ * Atributos: icon, size (px), accent, ink, duration (s), label
+ * La animación se reproduce al pasar el ratón, al enfocar o al tocar.
+ * Evento: "icon-click" -> e.detail = { icon }
+ * ##################################################################### */
+(() => {
+  // Estilos base compartidos por todos los íconos de la fundición
+  const BASE_CSS = `
+    .stroke { fill: none; stroke: var(--si-ink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+    .stroke-md { stroke: var(--si-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .stroke-sm { fill: none; stroke: var(--si-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .accent-stroke-sm { fill: none; stroke: var(--si-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .fill-soft { fill: var(--si-accent); fill-opacity: 0.16; }
+    .fill-mid { fill: var(--si-accent); fill-opacity: 0.24; }
+    .fill-deep { fill: var(--si-accent); fill-opacity: 0.34; }
+    .paper-fill { fill: #FFFFFF; }
+    .accent-fill { fill: var(--si-accent); stroke: none; }
+    .ink-fill { fill: var(--si-ink); stroke: none; }
+    .white-fill { fill: #FFFFFF; stroke: none; }
+    .highlight-curve { fill: none; stroke: #FFFFFF; stroke-width: 2.4; stroke-linecap: round; opacity: 0.65; }
+  `;
+
+  // Registro de íconos: cada estilo aporta su CSS propio y su SVG interno.
+  // Las reglas animadas usan el prefijo ".play" (se activa en hover/focus/tap).
+  const ICONS = {
+    /* Estilo 01: carrier-bird — paloma mensajera con carta sellada */
+    'carrier-bird': {
+      css: `
+        .fill-beak { fill: var(--si-accent); fill-opacity: 0.88; }
+        .feather-detail { fill: none; stroke: var(--si-ink); stroke-width: 2; stroke-linecap: round; opacity: 0.42; }
+        .wind-line { fill: none; stroke: var(--si-accent); stroke-width: 2.3; stroke-linecap: round; opacity: 0.32; }
+
+        .cb-flight     { transform-origin: 50px 52px; }
+        .cb-wing-front { transform-origin: 51px 52px; }
+        .cb-wing-back  { transform-origin: 48px 48px; }
+        .cb-envelope   { transform-origin: 81.5px 40.5px; transform: rotate(-4deg); }
+
+        .play .cb-flight { animation: cb-bob var(--dur) cubic-bezier(0.42, 0, 0.25, 1) forwards; }
+        .play .cb-wing-front { animation: cb-flap-front calc(var(--dur) * 0.5) cubic-bezier(0.45, 0.05, 0.35, 0.95) 2; }
+        .play .cb-wing-back { animation: cb-flap-back calc(var(--dur) * 0.5) cubic-bezier(0.45, 0.05, 0.35, 0.95) calc(var(--dur) * 0.06) 2; }
+        .play .cb-envelope { animation: cb-env-swing var(--dur) ease-in-out forwards; }
+        .play .w1 { animation: cb-wind-glide calc(var(--dur) * 0.72) ease-out forwards; }
+        .play .w2 { animation: cb-wind-glide calc(var(--dur) * 0.72) ease-out calc(var(--dur) * 0.14) forwards; }
+        .play .w3 { animation: cb-wind-glide calc(var(--dur) * 0.72) ease-out calc(var(--dur) * 0.24) forwards; }
+
+        @keyframes cb-bob {
+          0%   { transform: translate(0px, 0px) rotate(0deg); }
+          25%  { transform: translate(2px, -5.5px) rotate(-3.5deg); }
+          50%  { transform: translate(0.5px, 1.5px) rotate(2deg); }
+          75%  { transform: translate(2px, -4.5px) rotate(-2.8deg); }
+          100% { transform: translate(0px, 0px) rotate(0deg); }
+        }
+        @keyframes cb-flap-front {
+          0%   { transform: rotate(0deg) scaleY(1); }
+          35%  { transform: rotate(10deg) scaleY(1.04); }
+          70%  { transform: rotate(-42deg) scaleY(0.84); }
+          100% { transform: rotate(0deg) scaleY(1); }
+        }
+        @keyframes cb-flap-back {
+          0%   { transform: rotate(0deg) scaleY(1); }
+          35%  { transform: rotate(14deg) scaleY(1.02); }
+          70%  { transform: rotate(-28deg) scaleY(0.86); }
+          100% { transform: rotate(0deg) scaleY(1); }
+        }
+        @keyframes cb-env-swing {
+          0%   { transform: rotate(-4deg); }
+          22%  { transform: rotate(11deg); }
+          48%  { transform: rotate(-13deg); }
+          72%  { transform: rotate(8deg); }
+          88%  { transform: rotate(-7deg); }
+          100% { transform: rotate(-4deg); }
+        }
+        @keyframes cb-wind-glide {
+          0%   { opacity: 0.25; transform: translateX(4px); }
+          45%  { opacity: 0.9;  transform: translateX(-4px); }
+          100% { opacity: 0.32; transform: translateX(-11px); }
+        }
+      `,
+      svg: `
+        <!-- Estelas sutiles de viento detrás de la cola -->
+        <g class="cb-wind">
+          <path class="wind-line w1" d="M 6 46 C 11 45.2, 16 45.5, 20 46.4"/>
+          <path class="wind-line w2" d="M 4 56 C 9 55.6, 13 55.8, 17 56.2"/>
+          <path class="wind-line w3" d="M 8 73 C 14 72.8, 20 71.8, 26 70"/>
+        </g>
+
+        <!-- Grupo de vuelo general (elevación boyante + leve cabeceo) -->
+        <g class="cb-flight">
+          <!-- Ala posterior -->
+          <g class="cb-wing-back">
+            <path class="fill-deep stroke" d="M 52 48 C 53 36, 49.5 24, 42.5 17.5 C 40.8 16, 38.2 17.4, 38.2 20.5 C 38.2 27, 39.2 35, 42.5 47 Z"/>
+            <path class="feather-detail" d="M 44 26 C 45 32, 46 38, 47 44"/>
+          </g>
+
+          <!-- Cuerpo, cabeza, pecho y cola en abanico -->
+          <g class="cb-body">
+            <path class="fill-beak stroke" d="M 72.5 36.2 L 82.8 39.5 L 72.2 42.2 C 72.8 40.2, 72.8 38.2, 72.5 36.2 Z"/>
+            <path class="fill-soft stroke" d="M 48 46.5 C 53.2 43.2, 56.2 37, 59.6 33.4 C 62.2 30.6, 66.8 29.8, 70.1 31.8 C 72.4 33.3, 73.3 35.8, 73 38.8 C 72.7 42.2, 70.2 45.2, 69.2 48.6 C 68.3 51.8, 68.4 57.2, 64.2 61.6 C 59 67.2, 48.8 68.8, 37.5 66.6 C 33 65.8, 29.2 64.2, 26.2 62.8 C 22.2 65.8, 17 68.6, 14 67.5 C 12.2 66.8, 13.2 64.2, 16.4 62.4 C 12.8 62.1, 10.2 60.8, 10.8 58.8 C 11.3 57, 14.5 56.8, 18.4 57.2 C 14.8 55.2, 13.2 52.8, 14.6 51.2 C 16.2 49.4, 20.8 51.4, 26.6 53.5 C 33.2 52.5, 41 49.8, 48 46.5 Z"/>
+            <path class="highlight-curve" d="M 62.8 50.5 C 62.8 56.8, 57.5 61.5, 49.5 62.6"/>
+            <circle class="ink-fill" cx="66.5" cy="36.8" r="2.3"/>
+            <circle class="white-fill" cx="67.2" cy="36.0" r="0.8"/>
+          </g>
+
+          <!-- Carta sellada suspendida del pico -->
+          <g class="cb-envelope">
+            <rect class="paper-fill stroke-md" x="72.5" y="41.5" width="22" height="15.5" rx="2.6"/>
+            <path class="fill-soft" d="M 74 55.5 L 83.5 49 L 93 55.5 Z"/>
+            <path class="stroke-sm" d="M 73.8 43 L 83.5 50.2 L 93.2 43"/>
+            <circle class="accent-fill" cx="83.5" cy="50.0" r="2.6"/>
+            <circle class="white-fill" cx="82.7" cy="49.2" r="0.65" opacity="0.85"/>
+          </g>
+
+          <!-- Ala primaria frontal -->
+          <g class="cb-wing-front">
+            <path class="fill-mid stroke" d="M 52.5 50.5 C 45.2 38.8, 34.5 28.5, 22 23.8 C 19.6 22.9, 18.8 25.8, 20.6 28.2 C 23.2 31.8, 27 34.2, 29 35.2 C 24.4 35.5, 21.8 37.3, 22.8 39.8 C 24.3 43.2, 28.8 44.4, 31.8 45 C 28.1 46, 26.5 48.1, 28.1 50.2 C 30.8 53.6, 37.8 55, 44.8 54.6 C 48.8 54.4, 51.6 53, 52.5 50.5 Z"/>
+            <path class="feather-detail" d="M 30.8 33.8 C 36.2 38.8, 41.5 43.8, 46.8 48.2"/>
+            <path class="feather-detail" d="M 33.2 44.2 C 38.2 46.6, 42.5 48.6, 46.8 50.2"/>
+            <path class="highlight-curve" d="M 46.5 43.5 C 41.2 36.5, 34 30.2, 26.2 26.8"/>
+          </g>
+        </g>
+      `
+    }
+  };
+
+  class FoundryIcon extends HTMLElement {
+    static get observedAttributes() {
+      return ['icon', 'size', 'accent', 'ink', 'duration', 'label'];
+    }
+
+    // Permite registrar nuevos estilos desde fuera: FoundryIcon.register('nombre', { css, svg })
+    static register(name, def) {
+      ICONS[name] = def;
+      document.querySelectorAll(`foundry-icon[icon="${name}"]`).forEach((el) => el._render());
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._playTimer = null;
+    }
+
+    connectedCallback() {
+      this._render();
+    }
+
+    disconnectedCallback() {
+      clearTimeout(this._playTimer);
+    }
+
+    attributeChangedCallback(name, oldVal, newVal) {
+      if (oldVal === newVal || !this.isConnected) return;
+      if (name === 'icon') this._render();
+      else this._syncVars();
+    }
+
+    get _durSec() {
+      const d = parseFloat(this.getAttribute('duration'));
+      return Number.isFinite(d) && d > 0 ? d : 1.5;
+    }
+
+    _syncVars() {
+      const size = parseFloat(this.getAttribute('size'));
+      this.style.setProperty('--size', `${Number.isFinite(size) && size > 0 ? size : 64}px`);
+      this.style.setProperty('--si-accent', this.getAttribute('accent') || '#94A3B8');
+      this.style.setProperty('--si-ink', this.getAttribute('ink') || '#F3F4F6');
+      this.style.setProperty('--dur', `${this._durSec}s`);
+      if (this._svg) {
+        this._svg.setAttribute('aria-label', this.getAttribute('label') || this.getAttribute('icon') || 'icono');
+      }
+    }
+
+    _play() {
+      if (!this._svg) return;
+      clearTimeout(this._playTimer);
+      this._svg.classList.remove('play');
+      void this._svg.getBoundingClientRect();
+      this._svg.classList.add('play');
+      // margen para animaciones con retardo y repeticiones
+      this._playTimer = setTimeout(() => this._svg.classList.remove('play'), this._durSec * 1000 + 400);
+    }
+
+    _render() {
+      const name = this.getAttribute('icon') || 'carrier-bird';
+      const def = ICONS[name] || ICONS['carrier-bird'];
+
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: inline-block;
+            vertical-align: middle;
+            line-height: 0;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            --size: 64px;
+            --si-accent: #94A3B8;
+            --si-ink: #F3F4F6;
+            --dur: 1.5s;
+          }
+          :host(:focus-visible) { outline: 2px solid var(--si-accent); outline-offset: 4px; border-radius: 12px; }
+          svg { display: block; overflow: visible; width: var(--size); height: var(--size); }
+          ${BASE_CSS}
+          ${def.css}
+          @media (prefers-reduced-motion: reduce) {
+            .play * { animation: none !important; }
+          }
+        </style>
+        <svg viewBox="0 0 100 100" role="img">${def.svg}</svg>
+      `;
+
+      this._svg = this.shadowRoot.querySelector('svg');
+      if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
+      this._syncVars();
+
+      if (!this._bound) {
+        this._bound = true;
+        this.addEventListener('mouseenter', () => this._play());
+        this.addEventListener('focus', () => this._play());
+        this.addEventListener('click', () => {
+          this._play();
+          this.dispatchEvent(new CustomEvent('icon-click', {
+            detail: { icon: this.getAttribute('icon') || 'carrier-bird' },
+            bubbles: true,
+            composed: true
+          }));
+        });
+        this.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.click();
+          }
+        });
+      }
+    }
+  }
+
+  if (!customElements.get('foundry-icon')) customElements.define('foundry-icon', FoundryIcon);
+  window.FoundryIcon = FoundryIcon;
 })();

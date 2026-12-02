@@ -1,32 +1,39 @@
 /* =============================================================================
    CATALOKO · Plantillas de tienda
-   Cada tienda elige una plantilla (y su variante) en "Apariencia y datos".
+   Cada tienda elige una plantilla (y su versión) en "Diseño".
    Se guarda en Config_Tiendas.Redes_JSON → redes.plantilla / redes.variante / redes.logo
    El Clásico es el diseño original y vive en app.js; aquí están las demás.
-   Los componentes de vidrio (glass-ui) se cargan solo cuando la plantilla los usa.
+   Las plantillas usan el lenguaje visual de glass-ui (assets/vendor/glass-ui.js),
+   que se carga solo cuando la plantilla lo necesita.
    ========================================================================== */
+
+const NEON_COLORS = { naranja: '#ff6a00', verde: '#10e58b', rojo: '#ff3b30', cian: '#22d3ee' };
 
 const PLANTILLAS = [
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
-  { id: 'boutique', name: 'Boutique', desc: 'Elegante, logo grande al centro', font: 'Playfair+Display:ital,wght@0,500;0,600;0,700;1,400' },
-  { id: 'vitrina', name: 'Vitrina Glass', desc: 'Tarjetas de cristal esmerilado', glass: true,
+  { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
+    variantes: [
+      { id: 'naranja', name: 'Naranja' },
+      { id: 'verde', name: 'Verde' },
+      { id: 'rojo', name: 'Rojo' },
+      { id: 'cian', name: 'Cian' },
+      { id: 'tienda', name: 'Mi color' }
+    ] },
+  { id: 'vitrina', name: 'Vitrina Glass', desc: 'Cristal esmerilado sobre tu portada', glass: true,
     variantes: [
       { id: 'claro', name: 'Claro', theme: 'light' },
       { id: 'calido', name: 'Cálido', theme: 'warm' },
       { id: 'oscuro', name: 'Oscuro', theme: 'dark' }
     ] },
-  { id: 'mercado', name: 'Mercado', desc: 'Lista rápida para pedir', font: 'Nunito:wght@600;700;800;900' },
-  { id: 'editorial', name: 'Editorial', desc: 'Letras grandes, estilo revista', font: 'Space+Grotesk:wght@400;500;700' },
-  { id: 'tactil', name: 'Táctil', desc: 'Botones con relieve, como un equipo', glass: true,
-    variantes: [
-      { id: 'claro', name: 'Cerámica', theme: 'light' },
-      { id: 'oscuro', name: 'Grafito', theme: 'dark' }
-    ] },
-  { id: 'artesanal', name: 'Artesanal', desc: 'Cálida, fotos en círculo', glass: true, font: 'Fraunces:opsz,wght@9..144,600;9..144,700' }
+  { id: 'artesanal', name: 'Artesanal', desc: 'Crema y café, fotos en círculo', glass: true, font: 'Fraunces:opsz,wght@9..144,600;9..144,700' },
+  { id: 'boutique', name: 'Boutique', desc: 'Elegante, portada a pantalla completa', font: 'Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,400&family=Jost:wght@400;500;600' },
+  { id: 'mercado', name: 'Mercado', desc: 'Colorida, lista rápida para pedir', glass: true, font: 'Nunito:wght@600;700;800;900' },
+  { id: 'editorial', name: 'Editorial', desc: 'Letras grandes, estilo revista', font: 'Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700' }
 ];
 
-// Estilos de vidrio de la versión anterior → Vitrina Glass
+// Nombres anteriores → plantillas actuales
 const LEGACY_VISTAS = { 'vidrio-claro': ['vitrina', 'claro'], 'vidrio-calido': ['vitrina', 'calido'], 'vidrio-oscuro': ['vitrina', 'oscuro'] };
+const LEGACY_TPL = { tactil: 'neon' };
 const LOGO_TAMANOS = [
   { id: 'normal', name: 'Normal' },
   { id: 'grande', name: 'Grande' },
@@ -39,32 +46,32 @@ const LOGO_FORMAS = [
 ];
 const FAV_CAT = '__favoritos__';
 const FAV_PREFIX = 'plat_fav_v1_';
-const TPL_BG = {
-  vitrina: { light: '#eef1f6', warm: '#f1e6d8', dark: '#0c1018' },
-  tactil: { light: '#e6e9ef', dark: '#17191e' },
-  artesanal: '#f5efe6'
-};
+const VITRINA_BG = { light: '#eef1f6', warm: '#efe3d3', dark: '#0b0e15' };
 
 /* ---------- Lectura de la configuración ---------- */
 
-/** Vista previa desde el panel: ?plantilla=boutique&variante=... (no se guarda). */
+/** Vista previa desde el panel: ?plantilla=neon&variante=verde (no se guarda). */
 function plantillaOverride() {
   const q = new URLSearchParams(window.location.search);
-  const id = q.get('plantilla');
+  const id = LEGACY_TPL[q.get('plantilla')] || q.get('plantilla');
   return id && PLANTILLAS.some((t) => t.id === id) ? { id, variante: q.get('variante') || '' } : null;
 }
 
 function resolvePlantilla(id, variante) {
-  const def = PLANTILLAS.find((t) => t.id === id) || PLANTILLAS[0];
+  const def = PLANTILLAS.find((t) => t.id === (LEGACY_TPL[id] || id)) || PLANTILLAS[0];
   const vars = def.variantes || null;
-  const v = vars ? (vars.find((x) => x.id === variante) || vars[0]) : null;
-  return { def, id: def.id, variante: v ? v.id : '', theme: v ? v.theme : '', dark: !!v && v.theme === 'dark' };
+  let v = vars ? vars.find((x) => x.id === variante) : null;
+  if (vars && !v) v = def.id === 'neon' && variante === 'oscuro' ? vars[0] : vars[0];
+  return { def, id: def.id, variante: v ? v.id : '', theme: v ? (v.theme || '') : '', dark: def.id === 'neon' || (!!v && v.theme === 'dark') };
 }
 
-/** Plantilla guardada por la tienda (con compatibilidad para los estilos de vidrio anteriores). */
+/** Plantilla guardada por la tienda (con compatibilidad para nombres anteriores). */
 function savedPlantilla(cfg) {
   const r = (cfg && cfg.redes) || {};
-  if (r.plantilla) return { id: r.plantilla, variante: r.variante || '' };
+  if (r.plantilla) {
+    const id = LEGACY_TPL[r.plantilla] || r.plantilla;
+    return { id, variante: r.plantilla === 'tactil' ? 'naranja' : (r.variante || '') };
+  }
   if (LEGACY_VISTAS[r.vista]) return { id: LEGACY_VISTAS[r.vista][0], variante: LEGACY_VISTAS[r.vista][1] };
   return { id: 'clasico', variante: '' };
 }
@@ -113,7 +120,7 @@ function loadTplFont(spec) {
   document.head.appendChild(link);
 }
 
-/** Estilos extra dentro de un componente con Shadow DOM (por ejemplo, ocultar calificaciones de ejemplo). */
+/** Estilos extra dentro de un componente con Shadow DOM (por ejemplo, ocultar datos de ejemplo del componente). */
 function patchShadow(el, css) {
   customElements.whenDefined(el.localName).then(() => {
     const root = el.shadowRoot;
@@ -123,6 +130,23 @@ function patchShadow(el, css) {
     s.textContent = css;
     root.appendChild(s);
   });
+}
+
+/* ---------- Colores ---------- */
+function mixHex(hex, target, amount) {
+  const a = hexToRgb(hex) || [0, 0, 0];
+  const b = hexToRgb(target) || [255, 255, 255];
+  return a.map((c, i) => Math.round(c + (b[i] - c) * amount));
+}
+const rgbCss = (rgb) => rgb.join(' ');
+const rgbHex = (rgb) => '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
+
+/** Color neón: los de glass-ui o el color de la tienda aclarado para que brille sobre fondo oscuro. */
+function neonColor(tpl, cfg) {
+  if (NEON_COLORS[tpl.variante]) return NEON_COLORS[tpl.variante];
+  const base = (cfg && cfg.colorPrimario) || '#ff6a00';
+  const lum = luminance(hexToRgb(base) || [0, 0, 0]);
+  return lum < 0.35 ? rgbHex(mixHex(base, '#ffffff', 0.38)) : base;
 }
 
 /* ---------- Aplicar la plantilla a la página ---------- */
@@ -142,15 +166,33 @@ function applyPlantilla(cfg) {
   if (tpl.def.glass) loadGlassUi().catch(() => {});
   if (tpl.id === 'vitrina') loadGlassKit().catch(() => {});
 
-  // Fondos propios de las plantillas de vidrio y relieve
-  const bg = tpl.id === 'artesanal' ? TPL_BG.artesanal : (TPL_BG[tpl.id] || {})[tpl.theme];
+  const bd = $('pageBackdrop');
+  let bg = '';
+  if (tpl.id === 'neon') {
+    const n = neonColor(tpl, cfg);
+    document.body.style.setProperty('--neon', rgbCss(hexToRgb(n)));
+    document.body.style.setProperty('--neon-hex', n);
+    bg = '#0d0d11';
+    bd.style.cssText = 'background:radial-gradient(70rem 40rem at 50% -10%, #1f1f27 0%, #0d0d11 60%);';
+  } else if (tpl.id === 'vitrina') {
+    bg = VITRINA_BG[tpl.theme] || VITRINA_BG.light;
+    bd.style.cssText = vitrinaBackdropCss(tpl.theme, cfg);
+  } else if (tpl.id === 'artesanal') {
+    bg = '#faf8f5';
+    bd.style.cssText = 'background:#faf8f5';
+  } else if (tpl.id === 'editorial') {
+    bg = '#f4f1ea';
+    bd.style.cssText = 'background:#f4f1ea';
+  } else if (tpl.id === 'boutique') {
+    bg = '#fbf9f6';
+    bd.style.cssText = 'background:#fbf9f6';
+  }
   if (bg) {
     document.body.style.backgroundColor = bg;
     document.body.classList.remove('bg-art');
-    $('pageBackdrop').style.cssText = tpl.id === 'vitrina' ? glassBackdropCss(tpl.theme) : `background:${bg}`;
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', tpl.dark ? bg : '#ffffff');
+  if (meta) meta.setAttribute('content', tpl.dark ? (bg || '#0d0d11') : '#ffffff');
   return tpl;
 }
 
@@ -159,41 +201,40 @@ function clearPlantilla() {
   const b = document.body.classList;
   [...b].forEach((c) => { if (/^(tpl-|logo-)/.test(c)) b.remove(c); });
   document.body.style.backgroundColor = '';
-  const extra = $('tplDock');
-  if (extra) extra.remove();
-  const icon = $('tplCartIcon');
-  if (icon) show(icon, false);
+  document.body.style.removeProperty('--neon');
+  document.body.style.removeProperty('--neon-hex');
+  ['tplDock', 'tplTopbar', 'arDetail'].forEach((id) => { const el = $(id); if (el) el.remove(); });
 }
 
-/** Fondo detrás del vidrio: manchas suaves con los colores de la tienda. */
-function glassBackdropCss(theme) {
+/** Fondo de Vitrina Glass: la portada de la tienda muy desenfocada + manchas con sus colores. */
+function vitrinaBackdropCss(theme, cfg) {
   const P = 'rgb(var(--primary)';
   const A = 'rgb(var(--accent)';
-  const base = TPL_BG.vitrina[theme] || TPL_BG.vitrina.light;
-  const k = theme === 'dark' ? [0.42, 0.3, 0.22] : [0.3, 0.24, 0.16];
-  return `background-color:${base};background-image:` +
-    `radial-gradient(40rem 32rem at 8% 0%, ${P} / ${k[0]}), transparent 70%),` +
-    `radial-gradient(36rem 30rem at 100% 18%, ${A} / ${k[1]}), transparent 70%),` +
-    `radial-gradient(44rem 34rem at 40% 100%, ${P} / ${k[2]}), transparent 70%);`;
+  const base = VITRINA_BG[theme] || VITRINA_BG.light;
+  const k = theme === 'dark' ? [0.5, 0.36, 0.28] : [0.34, 0.28, 0.2];
+  const orbs = `radial-gradient(42rem 34rem at 6% 0%, ${P} / ${k[0]}), transparent 70%),` +
+    `radial-gradient(38rem 30rem at 100% 16%, ${A} / ${k[1]}), transparent 70%),` +
+    `radial-gradient(46rem 36rem at 40% 100%, ${P} / ${k[2]}), transparent 70%)`;
+  return `background-color:${base};background-image:${orbs};`;
 }
 
 /* ---------- Logo ---------- */
 
 /** Logo de la tienda según tamaño y forma elegidos. place: header | hero | footer */
-function logoMarkup(cfg, place = 'header', { defaultForma = 'libre' } = {}) {
+function logoMarkup(cfg, place = 'header', { defaultForma = 'libre', px: fixedPx } = {}) {
   if (!cfg || !cfg.logoUrl) return '';
   const l = storeLogo(cfg);
   const shape = l.forma || defaultForma;
-  const px = place === 'hero'
-    ? { normal: 96, grande: 132, xl: 168 }[l.tamano]
-    : place === 'footer' ? 40 : { normal: 40, grande: 52, xl: 64 }[l.tamano];
+  const px = fixedPx || (place === 'hero'
+    ? { normal: 96, grande: 128, xl: 160 }[l.tamano]
+    : place === 'footer' ? 44 : { normal: 40, grande: 52, xl: 64 }[l.tamano]);
   const src = esc(imgUrl(cfg.logoUrl, Math.min(512, px * 3)));
   if (shape === 'libre') {
     return `<img src="${src}" alt="${esc(cfg.nombre)}" class="tpl-logo w-auto object-contain" style="height:${px}px;max-width:${px * 3.2}px" onerror="fallbackImg(this)">`;
   }
   const round = shape === 'circulo' ? 'rounded-full' : 'rounded-[22%]';
-  return `<span class="tpl-logo inline-flex shrink-0 items-center justify-center overflow-hidden ${round} bg-white ring-1 ring-black/5" style="width:${px}px;height:${px}px">
-      <img src="${src}" alt="${esc(cfg.nombre)}" class="h-full w-full object-contain p-[8%]" onerror="fallbackImg(this)">
+  return `<span class="tpl-logo inline-flex shrink-0 items-center justify-center overflow-hidden ${round} bg-white" style="width:${px}px;height:${px}px">
+      <img src="${src}" alt="${esc(cfg.nombre)}" class="h-full w-full object-cover" onerror="fallbackImg(this)">
     </span>`;
 }
 
@@ -231,6 +272,7 @@ function toggleFav(id) {
 const HEART_SVG = '<svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="var(--heart-fill, none)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 const PLUS_SVG = '<svg viewBox="0 0 24 24" class="h-4 w-4" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const MINUS_SVG = '<svg viewBox="0 0 24 24" class="h-4 w-4" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const ARROW_SVG = '<svg viewBox="0 0 24 24" class="h-4 w-4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function heartButton(p, cls = '') {
   const on = isFav(p.id);
@@ -241,7 +283,7 @@ function heartButton(p, cls = '') {
 /* ---------- Datos comunes ---------- */
 const cartQtyOf = (id) => (cartItems.find((i) => i.prodId === id) || {}).qty || 0;
 
-/** Suma o resta del pedido sin mensajes (para los botones − / +). */
+/** Suma o resta del pedido (para los botones − / +). */
 function tplStep(id, delta) {
   const item = cartItems.find((i) => i.prodId === id);
   if (item) item.qty += delta;
@@ -250,16 +292,26 @@ function tplStep(id, delta) {
   saveCart();
   updateCartBadge(delta > 0);
   renderStoreProducts();
+  if (delta > 0 && cartQtyOf(id) === 1) showToast('Agregado a tu pedido', 'success');
 }
+
+/** Nombre de categoría legible: "CUCHAREABLES ARTESANALES" → "Cuchareables artesanales". */
+function niceName(s) {
+  const t = String(s || '').trim();
+  if (t.length > 3 && t === t.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(t)) return t.charAt(0) + t.slice(1).toLowerCase();
+  return t;
+}
+const catName = (p) => niceName(getStoreCategoryName(p.idCat));
+const prodName = (p) => niceName(p.nombre);
 
 function tplCategoryItems() {
   const products = (storeData && storeData.productos) || [];
   const cats = ((storeData && storeData.categorias) || []).filter((c) => products.some((p) => p.idCat === c.id));
   const favCount = loadFavs().filter((id) => products.some((p) => p.id === id)).length;
-  const items = cats.length > 1 ? [{ id: 'all', name: 'Todos' }, ...cats.map((c) => ({ id: c.id, name: c.nombre }))] : [];
+  const items = cats.length > 1 ? [{ id: 'all', name: 'Todos', count: products.length }, ...cats.map((c) => ({ id: c.id, name: niceName(c.nombre), count: products.filter((p) => p.idCat === c.id).length }))] : [];
   if (favCount) {
-    if (!items.length) items.push({ id: 'all', name: 'Todos' });
-    items.push({ id: FAV_CAT, name: `Favoritos · ${favCount}` });
+    if (!items.length) items.push({ id: 'all', name: 'Todos', count: products.length });
+    items.push({ id: FAV_CAT, name: 'Favoritos', count: favCount });
   }
   if (!items.some((i) => i.id === selectedCatId)) selectedCatId = 'all';
   return items;
@@ -277,8 +329,24 @@ function tplFilteredProducts() {
     .sort((a, b) => Number(!!b.destacado) - Number(!!a.destacado));
 }
 
+/** Productos para portadas: marcados como destacados o con descuento; si no hay, los primeros con foto. */
+function featuredProducts(max = 6) {
+  const list = ((storeData && storeData.productos) || []).filter((p) => p.imagenes && p.imagenes[0]);
+  const pick = list.filter((p) => p.destacado || discountPct(p));
+  return (pick.length ? pick : list).slice(0, max);
+}
+
+/** Solo los que la tienda marcó como destacados o en oferta (para carruseles con ese título). */
+function flaggedProducts(max = 10) {
+  const list = ((storeData && storeData.productos) || []).filter((p) => p.imagenes && p.imagenes[0] && (p.destacado || discountPct(p)));
+  return {
+    list: list.slice(0, max),
+    title: list.length && list.every((p) => discountPct(p)) ? 'Ofertas' : 'Destacados'
+  };
+}
+
 function tplSetHeading(count) {
-  const name = selectedCatId === FAV_CAT ? 'Tus favoritos' : selectedCatId === 'all' ? 'Catálogo' : getStoreCategoryName(selectedCatId) || 'Catálogo';
+  const name = selectedCatId === FAV_CAT ? 'Tus favoritos' : selectedCatId === 'all' ? 'Catálogo' : niceName(getStoreCategoryName(selectedCatId)) || 'Catálogo';
   $('catalogTitle').textContent = searchTerm ? 'Resultados' : name;
   $('storeProductCount').textContent = `${count} producto${count === 1 ? '' : 's'}`;
 }
@@ -292,223 +360,157 @@ function tplEmpty() {
 }
 
 const firstImg = (p, w) => (p.imagenes && p.imagenes[0] ? esc(imgUrl(p.imagenes[0], w)) : '');
-const imgTag = (p, w, cls, idx) => (p.imagenes && p.imagenes[0]
-  ? `<img src="${firstImg(p, w)}" alt="${esc(p.nombre)}" ${idx < 4 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="fallbackImg(this)" class="${cls}">`
-  : `<span class="flex h-full w-full items-center justify-center text-xs font-medium opacity-50">Sin foto</span>`);
-const priceRow = (p, cls = '', stack = false) => {
-  const pct = discountPct(p);
-  return `<span class="tpl-price whitespace-nowrap ${cls}">${formatPEN(p.precio)}</span>${pct ? ` <span class="tpl-old whitespace-nowrap text-xs line-through opacity-60 ${stack ? 'block' : ''}">${formatPEN(p.precioAnterior)}</span>` : ''}`;
-};
+const imgTag = (p, w, cls, idx = 9, n = 0) => (p.imagenes && p.imagenes[n]
+  ? `<img src="${esc(imgUrl(p.imagenes[n], w))}" alt="${n ? '' : esc(prodName(p))}" ${idx < 4 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="fallbackImg(this)" class="${cls}">`
+  : `<span class="tpl-nophoto flex h-full w-full items-center justify-center text-xs font-medium">Sin foto</span>`);
+const oldPrice = (p, cls = '') => (discountPct(p) ? `<s class="tpl-old whitespace-nowrap ${cls}">${formatPEN(p.precioAnterior)}</s>` : '');
 
 function waLink(cfg, cls, label = 'Escribir por WhatsApp') {
   const phone = normalizeWhatsapp(cfg.whatsapp);
   return phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="${cls}">${label}</a>` : '';
 }
 
-/** Filtros de texto simples (los usan varias plantillas). */
-function tplTextTabs(itemCls, onCls) {
+function tplTextTabs(itemCls, onCls, withCount = false) {
   const items = tplCategoryItems();
   show('categorySection', items.length > 0);
   $('categoryChips').innerHTML = items.map((c) => `
-    <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="${itemCls} ${selectedCatId === c.id ? onCls : ''}">${esc(c.name)}</button>`).join('');
+    <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="${itemCls} ${selectedCatId === c.id ? onCls : ''}">${esc(c.name)}${withCount ? ` <span class="tpl-count">${c.count}</span>` : ''}</button>`).join('');
+}
+
+/** Cinta de texto en movimiento (Boutique y Editorial). */
+function tickerMarkup(parts, cls) {
+  const unit = parts.filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('<span aria-hidden="true" class="tk-sep">✦</span>');
+  return `<div class="tk ${cls}" aria-hidden="true"><div class="tk-track">${unit}<span aria-hidden="true" class="tk-sep">✦</span>${unit}<span aria-hidden="true" class="tk-sep">✦</span></div></div>`;
 }
 
 /* =============================================================================
-   BOUTIQUE · serif elegante, logo grande centrado sobre la portada
+   NEÓN · hardware oscuro de glass-ui: perillas estriadas, rejilla de puntos y luz neón
+   (glass-toggle, glass-hold-btn, glass-progress-btn y market-pill-nav dark-wave)
    ========================================================================== */
-const TplBoutique = {
+const TplNeon = {
   hero(cfg) {
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const total = (storeData.productos || []).length;
+    const cats = (storeData.categorias || []).filter((c) => (storeData.productos || []).some((p) => p.idCat === c.id)).length;
     $('heroContainer').innerHTML = `
-      <div class="bq-hero text-center">
-        <div class="bq-cover relative h-44 overflow-hidden rounded-[28px] sm:h-72">
-          ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
+      <section class="nx-hero">
+        <div class="nx-hero-copy">
+          <p class="nx-status"><span class="nx-led" aria-hidden="true"></span>Catálogo en línea</p>
+          <div class="mt-5 flex items-center gap-4">
+            ${logo ? `<div class="nx-ring shrink-0">${logo}</div>` : ''}
+            <h1 class="nx-title">${esc(cfg.nombre)}</h1>
+          </div>
+          ${cfg.slogan ? `<p class="nx-slogan">${esc(cfg.slogan)}</p>` : ''}
+          <dl class="nx-stats">
+            <div><dt>Productos</dt><dd>${total}</dd></div>
+            ${cats > 1 ? `<div><dt>Categorías</dt><dd>${cats}</dd></div>` : ''}
+            ${place ? `<div class="min-w-0"><dt>Ubicación</dt><dd class="truncate">${esc(place)}</dd></div>` : ''}
+          </dl>
+          <div class="mt-6 flex flex-wrap items-center gap-3">
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="nx-hold nx-hold-lg">
+              <span class="nx-hold-txt"><b>WhatsApp</b><small>Escríbenos</small></span>
+              <span class="nx-dots" aria-hidden="true"></span><span class="nx-knob" aria-hidden="true">${ARROW_SVG}</span></a>` : ''}
+            <a href="#catalogGridSection" class="nx-ghost">Ver catálogo</a>
+          </div>
         </div>
-        <div class="relative mx-auto -mt-14 flex max-w-2xl flex-col items-center px-4 sm:-mt-20">
-          ${logo ? `<div class="bq-logo">${logo}</div>` : '<div class="h-14 sm:h-20"></div>'}
-          <h1 class="font-tpl mt-4 text-4xl font-semibold leading-tight sm:text-6xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="font-tpl mt-2 text-lg italic opacity-80 sm:text-xl">${esc(cfg.slogan)}</p>` : ''}
-          ${place ? `<p class="mt-3 text-[11px] font-semibold uppercase tracking-[0.25em] opacity-60">${esc(place)}</p>` : ''}
-          ${waLink(cfg, 'bq-btn mt-5', 'Escribir por WhatsApp')}
-        </div>
-      </div>`;
+        ${cfg.bannerUrl ? `<div class="nx-screen"><img src="${esc(imgUrl(cfg.bannerUrl, 1400))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"></div>` : ''}
+      </section>
+      ${this.featured()}`;
   },
-  categories() { tplTextTabs('bq-tab', 'is-on'); },
-  products() {
-    const list = tplFilteredProducts();
-    tplSetHeading(list.length);
-    const grid = $('storeProductGrid');
-    grid.className = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4';
-    grid.innerHTML = list.length ? list.map((p, i) => {
-      const qty = cartQtyOf(p.id);
-      const pct = discountPct(p);
-      return `
-      <article class="bq-card group text-center">
-        <div class="relative">
-          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="block aspect-[4/5] w-full overflow-hidden rounded-[18px] bg-white" aria-label="Ver ${esc(p.nombre)}">
-            ${imgTag(p, 600, 'h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]', i)}
-          </button>
-          ${pct ? `<span class="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-semibold">-${pct}%</span>` : ''}
-          ${heartButton(p, 'absolute right-3 top-3')}
+  featured() {
+    const { list, title } = flaggedProducts(8);
+    if (list.length < 2) return '';
+    return `
+      <section class="mt-8">
+        <div class="nx-section-head"><h2>${title}</h2><span>${list.length}</span></div>
+        <div class="nx-rail no-scrollbar">${list.map((p) => `
+          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="nx-mini" aria-label="Ver ${esc(prodName(p))}">
+            <span class="nx-mini-img">${imgTag(p, 300, 'h-full w-full object-cover')}</span>
+            <span class="min-w-0 text-left"><span class="block truncate text-sm font-semibold text-white">${esc(prodName(p))}</span><span class="nx-digits text-sm">${formatPEN(p.precio)}</span></span>
+          </button>`).join('')}
         </div>
-        <h3 class="font-tpl mt-3 line-clamp-2 cursor-pointer text-base font-medium leading-snug sm:text-lg" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(p.nombre)}</h3>
-        <p class="mt-1 text-sm">${priceRow(p, 'font-semibold')}</p>
-        <button type="button" onclick="addToCartById(${jsArg(p.id)}, 1)" class="bq-add mt-3">${qty ? `En tu pedido · ${qty}` : 'Agregar'}</button>
-      </article>`;
-    }).join('') : tplEmpty();
-  }
-};
-
-/* =============================================================================
-   EDITORIAL · nombre enorme, bordes marcados, estilo revista
-   ========================================================================== */
-const TplEditorial = {
-  hero(cfg) {
-    const place = locationLabel(cfg);
-    const logo = logoMarkup(cfg, 'hero');
-    $('heroContainer').innerHTML = `
-      <div class="ed-hero">
-        ${logo ? `<div class="mb-4">${logo}</div>` : ''}
-        <h1 class="font-tpl break-words text-[clamp(2.75rem,12vw,7.5rem)] font-bold uppercase leading-[0.88] tracking-[-0.04em]">${esc(cfg.nombre)}</h1>
-        <div class="ed-rule mt-5 grid gap-3 pt-4 text-sm sm:grid-cols-3">
-          <p class="font-medium">${esc(cfg.slogan || 'Catálogo online')}</p>
-          <p class="opacity-70">${esc(place || 'Pedidos por WhatsApp')}</p>
-          <p class="sm:text-right">${waLink(cfg, 'font-bold underline decoration-2 underline-offset-4 hover:text-primary', 'Escribir por WhatsApp →')}</p>
-        </div>
-        ${cfg.bannerUrl ? `<div class="ed-banner mt-6 overflow-hidden"><img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="aspect-[16/7] max-h-[440px] w-full object-cover" onerror="this.parentNode.remove()"></div>` : ''}
-      </div>`;
+      </section>`;
   },
   categories() {
     const items = tplCategoryItems();
     show('categorySection', items.length > 0);
-    $('categoryChips').innerHTML = items.map((c, i) => `
-      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="ed-tab ${selectedCatId === c.id ? 'is-on' : ''}"><span class="opacity-50">${String(i + 1).padStart(2, '0')}</span> ${esc(c.name)}</button>`).join('');
+    $('categoryChips').innerHTML = items.length ? `<div class="nx-track" role="group" aria-label="Categorías">${items.map((c) => `
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="nx-seg ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.name)}<span class="nx-seg-n">${c.count}</span></button>`).join('')}</div>` : '';
   },
   products() {
     const list = tplFilteredProducts();
     tplSetHeading(list.length);
     const grid = $('storeProductGrid');
-    grid.className = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3';
+    grid.className = 'grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4';
     grid.innerHTML = list.length ? list.map((p, i) => {
       const qty = cartQtyOf(p.id);
       const pct = discountPct(p);
       return `
-      <article class="ed-card group flex flex-col">
-        <div class="relative">
-          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="ed-media block aspect-square w-full overflow-hidden bg-white" aria-label="Ver ${esc(p.nombre)}">
-            ${imgTag(p, 700, 'h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]', i)}
-          </button>
-          ${pct ? `<span class="absolute left-0 top-0 bg-primary px-2.5 py-1 text-xs font-bold text-on-primary">-${pct}%</span>` : ''}
-          ${heartButton(p, 'ed-heart absolute right-0 top-0')}
+      <article class="nx-card ${qty ? 'is-on' : ''}">
+        <div class="nx-media" onclick="openProductDetailModal(${jsArg(p.id)})">
+          ${imgTag(p, 500, 'h-full w-full object-cover transition duration-700 hover:scale-[1.04]', i)}
+          ${pct ? `<span class="nx-badge">-${pct}%</span>` : p.destacado ? '<span class="nx-badge">Top</span>' : ''}
+          ${heartButton(p, 'nx-heart')}
         </div>
-        <div class="flex flex-1 items-start justify-between gap-3 p-4">
-          <div class="min-w-0">
-            <p class="font-mono text-xs opacity-50">${String(i + 1).padStart(2, '0')}${getStoreCategoryName(p.idCat) ? ' / ' + esc(getStoreCategoryName(p.idCat)) : ''}</p>
-            <h3 class="font-tpl mt-1 cursor-pointer text-lg font-bold uppercase leading-tight tracking-tight" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(p.nombre)}</h3>
-          </div>
-          <p class="shrink-0 text-right">${priceRow(p, 'font-tpl block text-xl font-bold')}</p>
-        </div>
-        <button type="button" onclick="addToCartById(${jsArg(p.id)}, 1)" class="ed-add">${qty ? `En tu pedido (${qty}) · Agregar otro` : 'Agregar al pedido'} <span aria-hidden="true">+</span></button>
-      </article>`;
-    }).join('') : tplEmpty();
-  }
-};
-
-/* =============================================================================
-   MERCADO · logo grande a la izquierda, lista de filas con − / +
-   ========================================================================== */
-const TplMercado = {
-  hero(cfg) {
-    const place = locationLabel(cfg);
-    const forma = storeLogo(cfg).forma || 'redondeado';
-    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'redondeado' });
-    $('heroContainer').innerHTML = `
-      <div class="mk-hero overflow-hidden rounded-[28px] bg-white shadow-card">
-        <div class="mk-band relative h-24 sm:h-36">
-          ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
-        </div>
-        <div class="flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end sm:px-7 sm:pb-6">
-          ${logo ? `<div class="relative z-10 -mt-12 w-fit shrink-0 bg-white p-1.5 shadow-card sm:-mt-16 ${forma === 'circulo' ? 'rounded-full' : forma === 'libre' ? 'rounded-2xl' : 'rounded-[26%]'}">${logo}</div>` : ''}
-          <div class="min-w-0 flex-1 ${logo ? '' : 'pt-4'}">
-            <h1 class="font-tpl text-3xl font-black leading-tight tracking-tight text-slate-900 sm:text-4xl">${esc(cfg.nombre)}</h1>
-            ${cfg.slogan ? `<p class="mt-1 text-sm font-semibold text-slate-600 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
-            <div class="mt-3 flex flex-wrap gap-2 text-xs font-bold">
-              ${place ? `<span class="rounded-full bg-slate-100 px-3 py-1.5 text-slate-700">${esc(place)}</span>` : ''}
-              <span class="rounded-full bg-primary/10 px-3 py-1.5 text-primary">Pedidos por WhatsApp</span>
-            </div>
-          </div>
-          ${waLink(cfg, 'btn-primary shrink-0 rounded-2xl px-5 py-3 text-sm', 'Escribir por WhatsApp')}
-        </div>
-      </div>`;
-  },
-  categories() { tplTextTabs('mk-pill', 'is-on'); },
-  products() {
-    const list = tplFilteredProducts();
-    tplSetHeading(list.length);
-    const grid = $('storeProductGrid');
-    grid.className = 'grid grid-cols-1 gap-3 md:grid-cols-2';
-    grid.innerHTML = list.length ? list.map((p, i) => {
-      const qty = cartQtyOf(p.id);
-      const pct = discountPct(p);
-      return `
-      <article class="mk-row flex items-center gap-3 rounded-3xl bg-white p-2.5 pr-3 shadow-card">
-        <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:h-28 sm:w-28" aria-label="Ver ${esc(p.nombre)}">
-          ${imgTag(p, 300, 'h-full w-full object-cover', i)}
-          ${pct ? `<span class="absolute left-1.5 top-1.5 rounded-lg bg-accent px-1.5 py-0.5 text-[10px] font-extrabold text-on-accent">-${pct}%</span>` : ''}
-        </button>
-        <div class="min-w-0 flex-1 cursor-pointer" onclick="openProductDetailModal(${jsArg(p.id)})">
-          <h3 class="font-tpl line-clamp-2 text-[15px] font-extrabold leading-snug text-slate-900">${esc(p.nombre)}</h3>
-          ${p.descripcion ? `<p class="mt-0.5 line-clamp-1 text-xs text-slate-500">${esc(p.descripcion)}</p>` : ''}
-          <p class="mt-1.5 leading-tight text-slate-900">${priceRow(p, 'font-tpl text-base font-black', true)}</p>
-        </div>
-        <div class="flex shrink-0 flex-col items-end gap-2">
-          ${heartButton(p, 'mk-heart')}
+        <div class="flex flex-1 flex-col px-1 pt-3">
+          ${catName(p) ? `<p class="nx-micro truncate">${esc(catName(p))}</p>` : ''}
+          <h3 class="mt-1 line-clamp-2 cursor-pointer text-sm font-semibold leading-snug text-white sm:text-[15px]" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+          <p class="mt-auto pt-2"><span class="nx-digits text-lg">${formatPEN(p.precio)}</span> ${oldPrice(p, 'ml-1 text-xs text-white/40')}</p>
           ${qty ? `
-          <div class="mk-step" role="group" aria-label="Cantidad de ${esc(p.nombre)}">
+          <div class="nx-track nx-step mt-3" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
             <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
-            <span aria-live="polite">${qty}</span>
+            <span class="nx-lcd" aria-live="polite">${qty}</span>
             <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
-          </div>` : `<button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="btn-primary h-9 rounded-full px-4 text-xs font-extrabold">Agregar</button>`}
+          </div>` : `
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="nx-hold mt-3 w-full" aria-label="Agregar ${esc(prodName(p))} al pedido">
+            <span class="nx-hold-txt"><b>Agregar</b><small>Al pedido</small></span>
+            <span class="nx-dots" aria-hidden="true"></span><span class="nx-knob" aria-hidden="true">${PLUS_SVG}</span>
+          </button>`}
         </div>
       </article>`;
     }).join('') : tplEmpty();
-  }
+  },
+  dock: { variant: 'dark-wave' }
 };
 
 /* =============================================================================
-   VITRINA GLASS · glass-product-hero + glass-product-card (glass-ui)
+   VITRINA GLASS · glass-product-hero + glass-product-card + market-pill-nav
    ========================================================================== */
 const TplVitrina = {
   hero(cfg, tpl) {
-    const hero = $('heroContainer');
-    const list = (storeData.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
-    const featured = list.find((p) => p.destacado) || list.find((p) => discountPct(p)) || list[0];
     const place = locationLabel(cfg);
-    const logo = logoMarkup(cfg, 'hero');
-    hero.innerHTML = `
-      <div class="vt-head mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
-        ${logo ? `<div class="vt-logo shrink-0">${logo}</div>` : ''}
-        <div>
-          <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="vt-soft mt-2 max-w-xl text-base">${esc(cfg.slogan)}</p>` : ''}
-          <div class="vt-soft mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium">
-            ${place ? `<span>${esc(place)}</span>` : ''}
-            ${waLink(cfg, 'underline-offset-4 hover:underline')}
+    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
+    const featured = featuredProducts(1)[0];
+    $('heroContainer').innerHTML = `
+      ${cfg.bannerUrl ? `<div class="vt-cover" aria-hidden="true" style="background-image:url('${cssUrl(imgUrl(cfg.bannerUrl, 1200))}')"></div>` : ''}
+      <section class="vt-panel">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+          ${logo ? `<div class="vt-logo shrink-0">${logo}</div>` : ''}
+          <div class="min-w-0">
+            <p class="vt-kicker">Catálogo online</p>
+            <h1 class="vt-title">${esc(cfg.nombre)}</h1>
+            ${cfg.slogan ? `<p class="vt-soft mt-2 max-w-xl text-base">${esc(cfg.slogan)}</p>` : ''}
           </div>
         </div>
-      </div>
-      <div id="glassHeroSlot"></div>`;
+        <div class="mt-5 flex flex-wrap items-center gap-2">
+          ${place ? `<span class="vt-chip vt-chip-static">${esc(place)}</span>` : ''}
+          <span class="vt-chip vt-chip-static">${(storeData.productos || []).length} productos</span>
+          ${waLink(cfg, 'vt-cta', 'Escribir por WhatsApp')}
+        </div>
+      </section>
+      ${featured ? '<div id="glassHeroSlot" class="mt-6"></div>' : ''}`;
     if (!featured) return;
     const h = document.createElement('glass-product-hero');
-    const catName = getStoreCategoryName(featured.idCat);
-    const feats = [catName, featured.imagenes.length > 1 ? `${featured.imagenes.length} fotos` : '', 'Pedido por WhatsApp'].filter(Boolean);
+    const cat = catName(featured);
+    const feats = [cat, featured.imagenes.length > 1 ? `${featured.imagenes.length} fotos` : '', 'Pedido por WhatsApp'].filter(Boolean);
     Object.entries({
       theme: tpl.theme,
       'product-id': featured.id,
       badge: productBadge(featured) || 'Recomendado',
-      category: catName || 'Destacado',
-      title: featured.nombre,
+      category: cat || 'Destacado',
+      title: prodName(featured),
       description: featured.descripcion || '',
       features: feats.join('|'),
       price: featured.precio,
@@ -518,7 +520,12 @@ const TplVitrina = {
     }).forEach(([k, val]) => h.setAttribute(k, String(val ?? '')));
     $('glassHeroSlot').appendChild(h);
   },
-  categories() { tplTextTabs('vt-chip', 'is-on'); },
+  categories() {
+    const items = tplCategoryItems();
+    show('categorySection', items.length > 0);
+    $('categoryChips').innerHTML = items.length ? `<div class="vt-seg-wrap" role="group" aria-label="Categorías">${items.map((c) => `
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="vt-seg ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.name)}</button>`).join('')}</div>` : '';
+  },
   products(tpl) {
     const list = tplFilteredProducts();
     tplSetHeading(list.length);
@@ -531,17 +538,17 @@ const TplVitrina = {
       const card = document.createElement('glass-product-card');
       card.dataset.id = p.id;
       Object.entries({
-        name: p.nombre,
-        subtitle: getStoreCategoryName(p.idCat) || (p.descripcion || '').slice(0, 60),
+        name: prodName(p),
+        subtitle: catName(p) || (p.descripcion || '').slice(0, 60),
         price: formatPEN(p.precio),
         'old-price': discountPct(p) ? formatPEN(p.precioAnterior) : '',
         badge: productBadge(p),
         image: p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 640) : '',
         theme: tpl.theme,
-        cta: qty ? `Agregar (${qty})` : 'Agregar'
+        cta: qty ? `Agregar · ${qty}` : 'Agregar'
       }).forEach(([k, v]) => card.setAttribute(k, String(v ?? '')));
       card.tabIndex = 0;
-      card.setAttribute('aria-label', `${p.nombre}, ${formatPEN(p.precio)}. Enter para ver detalle`);
+      card.setAttribute('aria-label', `${prodName(p)}, ${formatPEN(p.precio)}. Enter para ver detalle`);
       grid.appendChild(card);
       patchShadow(card, ':host{cursor:pointer}');
       if (isFav(p.id)) {
@@ -554,136 +561,64 @@ const TplVitrina = {
         });
       }
     });
-  }
+  },
+  dock: { variant: 'light' }
 };
 
 // Eventos de las tarjetas de vidrio (el detalle del evento solo trae el título: usamos data-id)
 document.addEventListener('add-to-cart', (e) => {
   const el = e.target;
-  if (el && el.localName === 'glass-product-card' && el.dataset.id) {
-    addToCartById(el.dataset.id, 1);
-  }
+  if (el && el.localName === 'glass-product-card' && el.dataset.id) addToCartById(el.dataset.id, 1);
 });
 document.addEventListener('favorite', (e) => {
   const el = e.target;
-  if (el && el.localName === 'glass-product-card' && el.dataset.id) {
-    setFav(el.dataset.id, !!(e.detail && e.detail.active), { rerender: false });
-  }
+  if (el && el.localName === 'glass-product-card' && el.dataset.id) setFav(el.dataset.id, !!(e.detail && e.detail.active), { rerender: false });
 });
 document.addEventListener('click', (e) => {
   const card = e.target && e.target.closest && e.target.closest('glass-product-card');
   if (!card || !card.dataset.id) return;
-  // Clic en la tarjeta (no en sus botones) → abre el detalle
   const fromButton = e.composedPath().some((n) => n.localName === 'button');
   if (!fromButton) openTplDetail(card.dataset.id);
 });
 
-// Teclado: Enter sobre una tarjeta de vidrio o artesanal abre el detalle
-document.addEventListener('keydown', (e) => {
-  const el = e.target;
-  if (e.key !== 'Enter' || !el || !el.dataset || !el.dataset.id) return;
-  if (el.localName === 'glass-product-card' || el.localName === 'artisan-popout-card') {
-    e.preventDefault();
-    openTplDetail(el.dataset.id);
-  }
-});
-
 /* =============================================================================
-   TÁCTIL · relieve tipo equipo físico (lenguaje visual de glass-toggle)
-   ========================================================================== */
-const TplTactil = {
-  hero(cfg) {
-    const place = locationLabel(cfg);
-    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'redondeado' });
-    $('heroContainer').innerHTML = `
-      <div class="tc-panel flex flex-col items-start gap-5 p-5 sm:flex-row sm:items-center sm:p-7">
-        ${logo ? `<div class="tc-well shrink-0 p-2">${logo}</div>` : ''}
-        <div class="min-w-0 flex-1">
-          <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="tc-soft mt-1.5 text-sm sm:text-base">${esc(cfg.slogan)}</p>` : ''}
-          ${place ? `<p class="tc-soft mt-2 text-xs font-semibold uppercase tracking-[0.18em]">${esc(place)}</p>` : ''}
-        </div>
-        ${waLink(cfg, 'tc-key shrink-0 px-5 py-3 text-sm font-bold', 'WhatsApp')}
-      </div>`;
-  },
-  categories() {
-    const items = tplCategoryItems();
-    show('categorySection', items.length > 0);
-    $('categoryChips').innerHTML = items.length ? `<div class="tc-track">${items.map((c) => `
-      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="tc-seg ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.name)}</button>`).join('')}</div>` : '';
-  },
-  products() {
-    const list = tplFilteredProducts();
-    tplSetHeading(list.length);
-    const grid = $('storeProductGrid');
-    grid.className = 'grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4';
-    grid.innerHTML = list.length ? list.map((p, i) => {
-      const qty = cartQtyOf(p.id);
-      const pct = discountPct(p);
-      return `
-      <article class="tc-card flex flex-col p-2.5 sm:p-3">
-        <div class="relative">
-          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="tc-well block aspect-square w-full overflow-hidden" aria-label="Ver ${esc(p.nombre)}">
-            ${imgTag(p, 500, 'h-full w-full object-cover', i)}
-          </button>
-          ${pct ? `<span class="tc-badge absolute left-2 top-2">-${pct}%</span>` : ''}
-          ${heartButton(p, 'tc-heart absolute right-2 top-2')}
-        </div>
-        <h3 class="line-clamp-2 cursor-pointer px-1 pt-3 text-sm font-bold leading-snug" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(p.nombre)}</h3>
-        <div class="flex flex-1 flex-wrap items-end justify-between gap-2 px-1 pt-2">
-          <p class="whitespace-nowrap text-sm leading-tight"><span class="tc-digits block font-extrabold">${formatPEN(p.precio)}</span>${pct ? `<span class="tc-digits block text-xs line-through opacity-60">${formatPEN(p.precioAnterior)}</span>` : ''}</p>
-          ${qty ? `
-          <div class="tc-step" role="group" aria-label="Cantidad de ${esc(p.nombre)}">
-            <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
-            <span class="tc-digits" aria-live="polite">${qty}</span>
-            <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
-          </div>` : `<button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="tc-knob" aria-label="Agregar ${esc(p.nombre)} al pedido">${PLUS_SVG}</button>`}
-        </div>
-      </article>`;
-    }).join('') : tplEmpty();
-  },
-  /** Botón de pedido con relieve (market-tactile-icon) en la cabecera. */
-  chrome(tpl) {
-    const btn = $('headerCartBtn');
-    let icon = $('tplCartIcon');
-    if (!icon) {
-      icon = document.createElement('market-tactile-icon');
-      icon.id = 'tplCartIcon';
-      icon.setAttribute('size', '44');
-      icon.setAttribute('role', 'button');
-      icon.setAttribute('aria-label', 'Ver mi pedido');
-      icon.addEventListener('market-click', openCartDrawer);
-      btn.after(icon);
-    }
-    icon.setAttribute('housing', tpl.dark ? 'dark' : 'light');
-    icon.setAttribute('count', String(cartTotals().qty));
-  }
-};
-
-/* =============================================================================
-   ARTESANAL · componentes artisan-* de glass-ui (fotos en círculo, tonos cálidos)
+   ARTESANAL · División Artisan de glass-ui (crema, espresso y caramelo)
    ========================================================================== */
 const ARTISAN_PATCH = {
-  pills: '.pill svg{display:none}.pill.is-active{background:rgb(var(--primary));color:rgb(var(--on-primary))}.pill:focus-visible{outline:2px solid rgb(var(--primary));outline-offset:2px}',
-  card: '.rating-pill,.meta{display:none!important}.add-btn{background:rgb(var(--primary))!important;color:rgb(var(--on-primary))!important}.card.is-selected{outline:none}',
-  bar: '.buy-btn{background:rgb(var(--primary))!important;color:rgb(var(--on-primary))!important}.badge{background:rgb(var(--accent))!important;color:rgb(var(--on-accent))!important}'
+  pills: '.pill:focus-visible{outline:2px solid #C8996B;outline-offset:2px}',
+  card: '.rating-pill,.meta,.upload-hint,.placeholder svg,.placeholder span{display:none!important}.title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal!important;overflow:hidden}',
+  stepper: '.sizes-row,.label:has(+ .sizes-row),.meta-line{display:none!important}.bottom-row{justify-content:flex-end!important}',
+  hero: '.back-btn{cursor:pointer}.upload-overlay,.placeholder svg,.placeholder span{display:none!important}'
 };
+
+/** Ícono de glass-ui para cada categoría (según palabras del nombre). */
+function artisanIcon(name) {
+  const n = String(name || '').toLowerCase();
+  if (/todo/.test(n)) return 'grid';
+  if (/vino|licor|bebida|jugo|cerveza|trago|copa|uvachado|pisco/.test(n)) return 'glass';
+  if (/caf|t[eé]\b|infusi|taza|chocolate caliente/.test(n)) return 'cup';
+  if (/natural|verde|planta|org[aá]nic|hierba|ensalada/.test(n)) return 'leaf';
+  if (/perfume|crema|aceite|miel|salsa|esencia/.test(n)) return 'drop';
+  return 'cup';
+}
 
 const TplArtesanal = {
   hero(cfg) {
     const place = locationLabel(cfg);
-    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
+    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: 112 });
     $('heroContainer').innerHTML = `
-      <div class="ar-hero relative overflow-hidden">
-        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()"><div class="absolute inset-0 bg-gradient-to-t from-[#3b2a1c]/80 via-[#3b2a1c]/30 to-transparent"></div>` : ''}
-        <div class="relative flex flex-col items-center px-6 pb-14 pt-8 text-center sm:pb-20 sm:pt-12 ${cfg.bannerUrl ? 'text-white' : ''}">
-          ${logo ? `<div class="ar-logo mb-4">${logo}</div>` : ''}
-          <h1 class="font-tpl text-4xl font-bold leading-tight sm:text-6xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
-          ${place ? `<p class="mt-3 text-xs font-semibold uppercase tracking-[0.2em] opacity-75">${esc(place)}</p>` : ''}
+      <section class="ar-hero">
+        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="ar-hero-img" onerror="this.remove()">` : ''}
+        <div class="ar-hero-shade"></div>
+        <div class="relative px-6 pb-20 pt-8 text-center text-white sm:pb-24 sm:pt-12">
+          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-white/70">Bienvenido a</p>
+          <h1 class="font-tpl mt-2 text-4xl font-bold leading-[1.05] sm:text-6xl">${esc(cfg.nombre)}</h1>
+          ${cfg.slogan ? `<p class="mx-auto mt-3 max-w-md text-sm text-white/80 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          ${place ? `<p class="mt-3 text-xs font-medium text-white/60">${esc(place)}</p>` : ''}
         </div>
-      </div>
-      <div class="relative z-10 mx-auto -mt-7 max-w-xl px-2"><artisan-search-bar id="arSearch" placeholder="Buscar en ${esc(cfg.nombre)}"></artisan-search-bar></div>`;
+      </section>
+      ${logo ? `<div class="ar-logo">${logo}</div>` : '<div class="h-6"></div>'}
+      <div class="relative z-10 mx-auto mt-4 max-w-xl"><artisan-search-bar id="arSearch" placeholder="Buscar en ${esc(cfg.nombre)}"></artisan-search-bar></div>`;
     const sb = $('arSearch');
     if (searchTerm) sb.setAttribute('value', searchTerm);
     sb.addEventListener('search-change', (e) => handleSearchInput((e.detail && e.detail.query) || ''));
@@ -694,10 +629,9 @@ const TplArtesanal = {
     const box = $('categoryChips');
     box.textContent = '';
     if (!items.length) return;
-    // artisan-category-pills trabaja con nombres: guardamos nombre → id
     const pills = document.createElement('artisan-category-pills');
     const label = (c) => c.name.replace(/[|:]/g, ' ');
-    pills.setAttribute('items', items.map((c) => `${label(c)}:grid`).join('|'));
+    pills.setAttribute('items', items.map((c) => `${label(c)}:${c.id === FAV_CAT ? 'leaf' : artisanIcon(c.id === 'all' ? 'todos' : c.name)}`).join('|'));
     const current = items.find((c) => c.id === selectedCatId) || items[0];
     pills.setAttribute('active', label(current));
     pills.addEventListener('category-change', (e) => {
@@ -711,7 +645,7 @@ const TplArtesanal = {
     const list = tplFilteredProducts();
     tplSetHeading(list.length);
     const grid = $('storeProductGrid');
-    grid.className = 'ar-grid grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4';
+    grid.className = 'ar-grid grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4';
     if (!list.length) { grid.innerHTML = tplEmpty(); return; }
     grid.textContent = '';
     list.forEach((p) => {
@@ -720,39 +654,82 @@ const TplArtesanal = {
       const card = document.createElement('artisan-popout-card');
       Object.entries({
         'item-id': p.id,
-        name: p.nombre,
+        name: prodName(p),
         price: p.precio,
-        src: p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 400) : '',
+        src: p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 420) : '',
         fit: 'circle'
       }).forEach(([k, v]) => card.setAttribute(k, String(v ?? '')));
       if (cartQtyOf(p.id)) card.setAttribute('selected', '');
       card.dataset.id = p.id;
       card.tabIndex = 0;
-      card.setAttribute('aria-label', `${p.nombre}, ${formatPEN(p.precio)}. Enter para ver detalle`);
-      wrap.innerHTML = heartButton(p, 'ar-heart absolute right-1 top-1 z-10');
-      wrap.prepend(card);
+      card.setAttribute('aria-label', `${prodName(p)}, ${formatPEN(p.precio)}. Enter para ver detalle`);
+      wrap.appendChild(card);
+      const q = cartQtyOf(p.id);
+      wrap.insertAdjacentHTML('beforeend', `${heartButton(p, 'ar-heart')}${q ? `<span class="ar-qty" aria-label="${q} en tu pedido">${q}</span>` : ''}`);
       grid.appendChild(wrap);
       patchShadow(card, ARTISAN_PATCH.card);
     });
   },
-  chrome() {
-    let dock = $('tplDock');
-    if (!dock) {
-      dock = document.createElement('div');
-      dock.id = 'tplDock';
-      dock.className = 'fixed inset-x-0 bottom-0 z-40 px-4 pb-safe pt-3';
-      dock.innerHTML = '<div class="mx-auto max-w-md"><artisan-checkout-bar id="arBar"></artisan-checkout-bar></div>';
-      document.body.appendChild(dock);
-      const bar = $('arBar');
-      bar.addEventListener('bag-click', openCartDrawer);
-      bar.addEventListener('buy-now', openCartDrawer);
-      patchShadow(bar, ARTISAN_PATCH.bar);
-    }
-    const { qty, total } = cartTotals();
-    show(dock, qty > 0);
-    $('arBar').setAttribute('count', String(qty));
-    $('arBar').setAttribute('label', `Ver pedido · ${formatPEN(total)}`);
-    return qty > 0;
+  /** Detalle a pantalla completa con artisan-curved-hero + artisan-variant-stepper + artisan-checkout-bar. */
+  detail(id) {
+    const p = ((storeData && storeData.productos) || []).find((x) => x.id === id);
+    if (!p) return;
+    let box = $('arDetail');
+    if (box) box.remove();
+    box = document.createElement('div');
+    box.id = 'arDetail';
+    box.className = 'ar-detail';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', prodName(p));
+    box.innerHTML = `
+      <div class="ar-sheet">
+        <artisan-curved-hero id="arHero" fit="circle" alt="${esc(prodName(p))}" ${isFav(p.id) ? 'favorite' : ''}></artisan-curved-hero>
+        <div class="px-5 pb-5 sm:px-7">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              ${catName(p) ? `<p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#8B8178]">${esc(catName(p))}</p>` : ''}
+              <h2 class="font-tpl mt-1 text-2xl font-bold leading-tight text-[#1C1612]">${esc(prodName(p))}</h2>
+            </div>
+            <p class="shrink-0 text-right"><span class="font-tpl block text-2xl font-bold text-[#1C1612]">${formatPEN(p.precio)}</span>${oldPrice(p, 'text-xs text-[#8B8178]')}</p>
+          </div>
+          ${(p.imagenes || []).length > 1 ? `<div class="no-scrollbar mt-4 flex gap-2 overflow-x-auto">${p.imagenes.map((u, i) => `<button type="button" class="ar-thumb ${i ? '' : 'is-on'}" data-src="${esc(imgUrl(u, 700))}" aria-label="Foto ${i + 1}"><img src="${esc(imgUrl(u, 160))}" alt="" class="h-full w-full object-cover"></button>`).join('')}</div>` : ''}
+          <artisan-variant-stepper id="arStepper" class="mt-5 block" qty="1"></artisan-variant-stepper>
+          <artisan-checkout-bar id="arDetailBar" class="mt-5 block"></artisan-checkout-bar>
+        </div>
+      </div>`;
+    document.body.appendChild(box);
+    lockScroll(true);
+    const hero = $('arHero');
+    hero.setAttribute('src', p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 700) : '');
+    patchShadow(hero, ARTISAN_PATCH.hero);
+    const stepper = $('arStepper');
+    stepper.setAttribute('about', p.descripcion || 'Pídelo por WhatsApp y coordina la entrega con la tienda.');
+    patchShadow(stepper, ARTISAN_PATCH.stepper);
+    let qty = 1;
+    const bar = $('arDetailBar');
+    const sync = () => {
+      bar.setAttribute('count', String(cartTotals().qty));
+      bar.setAttribute('label', `Agregar · ${formatPEN(Number(p.precio) * qty)}`);
+    };
+    sync();
+    stepper.addEventListener('qty-change', (e) => { qty = Math.max(1, Number(e.detail && e.detail.qty) || 1); sync(); });
+    bar.addEventListener('buy-now', () => { addToCartById(p.id, qty); TplArtesanal.closeDetail(); });
+    bar.addEventListener('bag-click', () => { TplArtesanal.closeDetail(); openCartDrawer(); });
+    hero.addEventListener('back-click', () => TplArtesanal.closeDetail());
+    hero.addEventListener('favorite-toggle', (e) => setFav(p.id, !!(e.detail && e.detail.active)));
+    box.querySelectorAll('.ar-thumb').forEach((t) => t.addEventListener('click', () => {
+      hero.setAttribute('src', t.dataset.src);
+      box.querySelectorAll('.ar-thumb').forEach((x) => x.classList.toggle('is-on', x === t));
+    }));
+    box.addEventListener('click', (e) => { if (e.target === box) TplArtesanal.closeDetail(); });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') TplArtesanal.closeDetail(); });
+    setTimeout(() => { const btn = hero.shadowRoot && hero.shadowRoot.querySelector('.back-btn'); if (btn) btn.focus(); }, 60);
+  },
+  closeDetail() {
+    const box = $('arDetail');
+    if (box) box.remove();
+    lockScroll(false);
   }
 };
 
@@ -763,37 +740,342 @@ document.addEventListener('card-select', (e) => {
   if (e.target && e.target.localName === 'artisan-popout-card' && e.detail && e.detail.id && !e.detail.silent) openTplDetail(e.detail.id);
 });
 
+/* =============================================================================
+   BOUTIQUE · portada a pantalla completa, serif Bodoni, selección destacada
+   ========================================================================== */
+const TplBoutique = {
+  hero(cfg) {
+    const place = locationLabel(cfg);
+    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: 92 });
+    const pick = featuredProducts(1)[0];
+    const cover = cfg.bannerUrl ? imgUrl(cfg.bannerUrl, 1800) : (pick ? imgUrl(pick.imagenes[0], 1400) : '');
+    $('heroContainer').innerHTML = `
+      <section class="bq-hero ${cover ? '' : 'is-plain'}">
+        ${cover ? `<img src="${esc(cover)}" alt="" class="bq-hero-img" onerror="this.remove()">` : ''}
+        <div class="bq-hero-shade"></div>
+        <div class="relative flex min-h-[inherit] flex-col items-center justify-end px-6 pb-12 text-center text-white sm:pb-16">
+          ${logo ? `<div class="bq-logo mb-5">${logo}</div>` : ''}
+          <p class="bq-eyebrow">${esc(place || 'Catálogo online')}</p>
+          <h1 class="font-tpl mt-3 text-[2.6rem] font-medium leading-[1.02] sm:text-7xl">${esc(cfg.nombre)}</h1>
+          ${cfg.slogan ? `<p class="font-tpl mt-3 max-w-lg text-lg italic text-white/85 sm:text-xl">${esc(cfg.slogan)}</p>` : ''}
+          <div class="mt-7 flex flex-wrap justify-center gap-3">
+            <a href="#catalogGridSection" class="bq-btn bq-btn-light">Ver colección</a>
+            ${waLink(cfg, 'bq-btn bq-btn-line', 'WhatsApp')}
+          </div>
+        </div>
+      </section>
+      ${this.selection()}`;
+  },
+  selection() {
+    const p = featuredProducts(1)[0];
+    if (!p || ((storeData && storeData.productos) || []).length < 3) return '';
+    return `
+      <section class="bq-select">
+        <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="bq-select-img" aria-label="Ver ${esc(prodName(p))}">${imgTag(p, 900, 'h-full w-full object-cover')}</button>
+        <div class="bq-select-copy">
+          <p class="bq-eyebrow text-[#8a7d6c]">Nuestra selección</p>
+          <h2 class="font-tpl mt-3 text-3xl font-medium leading-tight text-[#1d1a16] sm:text-5xl">${esc(prodName(p))}</h2>
+          ${p.descripcion ? `<p class="mt-4 line-clamp-4 whitespace-pre-line text-[15px] leading-relaxed text-[#5c5348]">${esc(p.descripcion)}</p>` : ''}
+          <p class="mt-5 text-lg font-medium text-[#1d1a16]">${formatPEN(p.precio)} ${oldPrice(p, 'ml-2 text-sm text-[#8a7d6c]')}</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button type="button" onclick="addToCartById(${jsArg(p.id)}, 1)" class="bq-btn bq-btn-dark">Agregar a la bolsa</button>
+            <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="bq-link">Ver detalle</button>
+          </div>
+        </div>
+      </section>`;
+  },
+  categories() {
+    const items = tplCategoryItems();
+    show('categorySection', items.length > 0);
+    $('categoryChips').innerHTML = items.map((c, i) => `
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="bq-tab ${selectedCatId === c.id ? 'is-on' : ''}"><sup>${String(i + 1).padStart(2, '0')}</sup>${esc(c.name)}</button>`).join('');
+  },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    const grid = $('storeProductGrid');
+    grid.className = 'grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const two = p.imagenes && p.imagenes[1];
+      return `
+      <article class="bq-card group">
+        <div class="relative">
+          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="bq-media ${two ? 'has-two' : ''}" aria-label="Ver ${esc(prodName(p))}">
+            ${imgTag(p, 640, 'bq-img-a h-full w-full object-cover', i)}
+            ${two ? imgTag(p, 640, 'bq-img-b h-full w-full object-cover', 9, 1) : ''}
+          </button>
+          ${pct ? `<span class="bq-tag">−${pct}%</span>` : p.destacado ? '<span class="bq-tag">Favorito de la casa</span>' : ''}
+          ${heartButton(p, 'bq-heart')}
+          <button type="button" onclick="addToCartById(${jsArg(p.id)}, 1)" class="bq-quick">${qty ? `Añadir otro · ${qty}` : 'Agregar a la bolsa'}</button>
+        </div>
+        <div class="mt-3 text-center">
+          ${catName(p) ? `<p class="bq-eyebrow truncate text-[10px] !tracking-[0.16em] text-[#8a7d6c]">${esc(catName(p))}</p>` : ''}
+          <h3 class="font-tpl mt-1 line-clamp-2 cursor-pointer text-[17px] font-medium leading-snug text-[#1d1a16] sm:text-lg" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+          <p class="mt-1 text-sm text-[#1d1a16]">${formatPEN(p.precio)} ${oldPrice(p, 'ml-1 text-xs text-[#8a7d6c]')}</p>
+          ${qty ? `<p class="mt-1 text-[11px] font-medium uppercase tracking-[0.14em] text-[#8a7d6c]">En tu bolsa · ${qty}</p>` : ''}
+        </div>
+      </article>`;
+    }).join('') : tplEmpty();
+  },
+  topbar(cfg) {
+    return tickerMarkup([cfg.slogan || cfg.nombre, 'Pedidos por WhatsApp', locationLabel(cfg)], 'bq-ticker');
+  }
+};
+
+/* =============================================================================
+   MERCADO · colorida y rápida: destacados en carrusel, lista con − / + y market-pill-nav
+   ========================================================================== */
+const TplMercado = {
+  hero(cfg) {
+    const place = locationLabel(cfg);
+    const forma = storeLogo(cfg).forma || 'redondeado';
+    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'redondeado', px: { normal: 88, grande: 108, xl: 128 }[storeLogo(cfg).tamano] });
+    const { list: offers, title: offersTitle } = flaggedProducts(10);
+    $('heroContainer').innerHTML = `
+      <section class="mk-hero">
+        <div class="mk-band">
+          ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
+        </div>
+        <div class="relative flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end sm:px-7 sm:pb-6">
+          ${logo ? `<div class="mk-logo ${forma === 'circulo' ? 'rounded-full' : 'rounded-[28%]'}">${logo}</div>` : ''}
+          <div class="min-w-0 flex-1 ${logo ? '' : 'pt-5'}">
+            <h1 class="font-tpl text-[1.9rem] font-black leading-tight tracking-tight text-slate-900 sm:text-4xl">${esc(cfg.nombre)}</h1>
+            ${cfg.slogan ? `<p class="mt-1 text-sm font-semibold text-slate-600 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+            <div class="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
+              ${place ? `<span class="mk-info">${esc(place)}</span>` : ''}
+              <span class="mk-info mk-info-p">Pedidos por WhatsApp</span>
+            </div>
+          </div>
+          ${waLink(cfg, 'mk-wa', 'Escribir por WhatsApp')}
+        </div>
+      </section>
+      ${offers.length >= 2 ? `
+      <section class="mt-7">
+        <div class="mb-3 flex items-end justify-between"><h2 class="font-tpl text-xl font-black text-slate-900">${offersTitle}</h2><span class="text-xs font-bold text-slate-500">Desliza</span></div>
+        <div class="mk-rail no-scrollbar">${offers.map((p) => `
+          <article class="mk-tile">
+            <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="block aspect-square w-full overflow-hidden rounded-2xl bg-slate-100" aria-label="Ver ${esc(prodName(p))}">${imgTag(p, 360, 'h-full w-full object-cover')}</button>
+            <p class="mt-2 line-clamp-2 text-[13px] font-extrabold leading-snug text-slate-900">${esc(prodName(p))}</p>
+            <div class="mt-1 flex items-center justify-between gap-2">
+              <span class="font-tpl text-base font-black text-slate-900">${formatPEN(p.precio)}</span>
+              <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="mk-plus" aria-label="Agregar ${esc(prodName(p))}">${PLUS_SVG}</button>
+            </div>
+          </article>`).join('')}
+        </div>
+      </section>` : ''}`;
+  },
+  categories() { tplTextTabs('mk-pill', 'is-on', true); },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    const grid = $('storeProductGrid');
+    grid.className = 'grid grid-cols-1 gap-3 md:grid-cols-2';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      return `
+      <article class="mk-row ${qty ? 'is-on' : ''}">
+        <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="relative h-[104px] w-[104px] shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:h-28 sm:w-28" aria-label="Ver ${esc(prodName(p))}">
+          ${imgTag(p, 300, 'h-full w-full object-cover', i)}
+          ${pct ? `<span class="absolute left-1.5 top-1.5 rounded-lg bg-accent px-1.5 py-0.5 text-[10px] font-black text-on-accent">-${pct}%</span>` : ''}
+        </button>
+        <div class="flex min-w-0 flex-1 flex-col self-stretch py-0.5">
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="font-tpl line-clamp-2 cursor-pointer text-[15px] font-extrabold leading-snug text-slate-900" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+            ${heartButton(p, 'mk-heart shrink-0')}
+          </div>
+          ${p.descripcion ? `<p class="mt-0.5 line-clamp-1 text-xs font-semibold text-slate-500">${esc(p.descripcion.split('\n')[0])}</p>` : ''}
+          <div class="mt-auto flex items-end justify-between gap-2 pt-2">
+            <p class="leading-tight"><span class="font-tpl block text-lg font-black text-slate-900">${formatPEN(p.precio)}</span>${oldPrice(p, 'block text-xs text-slate-400')}</p>
+            ${qty ? `
+            <div class="mk-step" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
+              <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+              <span aria-live="polite">${qty}</span>
+              <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+            </div>` : `<button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" class="mk-add">${PLUS_SVG}<span>Agregar</span></button>`}
+          </div>
+        </div>
+      </article>`;
+    }).join('') : tplEmpty();
+  },
+  dock: { variant: 'vibrant' }
+};
+
+/* =============================================================================
+   EDITORIAL · estilo revista: nombre gigante, cinta en movimiento, numeración y bordes
+   ========================================================================== */
+const TplEditorial = {
+  hero(cfg) {
+    const place = locationLabel(cfg);
+    const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: { normal: 72, grande: 96, xl: 120 }[storeLogo(cfg).tamano] });
+    const total = (storeData.productos || []).length;
+    const d = new Date();
+    const fecha = d.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' });
+    $('heroContainer').innerHTML = `
+      <section class="ed-hero">
+        <div class="ed-meta"><span>Catálogo · ${esc(fecha)}</span><span>${total} productos</span></div>
+        <div class="mt-5 flex flex-col items-start gap-4 sm:flex-row">
+          ${logo ? `<div class="shrink-0">${logo}</div>` : ''}
+          <h1 class="ed-title">${esc(cfg.nombre)}</h1>
+        </div>
+        <div class="ed-rule mt-6 grid gap-4 pt-4 text-sm sm:grid-cols-3">
+          <p class="text-base font-medium leading-snug">${esc(cfg.slogan || 'Catálogo online con pedidos por WhatsApp.')}</p>
+          <p class="ed-mono">${esc(place || 'Pedidos por WhatsApp')}</p>
+          <p class="sm:text-right">${waLink(cfg, 'ed-cta', 'Escribir por WhatsApp →')}</p>
+        </div>
+        ${cfg.bannerUrl ? `<figure class="ed-banner mt-6"><img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"><figcaption>Fig. 01 — ${esc(cfg.nombre)}</figcaption></figure>` : ''}
+      </section>
+      ${tickerMarkup([cfg.nombre, ...((storeData.categorias || []).filter((c) => (storeData.productos || []).some((p) => p.idCat === c.id)).map((c) => niceName(c.nombre))), 'Pedidos por WhatsApp'], 'ed-ticker')}`;
+  },
+  categories() {
+    const items = tplCategoryItems();
+    show('categorySection', items.length > 0);
+    $('categoryChips').innerHTML = items.map((c, i) => `
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="ed-tab ${selectedCatId === c.id ? 'is-on' : ''}"><span class="ed-mono opacity-60">${String(i + 1).padStart(2, '0')}</span> ${esc(c.name)} <span class="ed-mono opacity-60">(${c.count})</span></button>`).join('');
+  },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    const grid = $('storeProductGrid');
+    grid.className = 'ed-grid';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const big = i === 0 && list.length > 2;
+      return `
+      <article class="ed-card group ${big ? 'is-big' : ''}">
+        <div class="relative">
+          <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="ed-media" aria-label="Ver ${esc(prodName(p))}">
+            ${imgTag(p, big ? 1000 : 700, 'h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]', i)}
+          </button>
+          <span class="ed-num">${String(i + 1).padStart(2, '0')}</span>
+          ${pct ? `<span class="ed-sale">−${pct}%</span>` : ''}
+          ${heartButton(p, 'ed-heart')}
+        </div>
+        <div class="flex flex-1 flex-col gap-3 p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              ${catName(p) ? `<p class="ed-mono text-[11px] uppercase opacity-60">${esc(catName(p))}</p>` : ''}
+              <h3 class="font-tpl mt-1 cursor-pointer text-lg font-bold uppercase leading-tight tracking-tight ${big ? 'sm:text-3xl' : ''}" onclick="openProductDetailModal(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+            </div>
+            <p class="shrink-0 text-right"><span class="font-tpl block text-xl font-bold ${big ? 'sm:text-3xl' : ''}">${formatPEN(p.precio)}</span>${oldPrice(p, 'ed-mono text-xs opacity-60')}</p>
+          </div>
+          ${big && p.descripcion ? `<p class="line-clamp-3 whitespace-pre-line text-sm leading-relaxed opacity-75">${esc(p.descripcion)}</p>` : ''}
+        </div>
+        <button type="button" onclick="addToCartById(${jsArg(p.id)}, 1)" class="ed-add"><span>${qty ? `En tu pedido (${qty}) · Agregar otro` : 'Agregar al pedido'}</span><span aria-hidden="true">+</span></button>
+      </article>`;
+    }).join('') : tplEmpty();
+  }
+};
+
 /* ---------- Registro y enlace con app.js ---------- */
 const TPL_RENDER = {
-  boutique: TplBoutique,
-  editorial: TplEditorial,
-  mercado: TplMercado,
+  neon: TplNeon,
   vitrina: TplVitrina,
-  tactil: TplTactil,
-  artesanal: TplArtesanal
+  artesanal: TplArtesanal,
+  boutique: TplBoutique,
+  mercado: TplMercado,
+  editorial: TplEditorial
 };
 
 const tplRenderer = () => TPL_RENDER[activeTpl.id] || null;
 
-/** Detalle de producto: en Vitrina Glass usa la tarjeta de vidrio, en las demás el modal normal. */
+/** Detalle de producto según la plantilla. */
 function openTplDetail(id) {
-  if (activeTpl.id === 'vitrina' && customElements.get('glass-product-detail-card')) openGlassDetail(id);
-  else openProductDetailModal(id);
+  if (activeTpl.id === 'vitrina' && customElements.get('glass-product-detail-card')) return openGlassDetail(id);
+  if (activeTpl.id === 'artesanal' && customElements.get('artisan-curved-hero')) return TplArtesanal.detail(id);
+  openProductDetailModal(id);
 }
 
-/** Cabecera y barra inferior según la plantilla. Devuelve true si la plantilla maneja su propia barra de pedido. */
-function tplChrome() {
-  const icon = $('tplCartIcon');
-  const r = tplRenderer();
-  const tactil = activeTpl.id === 'tactil' && !!storeData;
-  show('headerCartBtn', !tactil && !!storeData);
-  if (icon) {
-    show(icon, tactil);
-    if (tactil) icon.setAttribute('count', String(cartTotals().qty));
+// Teclado: Enter sobre una tarjeta de vidrio o artesanal abre el detalle
+document.addEventListener('keydown', (e) => {
+  const el = e.target;
+  if (e.key !== 'Enter' || !el || !el.dataset || !el.dataset.id) return;
+  if (el.localName === 'glass-product-card' || el.localName === 'artisan-popout-card') {
+    e.preventDefault();
+    openTplDetail(el.dataset.id);
   }
-  if (tactil && !icon) r.chrome(activeTpl);
+});
+
+/** Barra de navegación inferior (market-pill-nav de glass-ui). */
+function pillNavAccent() {
+  if (activeTpl.id === 'neon') return document.body.style.getPropertyValue('--neon-hex') || '#ff6a00';
+  const cfg = (storeData && storeData.config) || {};
+  return hexToRgb(cfg.colorPrimario) ? cfg.colorPrimario : '#0f4c81';
+}
+
+function onPillNav(e) {
+  const id = e.detail && e.detail.id;
+  const nav = e.currentTarget;
+  if (id === 'inicio') window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (id === 'buscar') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => { const s = $('searchMobile'); if (s && s.offsetParent) s.focus(); else { const d = $('searchDesktop'); if (d) d.focus(); } }, 350);
+  }
+  if (id === 'favoritos') {
+    if (loadFavs().length) { filterByCategory(FAV_CAT); $('catalogGridSection').scrollIntoView({ behavior: 'smooth' }); }
+    else showToast('Toca el corazón de un producto para guardarlo aquí.');
+  }
+  if (id === 'pedido') openCartDrawer();
+  if (id !== 'inicio') setTimeout(() => nav.setAttribute('active', 'inicio'), 700);
+}
+
+/** Cabecera, cinta superior y barra inferior según la plantilla.
+ *  Devuelve true si la plantilla muestra su propia barra de pedido (se oculta la flotante). */
+function tplChrome() {
+  const r = tplRenderer();
+  const cfg = storeData && storeData.config;
+  // Cinta superior (Boutique)
+  if (r && r.topbar && cfg && !$('tplTopbar')) {
+    const bar = document.createElement('div');
+    bar.id = 'tplTopbar';
+    bar.innerHTML = r.topbar(cfg);
+    $('storeHeader').before(bar);
+  }
+  const { qty, total } = storeData ? cartTotals() : { qty: 0, total: 0 };
+
+  // Artesanal: artisan-checkout-bar
+  if (activeTpl.id === 'artesanal' && storeData) {
+    let dock = $('tplDock');
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'tplDock';
+      dock.className = 'ar-dock';
+      dock.innerHTML = '<div class="mx-auto max-w-md"><artisan-checkout-bar id="arBar"></artisan-checkout-bar></div>';
+      document.body.appendChild(dock);
+      const bar = $('arBar');
+      bar.addEventListener('bag-click', openCartDrawer);
+      bar.addEventListener('buy-now', openCartDrawer);
+    }
+    show(dock, qty > 0);
+    $('arBar').setAttribute('count', String(qty));
+    $('arBar').setAttribute('label', `Ver pedido · ${formatPEN(total)}`);
+    return qty > 0;
+  }
+
+  // Neón, Vitrina y Mercado: market-pill-nav en el celular
+  if (r && r.dock && storeData) {
+    let dock = $('tplDock');
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'tplDock';
+      dock.className = 'pn-dock';
+      const variant = activeTpl.id === 'vitrina' && activeTpl.dark ? 'dark-wave' : r.dock.variant;
+      dock.innerHTML = `<market-pill-nav id="tplNav" layout="mobile" variant="${variant}" active="inicio"></market-pill-nav>`;
+      document.body.appendChild(dock);
+      $('tplNav').addEventListener('nav-change', onPillNav);
+      $('tplNav').addEventListener('brand-click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    }
+    const nav = $('tplNav');
+    nav.setAttribute('accent', pillNavAccent());
+    const items = `inicio:Inicio:home|buscar:Buscar:search|pedido:Mi pedido:bag:${qty ? 1 : 0}`;
+    if (nav.getAttribute('items') !== items) nav.setAttribute('items', items);
+    show(dock, true);
+    return window.matchMedia('(max-width: 767px)').matches; // en computadora se usa la barra flotante normal
+  }
   const dock = $('tplDock');
-  if (activeTpl.id === 'artesanal' && storeData) return r.chrome();
   if (dock) show(dock, false);
   return false;
 }
