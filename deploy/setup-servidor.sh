@@ -175,17 +175,17 @@ netfilter-persistent save >/dev/null 2>&1 || true
 ok "Puertos 80 y 443 abiertos en iptables (Oracle ya los tiene abiertos en su red)"
 
 # -----------------------------------------------------------------------------
-paso "10/11 Llave para el despliegue automático desde GitHub"
+paso "10/11 Acceso para el despliegue automático desde GitHub"
 install -d -o "$APP" -g "$APP" -m 700 "$BASE/.ssh"
-install -d -m 700 "$LLAVE_DIR"
-if [ ! -f "$LLAVE_DIR/id_ed25519" ]; then
-  ssh-keygen -q -t ed25519 -N '' -C "github-actions-cataloko" -f "$LLAVE_DIR/id_ed25519"
-fi
-PUB=$(cat "$LLAVE_DIR/id_ed25519.pub")
 touch "$BASE/.ssh/authorized_keys"
-grep -qF "$PUB" "$BASE/.ssh/authorized_keys" || echo "restrict $PUB" >> "$BASE/.ssh/authorized_keys"
 chown "$APP:$APP" "$BASE/.ssh/authorized_keys"; chmod 600 "$BASE/.ssh/authorized_keys"
-ok "Llave creada (solo sirve para entrar como 'cataloko', que no es administrador)"
+install -m 755 "$REL/deploy/nueva-llave.sh" /usr/local/sbin/cataloko-nueva-llave
+rm -rf "$LLAVE_DIR"   # versiones anteriores guardaban aquí una copia de la llave
+if grep -q 'github-actions-cataloko' "$BASE/.ssh/authorized_keys"; then
+  ok "Ya hay una llave para GitHub (para cambiarla: sudo cataloko-nueva-llave)"
+else
+  ok "Falta la llave para GitHub: créala con  sudo cataloko-nueva-llave  (ver el final)"
+fi
 
 # -----------------------------------------------------------------------------
 paso "11/11 Primera puesta en marcha"
@@ -209,11 +209,7 @@ cat <<EOF
  SSH_HOST         ${IP_PUBLICA}
  SSH_USER         ${APP}
  SSH_KNOWN_HOSTS  ${IP_PUBLICA} ${HOST_KEY}
- SSH_KEY          (todo el bloque de abajo, desde -----BEGIN hasta -----END)
-
-$(cat "$LLAVE_DIR/id_ed25519")
-
- Cuando ya lo hayas guardado en GitHub, borra esta copia:
-   sudo rm -rf ${LLAVE_DIR}
+ SSH_KEY          se crea aparte con:   sudo cataloko-nueva-llave
+                  (muestra la llave privada: cópiala SOLO a GitHub)
 =====================================================================
 EOF

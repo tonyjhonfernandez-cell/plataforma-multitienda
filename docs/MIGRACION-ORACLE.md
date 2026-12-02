@@ -33,27 +33,31 @@ sudo bash setup-servidor.sh
 Instala Nginx, PostgreSQL, Node.js 22, el servicio `cataloko`, el respaldo diario y abre los puertos 80/443.
 **No toca otras apps** del servidor: Cataloko tiene su propio usuario, base de datos, puerto interno (3101) y sitio de Nginx.
 
-Al terminar muestra un recuadro con **4 secretos**. No cierres la ventana: los necesitas en el paso 3.
+Al terminar muestra un resumen con 3 de los 4 secretos para GitHub (no muestra la llave privada).
 
 > Si te dice que el puerto 3101 está ocupado por otra app: `sudo PUERTO=3102 bash setup-servidor.sh`
 
 ## Paso 3 · Conectar GitHub con el servidor (despliegue automático)
 
 1. Abre https://github.com/tonyjhonfernandez-cell/plataforma-multitienda/settings/secrets/actions
-2. Pulsa **New repository secret** y crea estos 4 (nombre exacto → valor que mostró el instalador):
+2. Pulsa **New repository secret** y crea estos 3 con lo que mostró el instalador:
 
 | Nombre | Valor |
 |---|---|
 | `SSH_HOST` | `163.176.205.207` |
 | `SSH_USER` | `cataloko` |
 | `SSH_KNOWN_HOSTS` | la línea que empieza con `163.176.205.207 ssh-ed25519 …` |
-| `SSH_KEY` | todo el bloque desde `-----BEGIN OPENSSH PRIVATE KEY-----` hasta `-----END OPENSSH PRIVATE KEY-----` (incluidas esas dos líneas) |
 
-3. Borra la copia de la llave que quedó en el servidor:
+3. Crea la llave para GitHub (en el servidor):
 
 ```bash
-sudo rm -rf /root/cataloko-deploy
+sudo cataloko-nueva-llave
 ```
+
+Copia el bloque desde `-----BEGIN OPENSSH PRIVATE KEY-----` hasta `-----END OPENSSH PRIVATE KEY-----` y pégalo
+**solo** en un secreto nuevo llamado `SSH_KEY`. **No lo pegues en chats, correos ni capturas.** La llave no queda
+guardada en el servidor; si se pierde o se expone, ejecuta el comando otra vez (la anterior deja de servir).
+Luego limpia la pantalla con `clear`.
 
 4. Prueba: en GitHub ve a **Actions → Publicar en el servidor → Run workflow**, elige la rama `migracion-oracle` y pulsa **Run workflow**. Debe terminar en verde.
 
