@@ -560,13 +560,15 @@ function storePago(cfg) {
 }
 
 function payMethods(cfg) {
+  const raw = (cfg && cfg.redes && cfg.redes.pago) || {};
+  if (!raw.activo) return []; // la tienda no activó los pagos: el pedido funciona como antes
   const p = storePago(cfg);
   return [p.yape && 'yape', p.plin && 'plin', p.efectivo && 'efectivo', p.banco && 'transferencia'].filter(Boolean);
 }
 
 function storeEntrega(cfg) {
   const e = (cfg && cfg.redes && cfg.redes.entrega) || {};
-  if (!e.recojo && !e.delivery) return null;
+  if (!e.activo || (!e.recojo && !e.delivery)) return null; // sin activar: el pedido funciona como antes
   return { recojo: !!e.recojo, delivery: !!e.delivery, costo: toNum(e.costo), gratisDesde: toNum(e.gratisDesde), zonas: String(e.zonas || '').trim() };
 }
 
@@ -2303,6 +2305,7 @@ function populateStoreConfigForm() {
   if (!tt && /tiktok\./i.test(fb)) { tt = fb; fb = ''; }
   // Pagos, entrega y horario
   const pago = redes.pago || {};
+  $('cfgPayOn').checked = !!pago.activo;
   $('cfgPayYape').value = pago.yape || '';
   $('cfgPayPlin').value = pago.plin || '';
   $('cfgPayHolder').value = pago.titular || '';
@@ -2311,12 +2314,14 @@ function populateStoreConfigForm() {
   configPayQr = pago.qr || '';
   renderPayQr();
   const ent = redes.entrega || {};
+  $('cfgShipOn').checked = !!ent.activo;
   $('cfgShipPickup').checked = !!ent.recojo;
   $('cfgShipDelivery').checked = !!ent.delivery;
   $('cfgShipCost').value = ent.costo || '';
   $('cfgShipFree').value = ent.gratisDesde || '';
   $('cfgShipZones').value = ent.zonas || '';
   syncShipFields();
+  syncPayShipFields();
   const hor = storeHorario(cfg);
   $('cfgHoursOn').checked = hor.activo;
   renderHoursRows(hor.dias);
@@ -2619,6 +2624,11 @@ function clearPayQr() {
   showToast('QR quitado. Pulsa “Guardar cambios” para confirmar.');
 }
 
+function syncPayShipFields() {
+  show('cfgPayFields', $('cfgPayOn').checked);
+  show('cfgShipBlock', $('cfgShipOn').checked);
+}
+
 function syncShipFields() {
   show('cfgShipFields', $('cfgShipDelivery').checked);
 }
@@ -2672,6 +2682,17 @@ function clearBrandAsset(kind) {
 
 async function handleSaveStoreConfig(e) {
   e.preventDefault();
+  if ($('cfgPayOn').checked && !phone9($('cfgPayYape').value) && !phone9($('cfgPayPlin').value) && !$('cfgPayCash').checked && !$('cfgPayBank').value.trim()) {
+    switchStoreAdminTab('data');
+    showToast('Activaste las formas de pago: escribe tu Yape o Plin, o marca efectivo.', 'error');
+    $('cfgPayYape').focus();
+    return;
+  }
+  if ($('cfgShipOn').checked && !$('cfgShipPickup').checked && !$('cfgShipDelivery').checked) {
+    switchStoreAdminTab('data');
+    showToast('Activaste la entrega: marca recojo en tienda, delivery o ambos.', 'error');
+    return;
+  }
   const cfg = adminStoreData.config;
   const whatsapp = normalizeWhatsapp($('cfgWhatsappInput').value);
   $('cfgWhatsappInput').value = whatsapp;
@@ -2692,6 +2713,7 @@ async function handleSaveStoreConfig(e) {
       fb: socialUrl($('cfgSocialFb').value, 'fb'),
       tt: socialUrl($('cfgSocialTt').value, 'tt'),
       pago: {
+        activo: $('cfgPayOn').checked,
         yape: phone9($('cfgPayYape').value),
         plin: phone9($('cfgPayPlin').value),
         titular: $('cfgPayHolder').value.trim().slice(0, 60),
@@ -2700,6 +2722,7 @@ async function handleSaveStoreConfig(e) {
         banco: $('cfgPayBank').value.trim().slice(0, 120)
       },
       entrega: {
+        activo: $('cfgShipOn').checked,
         recojo: $('cfgShipPickup').checked,
         delivery: $('cfgShipDelivery').checked,
         costo: toNum($('cfgShipCost').value),
