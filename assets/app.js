@@ -325,10 +325,26 @@ async function apiGet(paramsObj) {
 }
 
 /** Catálogo público: primero la caché de Cloudflare (/api/tienda); si no está disponible, Apps Script directo. */
+const pendingFresh = {}; // slug → actualización en curso tras guardar en el panel
+const SAVED_PREFIX = 'plat_saved_v1_';
+
+/** ¿Esta tienda se guardó hace poco en este navegador? Entonces se pide la versión recién actualizada. */
+function savedRecently(slug) {
+  try { return Date.now() - Number(localStorage.getItem(SAVED_PREFIX + slug) || 0) < 3 * 60 * 1000; } catch (e) { return false; }
+}
+
 async function apiGetStore(slug, { fresh = false } = {}) {
   if (isHttp()) {
+    // Si se acaba de guardar, se espera esa actualización en lugar de leer la copia anterior
+    if (pendingFresh[slug]) {
+      const data = await pendingFresh[slug];
+      delete pendingFresh[slug];
+      if (data && (data.ok || data.notFound || data.suspended)) return data;
+    }
     try {
-      const res = await fetch(`/api/tienda?slug=${encodeURIComponent(slug)}${fresh ? '&fresh=1' : ''}`);
+      const wantFresh = fresh || savedRecently(slug);
+      // no-store: el navegador no reutiliza una respuesta anterior
+      const res = await fetch(`/api/tienda?slug=${encodeURIComponent(slug)}${wantFresh ? '&fresh=1' : ''}`, { cache: 'no-store' });
       const type = res.headers.get('content-type') || '';
       if (type.includes('application/json')) {
         const data = await res.json();
@@ -528,9 +544,12 @@ function clearCachedStore(slug) {
 /** Tras guardar cambios: borra la copia local y actualiza la caché de Cloudflare para todos los visitantes. */
 function invalidateStore(slug) {
   clearCachedStore(slug);
+  try { localStorage.setItem(SAVED_PREFIX + slug, String(Date.now())); } catch (e) {}
   if (isHttp() && slug) {
-    fetch(`/api/tienda?slug=${encodeURIComponent(slug)}&fresh=1`).catch(() => {});
-    fetch('/api/vitrina?fresh=1').catch(() => {});
+    pendingFresh[slug] = fetch(`/api/tienda?slug=${encodeURIComponent(slug)}&fresh=1`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .catch(() => null);
+    fetch('/api/vitrina?fresh=1', { cache: 'no-store' }).catch(() => {});
   }
 }
 
@@ -1846,7 +1865,6 @@ async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
   }
   activeAdminSlug = cleanSlug;
   cfgFormSlug = '';
-  loadGlassUi().catch(() => {}); // interruptores con relieve del panel
   showStoreAdminMode();
   $('adminStoreLink').textContent = storeUrl(cleanSlug).replace(/^https?:\/\//, '');
   show('btnBackToSuperAdmin', fromSuperAdmin);
@@ -1969,12 +1987,10 @@ function renderAdminProductsTable() {
     const imgs = Array.isArray(p.imagenes) ? p.imagenes : [];
     const catName = ((adminStoreData.categorias || []).find((c) => c.id === p.idCat) || {}).nombre || 'Sin categoría';
     const isActive = p.estado === 'ACTIVO';
-    // Interruptor con relieve (glass-toggle de glass-ui) + texto que también sirve como botón
-    const statusBtn = `<span class="inline-flex items-center gap-1.5">
-      <glass-toggle class="st-toggle" data-id="${esc(p.id)}" data-name="${esc(p.nombre)}" label-on="SÍ" label-off="NO" ${isActive ? 'checked' : ''}></glass-toggle>
+    const statusBtn = `
       <button onclick="handleToggleProductStatus(${jsArg(p.id)}, '${isActive ? 'AGOTADO' : 'ACTIVO'}')"
         class="rounded-full px-2.5 py-1 text-xs font-semibold transition ${isActive ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}"
-        title="Cambiar a ${isActive ? 'agotado' : 'activo'}">${isActive ? 'Activo' : 'Agotado'}</button></span>`;
+        title="Cambiar a ${isActive ? 'agotado' : 'activo'}">${isActive ? 'Activo' : 'Agotado'}</button>`;
 
     return `
       <tr class="transition hover:bg-slate-50/80">
@@ -2001,21 +2017,8 @@ function renderAdminProductsTable() {
         </td>
       </tr>`;
   }).join('');
-  tbody.querySelectorAll('glass-toggle.st-toggle').forEach((t) => {
-    customElements.whenDefined('glass-toggle').then(() => {
-      const btn = t.shadowRoot && t.shadowRoot.querySelector('.track');
-      if (btn) btn.setAttribute('aria-label', `Visible en la tienda: ${t.dataset.name}`);
-    });
-  });
   refreshIcons();
 }
-
-document.addEventListener('toggle', (e) => {
-  const t = e.target;
-  if (t && t.localName === 'glass-toggle' && t.classList.contains('st-toggle') && t.dataset.id) {
-    handleToggleProductStatus(t.dataset.id, e.detail && e.detail.checked ? 'ACTIVO' : 'AGOTADO');
-  }
-});
 
 function openProductEditor(prodId = null) {
   const cats = (adminStoreData && adminStoreData.categorias) || [];

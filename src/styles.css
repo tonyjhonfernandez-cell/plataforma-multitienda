@@ -46,9 +46,6 @@
 .bg-art .product-card { @apply rounded-2xl bg-white/95 p-2 pb-3 shadow-card backdrop-blur; }
 
 /* Las plantillas tienen sus estilos en assets/plantillas.css */
-/* Panel: interruptor Activo/Agotado (glass-toggle a escala) */
-glass-toggle.st-toggle { zoom: .3; --glass-accent: #10b981; --glass-accent-rgb: 16, 185, 129; }
-glass-toggle.st-toggle:not(:defined) { display: none; }
 
 /* Etiqueta Abierto ahora / Cerrado */
 .open-pill { display: inline-flex; width: fit-content; align-items: center; gap: .45rem; border-radius: 9999px; padding: .3rem .75rem; font-size: .75rem; font-weight: 700; line-height: 1.2; }
