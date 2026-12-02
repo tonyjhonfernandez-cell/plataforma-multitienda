@@ -828,16 +828,16 @@ function renderStoreWelcomeNoSlug() {
 
         <!-- Celular con las tiendas reales (en el celular va sobre la foto) -->
         <div class="relative -mx-4 sm:-mx-6 lg:mx-0">
-          <img src="/assets/img/portada-movil.webp" alt="" class="absolute inset-0 h-full w-full object-cover object-[78%_20%] lg:hidden" loading="eager" aria-hidden="true">
-          <div class="relative px-4 py-8 sm:px-6 lg:p-0">
-            <div class="relative w-[13.75rem] sm:w-[16rem] lg:w-full">
+          <img src="/assets/img/portada-movil.webp" alt="" class="absolute inset-0 h-full w-full object-cover object-[62%_0%] lg:hidden" loading="eager" aria-hidden="true">
+          <div class="relative px-4 pb-6 pt-56 sm:px-6 sm:pt-72 lg:p-0">
+            <div class="relative w-[11.5rem] sm:w-[15rem] lg:w-full">
               <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
                 <div class="relative">
                   <div id="heroPhone" class="relative aspect-[9/18.5] lg:aspect-[9/16.5] touch-pan-y select-none overflow-hidden rounded-[2.4rem] border-[8px] border-[#1B1D29] bg-white shadow-[0_40px_80px_-24px_rgb(30_37_71/.55)]">
                     <div class="absolute inset-0">${renderPhoneMock(null)}</div>
                   </div>
                 </div>
-                <div class="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white/90 px-3 py-1 shadow-sm ring-1 ring-slate-200/70 backdrop-blur lg:bg-white/80">
+                <div class="mt-4 flex w-[min(21rem,calc(100vw-2rem))] items-center justify-between gap-3 rounded-2xl bg-white/90 lg:w-auto px-3 py-1 shadow-sm ring-1 ring-slate-200/70 backdrop-blur lg:bg-white/80">
                   <a id="heroCaption" href="#vitrina" class="min-w-0 text-sm text-slate-600 hover:text-[#1E2547]"><span class="block truncate font-semibold text-[#1E2547]">Tu tienda</span><span class="text-slate-500">Así se verá tu catálogo</span></a>
                   <div id="heroDots" class="-mr-2 flex shrink-0"></div>
                 </div>
@@ -952,11 +952,11 @@ function renderStoreWelcomeNoSlug() {
 function renderPhoneMock(store) {
   const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME };
   const prods = store ? (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]).slice(0, 4) : [];
-  const cartBtn = '<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-cart" class="h-3 w-3"></i></span>';
+  const cartBtn = '<span class="flex h-5 w-5 shrink-0 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-cart" class="h-3 w-3"></i></span>';
   const tile = (p) => `<div class="rounded-xl bg-white p-1.5 shadow-[0_2px_8px_-2px_rgb(15_23_42/.12)]">
       <div class="aspect-square overflow-hidden rounded-lg bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" loading="lazy" draggable="false" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
       <p class="mt-1.5 truncate px-0.5 text-[10px] font-medium text-slate-700">${esc(p.nombre)}</p>
-      <div class="flex items-center justify-between gap-1 px-0.5"><p class="text-[11px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>${cartBtn}</div>
+      <div class="flex items-center justify-between gap-1 px-0.5"><p class="whitespace-nowrap text-[10px] font-extrabold text-slate-900 sm:text-[11px]">${formatPEN(p.precio)}</p>${cartBtn}</div>
     </div>`;
   const empty = '<div class="rounded-xl bg-white p-1.5"><div class="aspect-square rounded-lg bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div><div class="mt-1.5 h-2 w-1/3 rounded bg-slate-100"></div></div>';
   const body = prods.length
