@@ -191,14 +191,16 @@ ok "Nginx atiende: $DOMINIOS"
 
 # -----------------------------------------------------------------------------
 paso "9/11 Firewall (abre 80 y 443; no cambia las demás reglas)"
-LINEA_REJECT=$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT"{print $1; exit}')
+# La regla debe quedar ANTES del REJECT de Oracle; si ya existía después (no sirve), se mueve.
 for p in 80 443; do
-  if ! iptables -C INPUT -p tcp -m state --state NEW --dport "$p" -j ACCEPT 2>/dev/null; then
-    if [ -n "$LINEA_REJECT" ]; then
-      iptables -I INPUT "$LINEA_REJECT" -p tcp -m state --state NEW --dport "$p" -j ACCEPT
-    else
-      iptables -A INPUT -p tcp -m state --state NEW --dport "$p" -j ACCEPT
-    fi
+  while iptables -C INPUT -p tcp -m state --state NEW --dport "$p" -j ACCEPT 2>/dev/null; do
+    iptables -D INPUT -p tcp -m state --state NEW --dport "$p" -j ACCEPT
+  done
+  LINEA_REJECT=$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT"{print $1; exit}')
+  if [ -n "$LINEA_REJECT" ]; then
+    iptables -I INPUT "$LINEA_REJECT" -p tcp -m state --state NEW --dport "$p" -j ACCEPT
+  else
+    iptables -A INPUT -p tcp -m state --state NEW --dport "$p" -j ACCEPT
   fi
 done
 netfilter-persistent save >/dev/null 2>&1 || true
