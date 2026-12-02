@@ -29,8 +29,15 @@ sed -i -E "s/^(\s*)server_name .*;/\1server_name ${TODOS};/" "$SITIO"
 nginx -t && systemctl reload nginx
 
 # 3) Un solo certificado para todos los nombres (las IP no llevan certificado)
+# Si hay un dominio propio, el nombre de prueba *.sslip.io no entra al certificado (si sslip.io falla, no frena al dominio real)
+PROPIO=0
+for d in $TODOS; do es_ip "$d" || [[ "$d" == *.sslip.io ]] || PROPIO=1; done
 ARGS=()
-for d in $TODOS; do es_ip "$d" || ARGS+=(-d "$d"); done
+for d in $TODOS; do
+  es_ip "$d" && continue
+  [ "$PROPIO" = 1 ] && [[ "$d" == *.sslip.io ]] && continue
+  ARGS+=(-d "$d")
+done
 if [ -n "${EMAIL:-}" ]; then CORREO=(-m "$EMAIL"); else CORREO=(--register-unsafely-without-email); fi
 certbot --nginx --cert-name cataloko "${ARGS[@]}" "${CORREO[@]}" --agree-tos --redirect --expand --non-interactive
 nginx -t && systemctl reload nginx
