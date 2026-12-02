@@ -137,3 +137,27 @@ test('portadas de la plantilla Principal: se guardan limpias', async () => {
   assert.equal(pub.config.redes.portada.extra, undefined);
   assert.equal(pub.config.bannerUrl, '/uploads/dulces-ana/a.webp');
 });
+
+test('visitas: cuenta personas por día, ignora robots y solo la ve el super admin', async () => {
+  const visita = (slug, ua) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ action: 'visita', slug }) });
+  const chrome = 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile';
+  await visita('dulces-ana', chrome);
+  await visita('dulces-ana', chrome);                          // misma persona: 2 vistas, 1 visitante
+  await visita('dulces-ana', 'Mozilla/5.0 (iPhone) Safari/605');  // otra persona
+  await visita('dulces-ana', 'WhatsApp/2.23 A');               // vista previa de WhatsApp: no cuenta
+  await visita('no-existe-esta', chrome);                       // tienda inexistente: no se guarda
+  await visita('_portada', chrome);
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  assert.match((await post({ action: 'sa_stats', token: t })).error, /Super Administrador/);
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const r = await post({ action: 'sa_stats', token: sa });
+  assert.equal(r.ok, true);
+  const fila = r.visitas.porTienda.find((f) => f.slug === 'dulces-ana');
+  assert.equal(fila.hoy, 2);
+  assert.equal(fila.vistas_total, 3);
+  assert.equal(r.visitas.porTienda.some((f) => f.slug === 'no-existe-esta'), false);
+  assert.equal(r.visitas.portada.hoy, 1);
+  assert.equal(r.visitas.dias.length, 30);
+  assert.equal(r.visitas.dias[29].visitantes, 2);
+  assert.ok(r.servidor.memoria.total > 0 && r.servidor.baseDatos > 0 && r.servidor.disco.total > 0);
+});

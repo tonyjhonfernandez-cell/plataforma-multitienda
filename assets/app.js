@@ -782,6 +782,7 @@ function renderStoreWelcomeNoSlug() {
   applyBackdrop(null);
   setFavicon(BRAND_FAVICON);
   document.title = `${MARCA} · Tu tienda online con pedidos por WhatsApp`;
+  contarVisita('_portada');
   setStoreChrome(null);
   show('storeContent', false);
   show('floatingCartBar', false);
@@ -1340,6 +1341,20 @@ function openDeepLinkedProduct() {
   setTimeout(() => openTplDetail(id), 250);
 }
 
+/** Cuenta una visita al catálogo (una vez por pestaña; no cuenta a la dueña ni al administrador). */
+function contarVisita(slug) {
+  if (!slug || !isHttp()) return;
+  const u = session && session.user;
+  if (u && (u.rol === 'SUPER_ADMIN' || u.slug === slug)) return;
+  const key = 'plat_visita_' + slug;
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+  const body = JSON.stringify({ action: 'visita', slug });
+  try {
+    if (navigator.sendBeacon && navigator.sendBeacon(API_URL, new Blob([body], { type: 'application/json' }))) return;
+  } catch (e) {}
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+
 function renderActiveStore() {
   if (!storeData || !storeData.config) return;
   const cfg = storeData.config;
@@ -1355,6 +1370,7 @@ function renderActiveStore() {
   show('storeStatusBox', false);
   show('storeContent', true);
 
+  contarVisita(currentSlug);
   renderStoreHero(cfg);
   renderStoreCategories();
   renderStoreProducts();
@@ -2975,6 +2991,7 @@ async function refreshAdminStoreData() {
 /* ==================== SUPER ADMINISTRADOR ==================== */
 async function loadSuperAdminStores() {
   $('saSlugExample').textContent = storeUrl('nombre').replace(/^https?:\/\//, '');
+  loadSuperAdminDash();
   setLoading(true, 'Cargando tiendas...');
   try {
     const res = await apiPost({ action: 'sa_list_stores' });
@@ -2983,6 +3000,7 @@ async function loadSuperAdminStores() {
       return;
     }
     renderSuperAdminTable(res.cuentas || []);
+    renderSuperAdminDash();
   } catch (err) {
     showToast('Error de conexión.', 'error');
   } finally {
@@ -2991,6 +3009,161 @@ async function loadSuperAdminStores() {
 }
 
 let saAccounts = [];
+
+/* ---------- Tablero del super administrador: visitas por catálogo y estado del servidor ---------- */
+let saDashData = null;
+const nf = (n) => Number(n || 0).toLocaleString('es-PE');
+function fmtBytes(b) {
+  const n = Number(b || 0);
+  if (n >= 1e9) return `${(n / 1e9).toLocaleString('es-PE', { maximumFractionDigits: 1 })} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toLocaleString('es-PE', { maximumFractionDigits: 0 })} MB`;
+  return `${Math.round(n / 1e3).toLocaleString('es-PE')} KB`;
+}
+const fmtDiaCorto = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }); };
+
+async function loadSuperAdminDash() {
+  const box = $('saDash');
+  if (!box) return;
+  if (!saDashData) box.innerHTML = '<div class="card h-40 animate-pulse bg-slate-100"></div>';
+  try {
+    const res = await apiPost({ action: 'sa_stats' });
+    if (!res.ok) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(res.error || 'No se pudo cargar el tablero.')}</p>`; return; }
+    saDashData = res;
+    renderSuperAdminDash();
+  } catch (e) {
+    box.innerHTML = '<p class="text-sm text-rose-600">Error de conexión al cargar el tablero.</p>';
+  }
+}
+
+/** Gráfico de barras: personas que visitaron los catálogos cada día (últimos 30 días). */
+function visitasChart(dias) {
+  const W = 720, H = 200, L = 34, B = 26, T = 10, R = 6;
+  const max = Math.max(...dias.map((d) => d.visitantes), 0);
+  const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+  const step = steps.find((s) => s * 4 >= max) || Math.ceil(max / 4);
+  const top = Math.max(step * 4, 4);
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const band = (W - L - R) / dias.length;
+  const bw = Math.min(24, band - 2);
+  const grid = [0, 1, 2, 3, 4].map((k) => {
+    const v = (top / 4) * k;
+    return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E5E7EB" stroke-width="1"/>
+      <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${nf(v)}</text>`;
+  }).join('');
+  const bars = dias.map((d, i) => {
+    const x = L + i * band + (band - bw) / 2;
+    const h = (H - T - B) * (d.visitantes / top);
+    const r = Math.min(4, h);
+    const path = h > 0 ? `M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)} Z` : '';
+    const label = `${fmtDiaCorto(d.dia)}: ${nf(d.visitantes)} persona${d.visitantes === 1 ? '' : 's'} · ${nf(d.vistas)} vista${d.vistas === 1 ? '' : 's'}`;
+    return `<g class="sa-bar" data-tip="${esc(label)}" tabindex="0" aria-label="${esc(label)}">
+      <rect x="${L + i * band}" y="${T}" width="${band}" height="${H - T - B}" fill="transparent"/>
+      ${path ? `<path d="${path}" fill="#3B5BDB"/>` : ''}
+    </g>`;
+  }).join('');
+  const ticks = dias.map((d, i) => ((i % 7 === 0 && i < dias.length - 4) || i === dias.length - 1)
+    ? `<text x="${L + i * band + band / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6B7280">${i === dias.length - 1 ? 'Hoy' : esc(fmtDiaCorto(d.dia))}</text>` : '').join('');
+  return `<div class="relative">
+    <svg viewBox="0 0 ${W} ${H}" class="h-auto w-full" role="img" aria-label="Visitantes por día en los últimos 30 días">${grid}<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#D1D5DB"/>${bars}${ticks}</svg>
+    <div id="saChartTip" class="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg"></div>
+  </div>`;
+}
+
+function bindChartTips() {
+  const tip = $('saChartTip');
+  if (!tip) return;
+  const wrap = tip.parentElement;
+  const showTip = (g) => {
+    tip.textContent = g.dataset.tip;
+    tip.classList.remove('hidden');
+    const r = g.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    const x = Math.min(Math.max(r.left - w.left + r.width / 2 - tip.offsetWidth / 2, 0), w.width - tip.offsetWidth);
+    tip.style.left = `${x}px`;
+    tip.style.top = `${Math.max(r.top - w.top - tip.offsetHeight + 8, 0)}px`;
+    wrap.querySelectorAll('.sa-bar path').forEach((p) => p.setAttribute('opacity', p.parentNode === g ? '1' : '.55'));
+  };
+  const hideTip = () => { tip.classList.add('hidden'); wrap.querySelectorAll('.sa-bar path').forEach((p) => p.setAttribute('opacity', '1')); };
+  wrap.querySelectorAll('.sa-bar').forEach((g) => {
+    g.addEventListener('mouseenter', () => showTip(g));
+    g.addEventListener('focus', () => showTip(g));
+    g.addEventListener('click', () => showTip(g));
+  });
+  wrap.addEventListener('mouseleave', hideTip);
+  wrap.querySelectorAll('.sa-bar').forEach((g) => g.addEventListener('blur', hideTip));
+}
+
+function meter(label, used, total, detail) {
+  const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+  const warn = pct >= 85;
+  return `<div>
+    <div class="flex items-baseline justify-between gap-2 text-sm"><span class="font-semibold text-slate-900">${label}</span><span class="font-semibold ${warn ? 'text-amber-700' : 'text-slate-700'}">${warn ? '⚠ ' : ''}${pct}% usado</span></div>
+    <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}: ${pct}% usado">
+      <div class="h-full rounded-full ${warn ? 'bg-amber-500' : 'bg-[#3B5BDB]'}" style="width:${pct}%"></div>
+    </div>
+    <p class="mt-1 text-xs text-slate-500">${detail}</p>
+  </div>`;
+}
+
+function renderSuperAdminDash() {
+  const box = $('saDash');
+  if (!box || !saDashData) return;
+  const { visitas: v, servidor: s } = saDashData;
+  const d = v.dias;
+  const sum = (arr, k) => arr.reduce((n, x) => n + (x[k] || 0), 0);
+  const hoy = d[d.length - 1] || { visitantes: 0, vistas: 0 };
+  const ayer = d[d.length - 2] || { visitantes: 0 };
+  const k7 = sum(d.slice(-7), 'visitantes'), k30 = sum(d, 'visitantes');
+  const tile = (label, value, sub) => `<div class="card px-4 py-3"><p class="text-[11px] font-semibold text-slate-500">${label}</p><p class="mt-0.5 font-display text-2xl font-extrabold text-slate-900">${value}</p>${sub ? `<p class="text-[11px] text-slate-500">${sub}</p>` : ''}</div>`;
+
+  // Tabla: todos los catálogos (también los que aún no tienen visitas)
+  const byslug = Object.fromEntries((v.porTienda || []).map((r) => [r.slug, r]));
+  const stores = saAccounts.filter((a) => a.rol !== 'SUPER_ADMIN');
+  const rows = stores.map((a) => ({ slug: a.slug, nombre: a.nombreTienda || a.slug, ...(byslug[a.slug] || { hoy: 0, ayer: 0, d7: 0, d30: 0, total: 0 }) }))
+    .sort((a, b) => b.d30 - a.d30 || b.total - a.total || a.nombre.localeCompare(b.nombre, 'es'));
+  const td = 'px-3 py-2 text-right tabular-nums';
+  const table = `<div class="overflow-x-auto"><table class="w-full text-sm">
+    <thead><tr class="border-b border-slate-200 text-xs text-slate-500"><th class="px-3 py-2 text-left font-semibold">Catálogo</th><th class="${td} font-semibold">Hoy</th><th class="${td} hidden font-semibold sm:table-cell">Ayer</th><th class="${td} font-semibold">7 días</th><th class="${td} font-semibold">30 días</th><th class="${td} hidden font-semibold sm:table-cell">Total</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="border-b border-slate-100 last:border-0">
+      <td class="max-w-[9rem] truncate px-3 py-2 sm:max-w-[14rem]"><a href="/${esc(r.slug)}" target="_blank" rel="noopener" class="font-semibold text-slate-900 hover:underline">${esc(r.nombre)}</a></td>
+      <td class="${td} font-semibold text-slate-900">${nf(r.hoy)}</td><td class="${td} hidden text-slate-600 sm:table-cell">${nf(r.ayer)}</td><td class="${td} text-slate-600">${nf(r.d7)}</td><td class="${td} text-slate-600">${nf(r.d30)}</td><td class="${td} hidden text-slate-600 sm:table-cell">${nf(r.total)}</td></tr>`).join('')}
+      <tr class="bg-slate-50 text-slate-600"><td class="px-3 py-2 text-left">Página principal</td><td class="${td}">${nf(v.portada.hoy)}</td><td class="${td} hidden sm:table-cell">${nf(v.portada.ayer)}</td><td class="${td}">${nf(v.portada.d7)}</td><td class="${td}">${nf(v.portada.d30)}</td><td class="${td} hidden sm:table-cell">${nf(v.portada.total)}</td></tr>
+    </tbody></table></div>`;
+
+  const days = Math.floor(s.encendidoDesde / 86400), hrs = Math.floor((s.encendidoDesde % 86400) / 3600);
+  const mem = s.memoria || { total: 0, disponible: 0 };
+  const disk = s.disco;
+  box.innerHTML = `
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      ${tile('Visitantes hoy', nf(hoy.visitantes), `${nf(hoy.vistas)} vista${hoy.vistas === 1 ? '' : 's'} en total`)}
+      ${tile('Ayer', nf(ayer.visitantes), '')}
+      ${tile('Últimos 7 días', nf(k7), '')}
+      ${tile('Últimos 30 días', nf(k30), '')}
+    </div>
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div class="card p-4 sm:p-5">
+        <h3 class="font-bold text-slate-900">Visitantes por día</h3>
+        <p class="text-xs text-slate-500">Personas que entraron a algún catálogo, últimos 30 días (hora de Perú). Pasa el mouse o toca una barra para ver el detalle.</p>
+        <div class="mt-3">${visitasChart(d)}</div>
+      </div>
+      <div class="card space-y-4 p-4 sm:p-5">
+        <div><h3 class="font-bold text-slate-900">Servidor Oracle</h3><p class="text-xs text-slate-500">Espacio y memoria disponibles ahora.</p></div>
+        ${disk ? meter('Disco', disk.total - disk.libre, disk.total, `Quedan <b class="text-slate-800">${fmtBytes(disk.libre)}</b> libres de ${fmtBytes(disk.total)}`) : ''}
+        ${meter('Memoria RAM', mem.total - mem.disponible, mem.total, `Disponible: <b class="text-slate-800">${fmtBytes(mem.disponible)}</b> de ${fmtBytes(mem.total)} · Cataloko usa ${fmtBytes(s.appMemoria)}`)}
+        <dl class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm">
+          <div><dt class="text-xs text-slate-500">Fotos de las tiendas</dt><dd class="font-semibold text-slate-900">${fmtBytes(s.fotos.bytes)} <span class="text-xs font-normal text-slate-500">(${nf(s.fotos.archivos)} archivos)</span></dd></div>
+          <div><dt class="text-xs text-slate-500">Base de datos</dt><dd class="font-semibold text-slate-900">${fmtBytes(s.baseDatos)}</dd></div>
+          <div><dt class="text-xs text-slate-500">Encendido desde hace</dt><dd class="font-semibold text-slate-900">${days ? `${days} día${days === 1 ? '' : 's'} ` : ''}${hrs} h</dd></div>
+          <div><dt class="text-xs text-slate-500">Carga del procesador</dt><dd class="font-semibold text-slate-900">${s.carga[0]} <span class="text-xs font-normal text-slate-500">(${s.nucleos} núcleos)</span></dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card p-4 sm:p-5">
+      <h3 class="font-bold text-slate-900">Visitas por catálogo</h3>
+      <p class="mb-2 text-xs text-slate-500">Personas distintas por día. No se cuentan robots, las vistas previas de WhatsApp ni las visitas de la propia dueña desde su sesión.</p>
+      ${table}
+    </div>`;
+  bindChartTips();
+}
 
 function toggleCreateStore(open) {
   const card = $('saCreateCard');

@@ -10,6 +10,7 @@ import { verificarSesion, cerrarSesion } from './auth.js';
 import { buildMeta, injectMeta } from './share-meta.js';
 import { normalizarSlug, SLUGS_RESERVADOS } from './util.js';
 import * as A from './acciones.js';
+import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas } from './visitas.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const SEGURIDAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
@@ -38,7 +39,7 @@ function readBody(req, limit) {
 const clientIp = (req) => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
 
 /* ---------- POST /api (mismas acciones que Apps Script) ---------- */
-const ESCRITURA_SA = { sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
+const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor() }), sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
 
 async function apiPost(req, res) {
   let payload;
@@ -48,6 +49,7 @@ async function apiPost(req, res) {
   }
   const action = String(payload.action || '');
   if (action === 'login') return sendJson(res, await A.login(payload, clientIp(req)));
+  if (action === 'visita') { contarVisita(payload.slug, clientIp(req), String(req.headers['user-agent'] || '')); return sendJson(res, { ok: true }); }
   if (action === 'registro_disponible') return sendJson(res, await A.registroDisponible(payload));
   if (action === 'registro_tienda') return sendJson(res, await A.registrarTienda(payload, clientIp(req)));
   if (action === 'logout') { if (payload.token) await cerrarSesion(payload.token); return sendJson(res, { ok: true }); }
@@ -181,6 +183,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(CONFIG.port, CONFIG.host, () => console.log(`Cataloko escuchando en http://${CONFIG.host}:${CONFIG.port}`));
 
-const stop = () => server.close(() => pool.end().finally(() => process.exit(0)));
+// Al apagar o reiniciar, primero se guardan las visitas que estaban en memoria
+const stop = () => server.close(() => guardarVisitas().catch(() => {}).finally(() => pool.end().finally(() => process.exit(0))));
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
