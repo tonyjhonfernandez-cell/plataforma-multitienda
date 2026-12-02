@@ -1,40 +1,13 @@
-# Comprueba que assets/ esté regenerado (estilos, tipografías, íconos) y corre las pruebas del backend.
+# Comprueba que assets/ esté regenerado (estilos, tipografías, íconos). Las pruebas del backend están en pruebas.yml.
 name: Verificar
 
 on:
   pull_request:
   push:
     branches: [main]
-    paths: ['index.html', 'assets/**', 'src/**', 'tailwind.config.js', 'package*.json', 'server/**']
+    paths: ['index.html', 'assets/**', 'src/**', 'tailwind.config.js', 'package*.json']
 
 jobs:
-  test:
-    name: Pruebas del backend
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: cataloko
-          POSTGRES_PASSWORD: prueba
-          POSTGRES_DB: cataloko_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U cataloko" --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-        working-directory: server
-      - run: npm test
-        working-directory: server
-        env:
-          DATABASE_URL: postgres://cataloko:prueba@localhost:5432/cataloko_test
-
   build:
     runs-on: ubuntu-latest
     steps:

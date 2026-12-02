@@ -19,7 +19,7 @@ Internet ──► Nginx (80/443, HTTPS de Let's Encrypt)
 | Backend (API, sesiones, fotos, vista previa para WhatsApp) | `server/` |
 | Base de datos (tablas y cambios) | `server/migrations/*.sql` |
 | Instalación del servidor, Nginx, systemd, respaldos | `deploy/` |
-| Publicación automática | `.github/workflows/deploy.yml` (cada push a `main`) |
+| Publicación automática | el servidor revisa GitHub cada 2 minutos (`deploy/auto-update.sh`) y publica lo que pasó las pruebas (`.github/workflows/pruebas.yml`) |
 | Guía para pasar de Google/Cloudflare al servidor | [`docs/MIGRACION-ORACLE.md`](docs/MIGRACION-ORACLE.md) |
 
 ## Estructura
@@ -36,7 +36,7 @@ server/src/acciones.js     Acciones de la API (tiendas, productos, categorías, 
 server/src/auth.js         Contraseñas (argon2) y sesiones
 server/src/images.js       Fotos en disco (WebP en varios tamaños)
 server/scripts/            migrate.js (base de datos), migrar-desde-google.js (una vez), admin.js
-deploy/                    setup-servidor.sh, nginx, systemd, backup.sh, https.sh, remote-deploy.sh
+deploy/                    setup-servidor.sh, nginx, systemd, auto-update.sh, backup.sh, https.sh, remote-deploy.sh
 apps-script/Code.gs        Backend anterior (Google). Se usa solo para la migración de datos
 ```
 
@@ -63,9 +63,10 @@ y abre http://localhost:3101
 
 ## Publicar
 
-Cada push a `main` se publica solo en el servidor (GitHub Actions por SSH): copia el código a una carpeta nueva,
-instala dependencias, aplica los cambios de la base de datos y reinicia el servicio. Si la versión nueva no responde,
-vuelve sola a la anterior. Los secretos que necesita están en `docs/MIGRACION-ORACLE.md` (paso 3).
+No hay que hacer nada: cada 2 minutos el servidor revisa la rama configurada en GitHub (`DEPLOY_BRANCH` en
+`/etc/cataloko/cataloko.env`). Si hay un cambio nuevo y la prueba **"Pruebas del backend"** salió bien, lo descarga
+a una carpeta nueva, instala dependencias, aplica los cambios de la base de datos y reinicia el servicio. Si la
+versión nueva no responde, vuelve sola a la anterior. No usa llaves ni secretos (el repositorio es público).
 
 ## Plantillas
 

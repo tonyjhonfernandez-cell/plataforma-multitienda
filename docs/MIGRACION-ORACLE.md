@@ -33,38 +33,28 @@ sudo bash setup-servidor.sh
 Instala Nginx, PostgreSQL, Node.js 22, el servicio `cataloko`, el respaldo diario y abre los puertos 80/443.
 **No toca otras apps** del servidor: Cataloko tiene su propio usuario, base de datos, puerto interno (3101) y sitio de Nginx.
 
-Al terminar muestra un resumen con 3 de los 4 secretos para GitHub (no muestra la llave privada).
+Al terminar muestra **"✅ Cataloko instalado"** con las direcciones para probar.
 
 > Si te dice que el puerto 3101 está ocupado por otra app: `sudo PUERTO=3102 bash setup-servidor.sh`
 
-## Paso 3 · Conectar GitHub con el servidor (despliegue automático)
+## Paso 3 · Actualización automática (no tienes que hacer nada)
 
-1. Abre https://github.com/tonyjhonfernandez-cell/plataforma-multitienda/settings/secrets/actions
-2. Pulsa **New repository secret** y crea estos 3 con lo que mostró el instalador:
+El servidor revisa GitHub **cada 2 minutos**. Cuando hay un cambio nuevo y sus pruebas salieron bien
+(en GitHub: **Actions → Pruebas**, en verde), lo descarga y lo publica solo. Si la versión nueva no arranca,
+vuelve sola a la anterior. **No hace falta ninguna llave ni secreto**: el repositorio es público.
 
-| Nombre | Valor |
-|---|---|
-| `SSH_HOST` | `163.176.205.207` |
-| `SSH_USER` | `cataloko` |
-| `SSH_KNOWN_HOSTS` | la línea que empieza con `163.176.205.207 ssh-ed25519 …` |
-
-3. Crea la llave para GitHub (en el servidor):
+Para ver qué versión está publicada y las últimas actualizaciones:
 
 ```bash
-sudo cataloko-nueva-llave
+cat /srv/cataloko/current/.version
 ```
 
-Copia el bloque desde `-----BEGIN OPENSSH PRIVATE KEY-----` hasta `-----END OPENSSH PRIVATE KEY-----` y pégalo
-**solo** en un secreto nuevo llamado `SSH_KEY`. **No lo pegues en chats, correos ni capturas.** La llave no queda
-guardada en el servidor; si se pierde o se expone, ejecuta el comando otra vez (la anterior deja de servir).
-Luego limpia la pantalla con `clear`.
+```bash
+sudo journalctl -u cataloko-update -n 20
+```
 
-4. Prueba: en GitHub ve a **Actions → Publicar en el servidor → Run workflow**, elige la rama `migracion-oracle` y pulsa **Run workflow**. Debe terminar en verde.
-
-Desde ahora, cada cambio que Claude suba a la rama (y luego a `main`) se publica solo en el servidor.
-
-> Esta llave **no es tu `id_rsa`**: es una llave nueva que solo sirve para entrar como el usuario `cataloko`,
-> que no puede administrar el servidor (solo reiniciar su propio servicio).
+> Si antes creaste secretos `SSH_HOST`, `SSH_USER`, `SSH_KEY` o `SSH_KNOWN_HOSTS` en GitHub, ya no se usan:
+> puedes borrarlos en *Settings → Secrets and variables → Actions*. Las llaves que se crearon ya fueron anuladas en el servidor.
 
 ## Paso 4 · Copiar los datos de Google (tiendas, productos, usuarios y fotos)
 
@@ -141,8 +131,9 @@ sudo bash /srv/cataloko/current/deploy/https.sh cataloko.net.pe www.cataloko.net
 
 1. Avisa a las tiendas que no editen durante 10 minutos.
 2. Copia los últimos cambios de Google: `sudo bash /srv/cataloko/current/deploy/migrar-datos.sh`
-3. Dile a Claude **"haz el cambio final"**: une el PR a `main` y deja una redirección para que los enlaces antiguos
-   `plataforma-multitienda.pages.dev/...` lleven a `cataloko.net.pe/...`.
+3. Dile a Claude **"haz el cambio final"**: une el PR a `main`, deja una redirección para que los enlaces antiguos
+   `plataforma-multitienda.pages.dev/...` lleven a `cataloko.net.pe/...` y te da el comando para que el servidor
+   siga la rama `main`.
 4. Unos días después, cuando todo vaya bien: borra el proyecto de Cloudflare Pages y el sitio de Cloudflare,
    y en Apps Script borra la propiedad `EXPORT_TOKEN`. Guarda la hoja de Google como copia de respaldo.
 

@@ -6,6 +6,9 @@
 #   curl -fsSLO https://raw.githubusercontent.com/tonyjhonfernandez-cell/plataforma-multitienda/migracion-oracle/deploy/setup-servidor.sh
 #   sudo bash setup-servidor.sh
 #
+# Después se actualiza SOLO: cada 2 minutos revisa GitHub y publica los cambios que pasaron las pruebas
+# (sin llaves ni secretos: el repositorio es público).
+#
 # Pensado para un servidor con VARIAS apps: Cataloko usa su propio usuario de sistema,
 # su propia base de datos, su propio puerto interno, su propio sitio de Nginx y sus carpetas.
 # =============================================================================
@@ -96,6 +99,8 @@ UPLOADS_DIR=$DATA/uploads
 WEB_DIR=$BASE/current
 SESSION_HOURS=12
 MAX_UPLOAD_MB=12
+# Rama de GitHub que se publica sola (cada 2 minutos se revisa si hay cambios)
+DEPLOY_BRANCH=$RAMA
 EOF
 chown root:"$APP" "$ENV_FILE"; chmod 640 "$ENV_FILE"
 ok "Puerto interno $PUERTO"
@@ -104,8 +109,9 @@ ok "Puerto interno $PUERTO"
 paso "6/11 Código (rama $RAMA)"
 REL="$BASE/releases/inicial-$(date +%Y%m%d%H%M%S)"
 sudo -H -u "$APP" git clone --quiet --depth 1 --branch "$RAMA" "$REPO" "$REL"
+sudo -H -u "$APP" git -C "$REL" rev-parse HEAD > "$REL/.version"
 rm -rf "$REL/.git"
-ok "Descargado en $REL"
+ok "Descargado en $REL (versión $(cut -c1-7 "$REL/.version"))"
 
 # -----------------------------------------------------------------------------
 paso "7/11 Servicio systemd, respaldos diarios y permisos de despliegue"
@@ -134,7 +140,31 @@ RandomizedDelaySec=10m
 [Install]
 WantedBy=timers.target
 EOF
-# El usuario cataloko solo puede reiniciar SU servicio (lo usa el despliegue automático)
+# Actualización automática: cada 2 minutos revisa GitHub (sin llaves; el repositorio es público)
+cat > /etc/systemd/system/cataloko-update.service <<'EOF'
+[Unit]
+Description=Cataloko - publicar cambios nuevos de GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cataloko
+Group=cataloko
+ExecStart=/bin/bash /srv/cataloko/current/deploy/auto-update.sh
+EOF
+cat > /etc/systemd/system/cataloko-update.timer <<'EOF'
+[Unit]
+Description=Cataloko - revisar cambios en GitHub cada 2 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+# El usuario cataloko solo puede reiniciar SU servicio (lo usa la actualización automática)
 cat > /etc/sudoers.d/cataloko-deploy <<'EOF'
 cataloko ALL=(root) NOPASSWD: /usr/bin/systemctl restart cataloko, /usr/bin/systemctl restart cataloko.service
 EOF
@@ -175,26 +205,24 @@ netfilter-persistent save >/dev/null 2>&1 || true
 ok "Puertos 80 y 443 abiertos en iptables (Oracle ya los tiene abiertos en su red)"
 
 # -----------------------------------------------------------------------------
-paso "10/11 Acceso para el despliegue automático desde GitHub"
-install -d -o "$APP" -g "$APP" -m 700 "$BASE/.ssh"
-touch "$BASE/.ssh/authorized_keys"
-chown "$APP:$APP" "$BASE/.ssh/authorized_keys"; chmod 600 "$BASE/.ssh/authorized_keys"
-install -m 755 "$REL/deploy/nueva-llave.sh" /usr/local/sbin/cataloko-nueva-llave
-rm -rf "$LLAVE_DIR"   # versiones anteriores guardaban aquí una copia de la llave
-if grep -q 'github-actions-cataloko' "$BASE/.ssh/authorized_keys"; then
-  ok "Ya hay una llave para GitHub (para cambiarla: sudo cataloko-nueva-llave)"
-else
-  ok "Falta la llave para GitHub: créala con  sudo cataloko-nueva-llave  (ver el final)"
+paso "10/11 Limpieza de llaves de versiones anteriores"
+# Ya no se usan llaves SSH para publicar: se borran las que crearon versiones anteriores del instalador
+if [ -f "$BASE/.ssh/authorized_keys" ]; then
+  grep -v 'github-actions-cataloko' "$BASE/.ssh/authorized_keys" > "$BASE/.ssh/authorized_keys.tmp" || true
+  mv "$BASE/.ssh/authorized_keys.tmp" "$BASE/.ssh/authorized_keys"
+  chown "$APP:$APP" "$BASE/.ssh/authorized_keys"; chmod 600 "$BASE/.ssh/authorized_keys"
 fi
+rm -rf "$LLAVE_DIR" /usr/local/sbin/cataloko-nueva-llave
+ok "Sin llaves: el servidor se actualiza solo desde GitHub"
 
 # -----------------------------------------------------------------------------
 paso "11/11 Primera puesta en marcha"
 chown -R "$APP:$APP" "$REL"
 sudo -H -u "$APP" bash "$REL/deploy/remote-deploy.sh" "$REL"
+systemctl enable --now cataloko-update.timer >/dev/null 2>&1
 USUARIOS=$(sudo -u "$APP" psql "postgres://$APP:$DB_PASS@127.0.0.1:5432/$APP" -tAc "SELECT count(*) FROM usuarios" 2>/dev/null || echo 0)
 
 # -----------------------------------------------------------------------------
-HOST_KEY=$(awk '{print $1" "$2}' /etc/ssh/ssh_host_ed25519_key.pub)
 cat <<EOF
 
 =====================================================================
@@ -204,12 +232,7 @@ cat <<EOF
             http://${IP_PUBLICA}
  Usuarios en la base de datos: ${USUARIOS}  (0 = falta copiar los datos de Google: guía, paso 4)
 
- ── Secretos para GitHub (Settings → Secrets and variables → Actions) ──
-
- SSH_HOST         ${IP_PUBLICA}
- SSH_USER         ${APP}
- SSH_KNOWN_HOSTS  ${IP_PUBLICA} ${HOST_KEY}
- SSH_KEY          se crea aparte con:   sudo cataloko-nueva-llave
-                  (muestra la llave privada: cópiala SOLO a GitHub)
+ Actualización automática: cada 2 minutos revisa la rama '${RAMA}' en GitHub
+ y publica los cambios que pasaron las pruebas. No hace falta ninguna llave.
 =====================================================================
 EOF
