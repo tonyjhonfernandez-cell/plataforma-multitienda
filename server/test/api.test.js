@@ -180,3 +180,35 @@ test('conectados ahora: cuenta pestañas abiertas y quién está en su panel', a
   assert.deepEqual(r.enLinea.enPanel, [{ usuario: 'dulcesana', rol: 'TIENDA', slug: 'dulces-ana' }]);
   assert.match((await post({ action: 'sa_online', token: t })).error, /Super Administrador/);
 });
+
+test('límites por tienda: productos y espacio; solo el super admin los cambia', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  assert.match((await post({ action: 'sa_set_limits', token: t, slug: 'dulces-ana', limiteMb: 999, limiteProductos: 999 })).error, /Super Administrador/);
+  const datos = await post({ action: 'admin_get_data', token: t });
+  assert.equal(datos.uso.limiteMb, 100);
+  assert.equal(datos.uso.limiteProductos, 100);
+  // Límite de productos = los que ya tiene: no deja crear otro, pero sí editar
+  const primero = await post({ action: 'admin_save_product', token: t, nombre: 'Primero', precio: 1 });
+  assert.equal(primero.ok, true);
+  assert.equal(primero.uso.productos, datos.productos.length + 1);
+  const n = datos.productos.length + 1;
+  assert.equal((await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 1, limiteProductos: n })).ok, true);
+  const nuevo = await post({ action: 'admin_save_product', token: t, nombre: 'Uno más', precio: 1 });
+  assert.equal(nuevo.ok, false);
+  assert.equal(nuevo.limite, 'productos');
+  assert.match(nuevo.error, /WhatsApp/);
+  assert.equal((await post({ action: 'admin_save_product', token: t, idProd: primero.id, nombre: 'Editado', precio: 2 })).ok, true);
+  // Límite de espacio: 1 MB; una foto grande no entra
+  const sharp = (await import('sharp')).default;
+  const big = await sharp({ create: { width: 3000, height: 3000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 60 } } }).jpeg({ quality: 95 }).toBuffer();
+  const up = await post({ action: 'admin_upload_image', token: t, base64: 'data:image/jpeg;base64,' + big.toString('base64'), prefix: 'prod' });
+  assert.equal(up.ok, false);
+  assert.equal(up.limite, 'espacio');
+  // Uso por tienda para el super admin
+  const u = await post({ action: 'sa_usage', token: sa });
+  assert.equal(u.uso['dulces-ana'].limiteMb, 1);
+  assert.equal((await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 0, limiteProductos: 5 })).ok, false);
+  await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 100, limiteProductos: 100 });
+  assert.equal((await post({ action: 'admin_save_product', token: t, nombre: 'Ya puedo', precio: 1 })).ok, true);
+});

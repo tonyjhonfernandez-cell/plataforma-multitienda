@@ -39,7 +39,7 @@ function readBody(req, limit) {
 const clientIp = (req) => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
 
 /* ---------- POST /api (mismas acciones que Apps Script) ---------- */
-const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor(), enLinea: await conectadosAhora() }), sa_online: async () => ({ ok: true, enLinea: await conectadosAhora() }), sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
+const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor(), enLinea: await conectadosAhora() }), sa_online: async () => ({ ok: true, enLinea: await conectadosAhora() }), sa_list_stores: A.saListarTiendas, sa_usage: A.saUsoTiendas, sa_set_limits: A.saCambiarLimites, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
 
 async function apiPost(req, res) {
   let payload;

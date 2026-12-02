@@ -158,6 +158,7 @@ function storeUrl(slug) {
 }
 
 function showToast(msg, type = 'info') {
+  if (type === 'error' && Date.now() - limitModalAt < 1500) return; // ya se mostró el aviso de límite
   const container = $('toastContainer');
   container.innerHTML = ''; // una notificación a la vez
   const el = document.createElement('div');
@@ -376,7 +377,72 @@ async function apiPost(payloadObj) {
     clearSavedSession();
     openLoginModal();
   }
+  // Espacio y productos de la tienda (vienen en las respuestas del panel)
+  if (data.uso && String(body.action || '').startsWith('admin_') && adminStoreData) {
+    adminStoreData.uso = data.uso;
+    renderAdminUsage();
+  }
+  if (data.limite) showLimitModal(data);
   return data;
+}
+
+/* ---------- Límites de cada tienda: aviso con WhatsApp para pedir ampliación ---------- */
+let limitModalAt = 0;
+function showLimitModal(res) {
+  limitModalAt = Date.now();
+  const cfg = (adminStoreData && adminStoreData.config) || {};
+  const tipo = res.limite === 'productos' ? 'productos' : 'espacio para fotos';
+  const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
+  const texto = `Hola, soy la tienda ${cfg.nombre || ''} (${storeUrl(activeAdminSlug || cfg.slug || '').replace(/^https?:\/\//, '')}). Quiero pedir una ampliación de ${tipo}.`;
+  let m = $('limitModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'limitModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeLimitModal(); };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `
+    <div class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 text-center shadow-lift" role="alertdialog" aria-modal="true" aria-labelledby="limitTitle" aria-describedby="limitText">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><i data-lucide="alert-circle" class="h-6 w-6"></i></div>
+      <h2 id="limitTitle" class="mt-3 text-lg font-bold text-slate-900">Llegaste a tu límite</h2>
+      <p id="limitText" class="mt-2 text-sm leading-relaxed text-slate-600">${esc(res.error || '')}</p>
+      <div class="mt-5 grid gap-2">
+        ${ventas ? `<a href="https://wa.me/${ventas}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener" class="btn-whatsapp py-3 text-sm"><i data-lucide="message-circle" class="h-4 w-4"></i> Pedir ampliación por WhatsApp</a>` : ''}
+        <button type="button" onclick="closeLimitModal()" class="btn-soft py-2.5 text-sm">Entendido</button>
+      </div>
+    </div>`;
+  show(m, true);
+  lockScroll(true);
+  refreshIcons();
+}
+function closeLimitModal() {
+  show('limitModal', false);
+  lockScroll(false);
+}
+
+/** Barras de espacio y productos en el panel de la tienda. */
+function renderAdminUsage() {
+  const box = $('adminUsage');
+  if (!box) return;
+  const u = adminStoreData && adminStoreData.uso;
+  if (!u) { box.innerHTML = ''; return; }
+  const MB = 1024 * 1024;
+  const bar = (label, used, total, txt) => {
+    const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+    const tone = pct >= 100 ? 'bg-rose-500' : pct >= 85 ? 'bg-amber-500' : 'bg-emerald-500';
+    return `<div class="min-w-0 flex-1">
+      <div class="flex items-baseline justify-between gap-2 text-xs"><span class="font-semibold text-slate-700">${label}</span><span class="text-slate-500">${txt}</span></div>
+      <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="${label}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="h-full rounded-full ${tone}" style="width:${pct}%"></div></div>
+    </div>`;
+  };
+  const lleno = u.bytes >= u.limiteMb * MB * 0.85 || u.productos >= u.limiteProductos * 0.85;
+  const mbTxt = (b) => (b / MB).toLocaleString('es-PE', { maximumFractionDigits: b < 10 * MB ? 1 : 0 });
+  box.innerHTML = `<div class="card mt-3 flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
+    ${bar('Espacio para fotos', u.bytes, u.limiteMb * MB, `${mbTxt(u.bytes)} de ${nf(u.limiteMb)} MB`)}
+    ${bar('Productos', u.productos, u.limiteProductos, `${nf(u.productos)} de ${nf(u.limiteProductos)}`)}
+    ${lleno ? `<button type="button" onclick="showLimitModal({ limite: ${u.productos >= u.limiteProductos * 0.85 ? "'productos'" : "'espacio'"}, error: 'Estás cerca de tu límite. Si necesitas más, pide una ampliación.' })" class="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">Pedir más</button>` : ''}
+  </div>`;
 }
 
 /* ==================== SESIÓN Y RUTAS ==================== */
@@ -1087,32 +1153,35 @@ function startHeroCarousel(stores) {
   restart();
 }
 
+/** Tarjeta de la vitrina: con la portada, el logo y el color que la tienda tiene hoy. */
 function renderShowcaseCard(store) {
   const cfg = store.config;
   const prods = (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
+  const count = store.totalProductos ?? (store.productos || []).length;
   const thumbs = [0, 1, 2].map((i) => {
     const p = prods[i];
-    return `<div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
+    return `<div class="aspect-square overflow-hidden rounded-xl bg-primary/5">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
   }).join('');
-  const count = store.totalProductos ?? (store.productos || []).length;
+  const logo = cfg.logoUrl
+    ? `<span class="absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white shadow-md ring-4 ring-white"><img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="this.parentNode.remove()"></span>`
+    : `<span class="absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary font-display text-xl font-extrabold text-on-primary shadow-md ring-4 ring-white">${esc(initials(cfg.nombre || '?'))}</span>`;
+  const open = openStatus(cfg);
   return `
-    <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group block overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
-      <div class="relative h-24 overflow-hidden bg-primary">
-        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
+    <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group flex flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
+      <div class="relative h-28 bg-primary">
+        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : '<span class="absolute inset-0 bg-gradient-to-br from-white/10 to-black/20"></span>'}
+        <span class="absolute inset-x-0 bottom-0 h-1.5 bg-primary"></span>
+        ${logo}
+        ${open ? `<span class="absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow ${open.open ? 'bg-emerald-50 text-emerald-700' : 'bg-white/90 text-slate-600'}">${open.open ? 'Abierto ahora' : 'Cerrado'}</span>` : ''}
       </div>
-      <div class="p-5">
-        <div class="flex items-center justify-between gap-3">
-          <h3 class="truncate font-display text-lg font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</h3>
-          ${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-8 w-auto max-w-[80px] shrink-0 object-contain" onerror="this.remove()">` : ''}
-        </div>
+      <div class="flex flex-1 flex-col p-5 pt-9">
+        <h3 class="truncate font-display text-lg font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</h3>
         <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
         ${locationLabel(cfg) ? `<p class="mt-1 text-xs font-medium text-slate-400">${esc(locationLabel(cfg))}</p>` : ''}
-        ${prods.length
-          ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>`
-          : `<p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Catálogo en preparación</p>`}
-        <div class="mt-4 flex items-center justify-between text-sm">
-          <span class="text-slate-500">${count ? `${count} producto${count === 1 ? '' : 's'}` : 'Próximamente'}</span>
-          <span class="font-semibold text-primary group-hover:underline">Ver catálogo →</span>
+        <div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>
+        <div class="mt-auto flex items-center justify-between gap-3 pt-4 text-sm">
+          <span class="text-slate-500">${count} producto${count === 1 ? '' : 's'}</span>
+          <span class="rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary transition group-hover:brightness-110">Ver catálogo →</span>
         </div>
       </div>
     </a>`;
@@ -1140,7 +1209,7 @@ async function fetchShowcaseStores() {
 
   if (isHttp()) {
     try {
-      const res = await fetch('/api/vitrina');
+      const res = await fetch('/api/vitrina', { cache: 'no-store' }); // siempre lo último que guardó cada tienda
       if ((res.headers.get('content-type') || '').includes('application/json')) {
         const list = fromList(await res.json());
         if (list) return list;
@@ -2078,6 +2147,7 @@ function renderAdminStats() {
       <dd class="mt-0.5 font-display text-xl font-extrabold ${tone}">${value}</dd>
     </div>`;
   box.innerHTML = stat('Visibles', active) + stat('Agotados', prods.length - active, prods.length - active ? 'text-amber-600' : 'text-slate-900') + stat('Categorías', cats);
+  renderAdminUsage();
   const cfg = adminStoreData.config || {};
   $('adminStoreAvatar').innerHTML = cfg.logoUrl
     ? `<img src="${esc(imgUrl(cfg.logoUrl, 120))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
@@ -3096,6 +3166,7 @@ async function loadSuperAdminStores() {
     }
     renderSuperAdminTable(res.cuentas || []);
     renderSuperAdminDash();
+    loadSaUsage();
   } catch (err) {
     showToast('Error de conexión.', 'error');
   } finally {
@@ -3104,6 +3175,78 @@ async function loadSuperAdminStores() {
 }
 
 let saAccounts = [];
+let saUso = {};
+
+async function loadSaUsage() {
+  try {
+    const res = await apiPost({ action: 'sa_usage' });
+    if (res.ok) { saUso = res.uso || {}; renderSuperAdminTable(); }
+  } catch (e) {}
+}
+
+/** Línea de espacio y productos de una tienda, con su barra. */
+function saUsageLine(slug) {
+  const u = saUso[slug];
+  if (!u) return '';
+  const MB = 1024 * 1024;
+  const pctE = Math.min(100, Math.round((u.bytes / (u.limiteMb * MB)) * 100));
+  const pctP = Math.min(100, Math.round((u.productos / u.limiteProductos) * 100));
+  const tone = (p) => (p >= 100 ? 'bg-rose-500' : p >= 85 ? 'bg-amber-500' : 'bg-[#3B5BDB]');
+  const mini = (p) => `<span class="inline-block h-1.5 w-12 overflow-hidden rounded-full bg-slate-200 align-middle"><span class="block h-full rounded-full ${tone(p)}" style="width:${p}%"></span></span>`;
+  return `<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+    <span>${mini(pctE)} Fotos <b class="text-slate-700">${fmtBytes(u.bytes)}</b> de ${nf(u.limiteMb)} MB</span>
+    <span>${mini(pctP)} Productos <b class="text-slate-700">${nf(u.productos)}</b> de ${nf(u.limiteProductos)}</span>
+  </p>`;
+}
+
+function openLimitsModal(slug, nombre) {
+  const u = saUso[slug] || { limiteMb: 100, limiteProductos: 100 };
+  let m = $('limitsEditModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'limitsEditModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeLimitsModal(); };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `
+    <form onsubmit="saveLimits(event, ${jsArg(slug)})" class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true" aria-labelledby="limitsTitle">
+      <h2 id="limitsTitle" class="text-lg font-bold text-slate-900">Límites de ${esc(nombre)}</h2>
+      <p class="mt-1 text-xs text-slate-500">Usa hoy ${fmtBytes(u.bytes || 0)} en fotos y ${nf(u.productos || 0)} productos. Al llegar al límite no podrá subir más y verá un botón para escribirte por WhatsApp.</p>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <label class="block"><span class="label">Espacio (MB)</span><input id="limMb" type="number" min="1" max="100000" step="1" required value="${u.limiteMb}" class="input"></label>
+        <label class="block"><span class="label">Productos</span><input id="limProd" type="number" min="1" max="100000" step="1" required value="${u.limiteProductos}" class="input"></label>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-1.5 text-xs">
+        ${[[50, 50], [100, 100], [250, 200], [500, 500]].map(([mb, p]) => `<button type="button" onclick="$('limMb').value=${mb};$('limProd').value=${p}" class="chip-off py-1 text-xs">${mb} MB · ${p}</button>`).join('')}
+      </div>
+      <div class="mt-5 flex gap-2">
+        <button type="button" onclick="closeLimitsModal()" class="btn-soft flex-1 py-2.5 text-sm">Cancelar</button>
+        <button type="submit" class="btn-dark flex-1 py-2.5 text-sm">Guardar</button>
+      </div>
+    </form>`;
+  show(m, true);
+  lockScroll(true);
+  setTimeout(() => $('limMb').focus(), 50);
+}
+function closeLimitsModal() { show('limitsEditModal', false); lockScroll(false); }
+
+async function saveLimits(e, slug) {
+  e.preventDefault();
+  setLoading(true, 'Guardando límites...');
+  try {
+    const res = await apiPost({ action: 'sa_set_limits', slug, limiteMb: $('limMb').value, limiteProductos: $('limProd').value });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    saUso[slug] = res.uso;
+    closeLimitsModal();
+    renderSuperAdminTable();
+    showToast('Límites guardados.', 'success');
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
 
 /* ---------- Tablero del super administrador: visitas por catálogo y estado del servidor ---------- */
 let saDashData = null;
@@ -3299,6 +3442,7 @@ function renderSuperAdminTable(accounts) {
           <div class="min-w-0">
             <p class="truncate font-bold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
             <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
+            ${saUsageLine(acc.slug)}
           </div>
         </div>
         <div class="flex items-center gap-2 text-xs sm:w-44 sm:justify-center">
@@ -3309,6 +3453,7 @@ function renderSuperAdminTable(accounts) {
           <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="btn-dark h-9 px-3 text-xs">Administrar</button>
           <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
           <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
+          <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
           <div class="flex gap-2">
             <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
             <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>

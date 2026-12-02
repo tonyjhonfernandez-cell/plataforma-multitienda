@@ -5,6 +5,7 @@ import { q, tx } from './db.js';
 import { CONFIG } from './config.js';
 import { cacheGet, cacheSet, cacheClear } from './cache.js';
 import { guardarBase64, ErrorPublico } from './images.js';
+import { usoTienda, olvidarUso, cabeFoto, cabeProducto, mensajeLimite } from './espacio.js';
 import { hashPassword, verificarPassword, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
 
@@ -119,6 +120,26 @@ export async function saListarTiendas() {
       totalProductos: r.rol === 'SUPER_ADMIN' ? 0 : r.total
     }))
   });
+}
+
+/** Espacio y límites de cada tienda (para el super administrador). */
+export async function saUsoTiendas() {
+  const slugs = (await q('SELECT slug FROM tiendas ORDER BY slug')).rows.map((r) => r.slug);
+  const uso = {};
+  for (const s of slugs) uso[s] = await usoTienda(s);
+  return ok({ uso });
+}
+
+export async function saCambiarLimites(d) {
+  const slug = normalizarSlug(d.slug);
+  const mb = Math.round(Number(d.limiteMb));
+  const prods = Math.round(Number(d.limiteProductos));
+  if (!Number.isFinite(mb) || mb < 1 || mb > 100000) return err('El espacio debe ser un número de MB entre 1 y 100000.');
+  if (!Number.isFinite(prods) || prods < 1 || prods > 100000) return err('Los productos deben ser un número entre 1 y 100000.');
+  const r = await q('UPDATE tiendas SET limite_mb = $2, limite_productos = $3 WHERE slug = $1', [slug, mb, prods]);
+  if (!r.rowCount) return err('Tienda no encontrada.');
+  olvidarUso(slug);
+  return ok({ message: 'Límites guardados.', uso: await usoTienda(slug, { fresco: true }) });
 }
 
 /* ---------- Registro por cuenta propia (asistente Koko de la portada) ---------- */
@@ -263,16 +284,21 @@ export async function adminObtenerDatos(slug) {
   if (!t) return err('Tienda no encontrada.');
   const cats = (await q('SELECT * FROM categorias WHERE slug = $1 ORDER BY orden, creado_en', [slug])).rows;
   const prods = (await q('SELECT * FROM productos WHERE slug = $1 ORDER BY posicion', [slug])).rows;
-  return ok({ config: mapearConfig(t), categorias: cats.map(mapearCategoria), productos: prods.map((p) => mapearProducto(p, true)) });
+  return ok({ config: mapearConfig(t), categorias: cats.map(mapearCategoria), productos: prods.map((p) => mapearProducto(p, true)), uso: await usoTienda(slug, { fresco: true }) });
 }
 
 export async function adminSubirImagen(slug, d) {
   if (!d.base64) return err('Imagen vacía.');
   if (!(await q('SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount) return err('Tienda no encontrada.');
   const prefix = texto(d.prefix, 20) || 'img';
+  // Límite de espacio: la foto ya convertida pesa mucho menos que la original; se estima con margen y se revisa al final
+  const estimado = Math.round(String(d.base64).length * 0.75 * 0.35);
+  const previo = await cabeFoto(slug, estimado);
+  if (!previo.ok) return limite(previo.pendientes ? 'pendientes' : 'espacio', previo.uso);
   try {
     const url = await guardarBase64(slug, d.base64, { prefijo: prefix, nitida: prefix === 'qr' });
-    return ok({ url, fileId: path.basename(url, '.webp') });
+    olvidarUso(slug);
+    return ok({ url, fileId: path.basename(url, '.webp'), uso: await usoTienda(slug, { fresco: true }) });
   } catch (e) {
     if (e instanceof ErrorPublico) return err(e.message);
     throw e;
@@ -280,6 +306,14 @@ export async function adminSubirImagen(slug, d) {
 }
 
 const urlImagen = (v) => texto(v, 500).trim();
+
+/** Respuesta cuando la tienda llegó a su límite: el panel muestra el botón para escribir por WhatsApp. */
+function limite(tipo, uso) {
+  const msg = tipo === 'pendientes'
+    ? 'Tienes muchas fotos subidas sin guardar. Guarda tus cambios o espera un día a que se liberen; si necesitas más espacio, escríbenos por WhatsApp.'
+    : mensajeLimite(tipo, uso || { limiteMb: 0, limiteProductos: 0 });
+  return { ok: false, error: msg, limite: tipo, uso };
+}
 
 export async function adminGuardarConfig(slug, d) {
   const t = (await q('SELECT * FROM tiendas WHERE slug = $1', [slug])).rows[0];
@@ -346,11 +380,14 @@ export async function adminGuardarProducto(slug, d) {
     [String(d.idProd), slug, nombre, ...vals, estado]);
     if (r.rowCount) { cacheClear(slug); return ok({ id: d.idProd }); }
   }
+  const cabe = await cabeProducto(slug);
+  if (!cabe.ok) return limite('productos', cabe.uso);
   const id = nuevoId('PROD');
   await q(`INSERT INTO productos (id, slug, nombre, id_cat, precio, precio_anterior, descripcion, imagenes, destacado, estado)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'ACTIVO')`, [id, slug, nombre, ...vals]);
   cacheClear(slug);
-  return ok({ id });
+  olvidarUso(slug);
+  return ok({ id, uso: await usoTienda(slug, { fresco: true }) });
 }
 
 export async function adminCambiarEstadoProducto(slug, idProd, estado) {
@@ -364,5 +401,6 @@ export async function adminEliminarProducto(slug, idProd) {
   const r = await q('DELETE FROM productos WHERE id = $1 AND slug = $2', [String(idProd || ''), slug]);
   if (!r.rowCount) return err('Producto no encontrado.');
   cacheClear(slug);
-  return ok();
+  olvidarUso(slug);
+  return ok({ uso: await usoTienda(slug, { fresco: true }) });
 }
