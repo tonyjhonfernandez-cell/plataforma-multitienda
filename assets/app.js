@@ -833,7 +833,7 @@ function renderStoreWelcomeNoSlug() {
             <div class="relative w-[11.5rem] sm:w-[15rem] lg:w-full">
               <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
                 <div class="relative">
-                  <div id="heroPhone" class="relative aspect-[9/18.5] lg:aspect-[9/16.5] touch-pan-y select-none overflow-hidden rounded-[2.4rem] border-[8px] border-[#1B1D29] bg-white shadow-[0_40px_80px_-24px_rgb(30_37_71/.55)]">
+                  <div id="heroPhone" class="relative aspect-[9/18.5] lg:aspect-[9/16.5] touch-pan-y select-none overflow-hidden rounded-[2.4rem] border-[8px] border-[#1B1D29] bg-[#1B1D29] shadow-[0_40px_80px_-24px_rgb(30_37_71/.55)]">
                     <div class="absolute inset-0">${renderPhoneMock(null)}</div>
                   </div>
                 </div>
