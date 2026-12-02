@@ -17,6 +17,14 @@ function igualSeguro(a, b) {
 }
 
 /** Verifica la clave; si el usuario venía de Google Sheets, guarda su clave ya en argon2. */
+/** Usuario inexistente: se hace el mismo trabajo que con una clave real (evita adivinar usuarios por el tiempo). */
+let hashFalso = null;
+export async function verificarFalso(plain) {
+  if (!hashFalso) hashFalso = await hashPassword(crypto.randomBytes(16).toString('hex'));
+  await argonVerify(hashFalso, String(plain)).catch(() => false);
+  return false;
+}
+
 export async function verificarPassword(user, plain) {
   if (user.password_algo === 'sha256-salt') {
     if (!igualSeguro(legacyHash(plain, user.legacy_salt || ''), user.password_hash)) return false;

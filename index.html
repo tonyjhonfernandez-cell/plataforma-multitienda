@@ -586,7 +586,7 @@
           <div><label for="saSlugInput" class="label">Enlace (slug) *</label><input id="saSlugInput" type="text" required placeholder="perfumes-ana" class="input font-mono"></div>
           <div><label for="saStoreNameInput" class="label">Nombre de tienda *</label><input id="saStoreNameInput" type="text" required placeholder="Perfumes Ana" class="input"></div>
           <div><label for="saUserInput" class="label">Usuario *</label><input id="saUserInput" type="text" required placeholder="ana" autocomplete="off" class="input"></div>
-          <div><label for="saPassInput" class="label">Contraseña *</label><input id="saPassInput" type="password" required minlength="4" placeholder="Mín. 4 caracteres" autocomplete="new-password" class="input"></div>
+          <div><label for="saPassInput" class="label">Contraseña *</label><input id="saPassInput" type="password" required minlength="8" placeholder="Mín. 8 caracteres" autocomplete="new-password" class="input"></div>
           <div>
             <label for="saWhatsappInput" class="label">WhatsApp</label>
             <div class="flex gap-2">
@@ -746,7 +746,7 @@
       <p id="passwordModalUserLabel" class="mt-0.5 text-xs text-slate-500"></p>
       <form onsubmit="handleUpdatePasswordSubmit(event)" class="mt-4 space-y-3">
         <input type="hidden" id="passwordTargetUserId">
-        <div><label for="newPasswordInput" class="label">Nueva contraseña (mín. 4 caracteres)</label><input id="newPasswordInput" type="password" required minlength="4" autocomplete="new-password" class="input"></div>
+        <div><label for="newPasswordInput" class="label">Nueva contraseña (mín. 8 caracteres)</label><input id="newPasswordInput" type="password" required minlength="8" autocomplete="new-password" class="input"></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closePasswordModal()" class="btn-soft px-4 py-2 text-xs">Cancelar</button>
           <button type="submit" class="btn-dark px-4 py-2 text-xs">Actualizar</button>

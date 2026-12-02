@@ -14,10 +14,48 @@ import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas, regi
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const SEGURIDAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+// Páginas: el navegador solo carga código, estilos y datos de este mismo sitio (frena scripts inyectados),
+// no se puede meter la web dentro de otra (clickjacking) y no pide cámara, micrófono ni ubicación.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",   // los botones usan onclick="..."; no se permite ningún script de afuera
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ');
+const SEGURIDAD_HTML = {
+  'content-security-policy': CSP,
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'cross-origin-opener-policy': 'same-origin'
+};
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { ...SEGURIDAD, ...headers });
+  const html = String(headers['content-type'] || '').startsWith('text/html');
+  const https = String(res.req && res.req.headers['x-forwarded-proto'] || '').startsWith('https');
+  res.writeHead(status, {
+    ...SEGURIDAD,
+    ...(html ? SEGURIDAD_HTML : {}),
+    ...(https ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {}),
+    ...headers
+  });
   res.end(body);
+}
+
+/* Freno a abusos: máximo de peticiones a la API por IP y por minuto (una persona normal usa muy pocas). */
+const LIMITE_MINUTO = { POST: 240, GET: 600 };
+const contadores = new Map();
+setInterval(() => contadores.clear(), 60 * 1000).unref();
+function demasiadas(req) {
+  const k = `${req.method}|${clientIp(req)}`;
+  const n = (contadores.get(k) || 0) + 1;
+  if (contadores.size < 50000 || contadores.has(k)) contadores.set(k, n);
+  return n > (LIMITE_MINUTO[req.method] || 600);
 }
 const sendJson = (res, obj, status = 200, extra = {}) => send(res, status, JSON.stringify(obj), { 'content-type': JSON_TYPE, 'cache-control': 'no-store', ...extra });
 
@@ -64,7 +102,7 @@ async function apiPost(req, res) {
 
   if (action.startsWith('sa_')) {
     if (session.rol !== 'SUPER_ADMIN') return sendJson(res, { ok: false, error: 'Acceso denegado. Se requiere rol de Super Administrador.' });
-    const fn = ESCRITURA_SA[action];
+    const fn = Object.hasOwn(ESCRITURA_SA, action) ? ESCRITURA_SA[action] : null;
     return sendJson(res, fn ? await fn(payload) : { ok: false, error: 'Acción POST desconocida: ' + action });
   }
 
@@ -112,9 +150,13 @@ function indexHtml() {
   return indexCache.html;
 }
 
+// Dirección del sitio para los enlaces de la vista previa. Solo nombres de dominio bien formados y,
+// si existe SITE_HOSTS (lista separada por comas), solo esos.
+const HOSTS_OK = String(process.env.SITE_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 function originOf(req) {
-  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim() === 'https' ? 'https' : 'http';
+  let host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (!/^[a-z0-9.-]{1,253}(:\d{1,5})?$/.test(host) || (HOSTS_OK.length && !HOSTS_OK.includes(host.replace(/:\d+$/, '')))) host = HOSTS_OK[0] || 'cataloko.net.pe';
   return `${proto}://${host}`;
 }
 
@@ -169,6 +211,9 @@ async function staticFile(res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
+    if ((url.pathname === '/api' || url.pathname.startsWith('/api/')) && demasiadas(req)) {
+      return sendJson(res, { ok: false, error: 'Demasiadas solicitudes seguidas. Espera un minuto e inténtalo otra vez.' }, 429, { 'retry-after': '60' });
+    }
     if (url.pathname === '/api' && req.method === 'POST') return await apiPost(req, res);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, { ok: false, error: 'Método no permitido.' }, 405);

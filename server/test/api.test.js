@@ -46,9 +46,9 @@ test('clave antigua de Google funciona y pasa a argon2', async () => {
 test('flujo completo: crear tienda, producto, foto y verla en público', async () => {
   const sa = await post({ action: 'login', usuario: 'admin', password: 'clave-admin' });
   assert.equal(sa.user.rol, 'SUPER_ADMIN');
-  const c = await post({ action: 'sa_create_store', token: sa.token, slug: 'Mi Tienda', nombreTienda: 'Mi Tienda', usuario: 'ana', password: 'abcd', whatsapp: '987654321' });
+  const c = await post({ action: 'sa_create_store', token: sa.token, slug: 'Mi Tienda', nombreTienda: 'Mi Tienda', usuario: 'ana', password: 'abcd1234', whatsapp: '987654321' });
   assert.equal(c.slug, 'mi-tienda');
-  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd' })).token;
+  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).token;
   // Foto PNG de 1x1 generada aquí mismo
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'prod' });
@@ -83,13 +83,13 @@ test('cada tienda solo toca lo suyo y sin sesión no hay acceso', async () => {
 
 test('suspender una tienda corta su sesión y la oculta', async () => {
   const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
-  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd' })).token;
+  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).token;
   const cuentas = (await post({ action: 'sa_list_stores', token: sa })).cuentas;
   const ana = cuentas.find((x) => x.usuario === 'ana');
   await post({ action: 'sa_toggle_status', token: sa, idUsuario: ana.idUsuario, estado: 'SUSPENDIDO' });
   assert.equal((await post({ action: 'admin_get_data', token: t })).authError, true);
   assert.equal((await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json()).suspended, true);
-  assert.equal((await post({ action: 'login', usuario: 'ana', password: 'abcd' })).ok, false);
+  assert.equal((await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).ok, false);
 });
 
 test('registro propio con Koko: crea tienda, inicia sesión y frena abusos', async () => {
@@ -211,4 +211,29 @@ test('límites por tienda: productos y espacio; solo el super admin los cambia',
   assert.equal((await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 0, limiteProductos: 5 })).ok, false);
   await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 100, limiteProductos: 100 });
   assert.equal((await post({ action: 'admin_save_product', token: t, nombre: 'Ya puedo', precio: 1 })).ok, true);
+});
+
+test('seguridad: claves cortas, acciones raras del super admin y dirección del sitio', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  // Claves de menos de 8 caracteres: no
+  assert.match((await post({ action: 'sa_create_store', token: sa, slug: 'corta', nombreTienda: 'Corta', usuario: 'corta1', password: '1234', whatsapp: '987654321' })).error, /8 caracteres/);
+  assert.match((await post({ action: 'sa_update_password', token: sa, idUsuario: 'USR-1', nuevaPassword: '12345' })).error, /8 caracteres/);
+  // Nombres de propiedades internas de JavaScript no se ejecutan como acciones
+  for (const a of ['sa___proto__', 'sa_constructor', 'sa_toString', 'sa_hasOwnProperty']) {
+    assert.match((await post({ action: a, token: sa })).error, /desconocida/);
+  }
+  // Una tienda no puede actuar sobre otra aunque envíe su slug
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const ajeno = await post({ action: 'admin_save_config', token: t, slug: 'mi-tienda', nombre: 'HACK' });
+  assert.equal(ajeno.ok, true); // se guarda… pero en SU tienda, nunca en la ajena
+  assert.notEqual((await db.query("SELECT nombre FROM tiendas WHERE slug = 'mi-tienda'")).rows[0].nombre, 'HACK');
+  assert.equal((await db.query("SELECT nombre FROM tiendas WHERE slug = 'dulces-ana'")).rows[0].nombre, 'HACK');
+  // Usuario inexistente y clave mala: mismo mensaje
+  const a = await post({ action: 'login', usuario: 'no-existe-nadie', password: 'x' });
+  const b = await post({ action: 'login', usuario: 'dulcesana', password: 'mala-clave' });
+  assert.equal(a.error, b.error);
+  // Dirección del sitio: un Host malicioso no se copia en la vista previa
+  const html = await (await fetch(`${B}/dulces-ana`, { headers: { host: 'evil.com"><script>x</script>' } })).text();
+  assert.equal(html.includes('<script>x</script>'), false);
+  assert.equal(html.includes('evil.com"'), false);
 });

@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 import { cacheGet, cacheSet, cacheClear } from './cache.js';
 import { guardarBase64, ErrorPublico } from './images.js';
 import { usoTienda, olvidarUso, cabeFoto, cabeProducto, mensajeLimite } from './espacio.js';
-import { hashPassword, verificarPassword, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
+import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
 
 const ok = (obj = {}) => ({ ok: true, ...obj });
@@ -92,6 +92,7 @@ export async function login({ usuario, password }, ip) {
   const u = String(usuario).trim().toLowerCase().slice(0, 80);
   if (bloqueado(ip, u)) return err('Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.');
   const user = (await q('SELECT * FROM usuarios WHERE usuario = $1', [u])).rows[0];
+  if (!user) await verificarFalso(password);
   if (!user || !(await verificarPassword(user, String(password)))) {
     registrarFallo(ip, u);
     return err('Usuario o contraseña incorrectos.');
@@ -229,7 +230,7 @@ export async function saCrearTienda(d) {
   const whatsapp = normalizarWhatsapp(d.whatsapp);
   if (!slug || !usuario || !password || !nombreTienda) return err('Completa URL (slug), usuario, contraseña y nombre de la tienda.');
   if (SLUGS_RESERVADOS.includes(slug)) return err('Esa URL está reservada por el sistema.');
-  if (password.length < 4) return err('La contraseña debe tener al menos 4 caracteres.');
+  if (password.length < 8) return err('La contraseña debe tener al menos 8 caracteres.');
   if ((await q('SELECT 1 FROM usuarios WHERE slug = $1 UNION SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount) return err('Ya existe una tienda con esa URL: /' + slug);
   if ((await q('SELECT 1 FROM usuarios WHERE usuario = $1', [usuario])).rowCount) return err('Ese nombre de usuario ya está en uso.');
   const hash = await hashPassword(password);
@@ -244,7 +245,7 @@ export async function saCrearTienda(d) {
 
 export async function saCambiarPassword(d) {
   const nueva = texto(d.nuevaPassword, 200).trim();
-  if (!d.idUsuario || nueva.length < 4) return err('La contraseña debe tener al menos 4 caracteres.');
+  if (!d.idUsuario || nueva.length < 8) return err('La contraseña debe tener al menos 8 caracteres.');
   const r = await q("UPDATE usuarios SET password_hash = $1, password_algo = 'argon2', legacy_salt = NULL WHERE id = $2", [await hashPassword(nueva), String(d.idUsuario)]);
   if (!r.rowCount) return err('Usuario no encontrado.');
   await cerrarSesionesDe(String(d.idUsuario)); // la clave antigua deja de servir en otros dispositivos

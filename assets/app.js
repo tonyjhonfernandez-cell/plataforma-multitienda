@@ -69,6 +69,11 @@ function esc(value) {
 const jsArg = (value) => esc(JSON.stringify(String(value ?? '')));
 /** Solo permite enlaces http(s). */
 const safeUrl = (url) => (/^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '');
+/** Imágenes: las fotos de nuestro servidor (/uploads/...) o enlaces https. Nada más (ni javascript:, ni data:). */
+const safeImgUrl = (url) => {
+  const u = String(url || '').trim();
+  return /^\/uploads\/[a-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(u) || /^https:\/\/[^\s"'<>()\\]+$/i.test(u) ? u : '';
+};
 
 function refreshIcons() {
   if (window.lucide) window.lucide.createIcons();
@@ -251,12 +256,12 @@ function svgBg(svg) {
 }
 
 function cssUrl(url) {
-  return safeUrl(url).replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
+  return safeImgUrl(url).replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
 }
 
 function normalizeBackdrop(fondo) {
   const tipo = fondo && BACKDROPS.some((b) => b.id === fondo.tipo) ? fondo.tipo : 'liso';
-  return { tipo, url: (fondo && safeUrl(fondo.url)) || '' };
+  return { tipo, url: (fondo && safeImgUrl(fondo.url)) || '' };
 }
 
 /** CSS del fondo de pantalla. Usa las variables de color del elemento (--primary, --accent, --page). */
@@ -647,14 +652,14 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
 /* ---- Pagos, entrega y horario de la tienda (guardados en Redes_JSON) ---- */
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const PAGO_LABEL = { yape: 'Yape', plin: 'Plin', efectivo: 'Efectivo', transferencia: 'Transferencia' };
-const BUYER_KEY = 'plat_buyer_v1';
+const BUYER_KEY = 'plat_buyer_v1'; // gitleaks:allow (nombre de almacenamiento del navegador, no es un secreto)
 const toNum = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
 const phone9 = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 const fmtPhone = (d) => d.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
 
 function storePago(cfg) {
   const p = (cfg && cfg.redes && cfg.redes.pago) || {};
-  return { yape: phone9(p.yape), plin: phone9(p.plin), titular: String(p.titular || '').trim(), qr: safeUrl(p.qr), efectivo: !!p.efectivo, banco: String(p.banco || '').trim() };
+  return { yape: phone9(p.yape), plin: phone9(p.plin), titular: String(p.titular || '').trim(), qr: safeImgUrl(p.qr), efectivo: !!p.efectivo, banco: String(p.banco || '').trim() };
 }
 
 function payMethods(cfg) {
