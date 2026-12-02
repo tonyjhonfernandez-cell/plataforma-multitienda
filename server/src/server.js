@@ -1,0 +1,184 @@
+// Cataloko · servidor HTTP (API + páginas). Detrás de Nginx, escucha solo en 127.0.0.1.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import { CONFIG } from './config.js';
+import { pool } from './db.js';
+import { verificarSesion, cerrarSesion } from './auth.js';
+import { buildMeta, injectMeta } from './share-meta.js';
+import { normalizarSlug, SLUGS_RESERVADOS } from './util.js';
+import * as A from './acciones.js';
+
+const JSON_TYPE = 'application/json; charset=utf-8';
+const SEGURIDAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { ...SEGURIDAD, ...headers });
+  res.end(body);
+}
+const sendJson = (res, obj, status = 200, extra = {}) => send(res, status, JSON.stringify(obj), { 'content-type': JSON_TYPE, 'cache-control': 'no-store', ...extra });
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    let excedido = false;
+    req.on('data', (c) => {
+      if (excedido) return; // se descarta el resto sin guardarlo
+      size += c.length;
+      if (size > limit) { excedido = true; chunks.length = 0; reject(Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 })); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+const clientIp = (req) => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
+
+/* ---------- POST /api (mismas acciones que Apps Script) ---------- */
+const ESCRITURA_SA = { sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
+
+async function apiPost(req, res) {
+  let payload;
+  try { payload = JSON.parse((await readBody(req, CONFIG.maxUploadMb * 1.45 * 1024 * 1024)) || '{}'); } catch (e) {
+    res.setHeader('connection', 'close');
+    return sendJson(res, { ok: false, error: e.status === 413 ? `La imagen pesa más de ${CONFIG.maxUploadMb} MB.` : 'Solicitud inválida.' }, e.status || 400);
+  }
+  const action = String(payload.action || '');
+  if (action === 'login') return sendJson(res, await A.login(payload, clientIp(req)));
+  if (action === 'logout') { if (payload.token) await cerrarSesion(payload.token); return sendJson(res, { ok: true }); }
+
+  const session = await verificarSesion(payload.token);
+  if (!session) return sendJson(res, { ok: false, authError: true, error: 'Sesión expirada o inválida. Vuelve a iniciar sesión.' });
+
+  if (action.startsWith('sa_')) {
+    if (session.rol !== 'SUPER_ADMIN') return sendJson(res, { ok: false, error: 'Acceso denegado. Se requiere rol de Super Administrador.' });
+    const fn = ESCRITURA_SA[action];
+    return sendJson(res, fn ? await fn(payload) : { ok: false, error: 'Acción POST desconocida: ' + action });
+  }
+
+  // Panel de tienda: cada tienda solo toca lo suyo; el super admin elige la tienda con payload.slug
+  const slug = session.rol === 'SUPER_ADMIN' && payload.slug ? normalizarSlug(payload.slug) : session.slug;
+  switch (action) {
+    case 'admin_get_data': return sendJson(res, await A.adminObtenerDatos(slug));
+    case 'admin_save_config': return sendJson(res, await A.adminGuardarConfig(slug, payload));
+    case 'admin_upload_image': return sendJson(res, await A.adminSubirImagen(slug, payload));
+    case 'admin_save_category': return sendJson(res, await A.adminGuardarCategoria(slug, payload));
+    case 'admin_delete_category': return sendJson(res, await A.adminEliminarCategoria(slug, payload.idCat));
+    case 'admin_save_product': return sendJson(res, await A.adminGuardarProducto(slug, payload));
+    case 'admin_toggle_product': return sendJson(res, await A.adminCambiarEstadoProducto(slug, payload.idProd, payload.estado));
+    case 'admin_delete_product': return sendJson(res, await A.adminEliminarProducto(slug, payload.idProd));
+    default: return sendJson(res, { ok: false, error: 'Acción POST desconocida: ' + action });
+  }
+}
+
+/* ---------- Lectura pública ---------- */
+const PUBLIC_CACHE = { 'cache-control': 'public, max-age=0, must-revalidate' };
+
+async function apiGet(req, res, url) {
+  const p = url.pathname;
+  const action = p === '/api/tienda' ? 'getStore' : p === '/api/vitrina' ? 'listStores' : (url.searchParams.get('action') || 'getStore');
+  if (p === '/api/health' || action === 'ping') {
+    await pool.query('SELECT 1');
+    return sendJson(res, { ok: true, status: 'API Operativa', timestamp: new Date().toISOString() });
+  }
+  if (action === 'getStore') {
+    const slug = normalizarSlug(url.searchParams.get('slug') || '');
+    if (!slug) return sendJson(res, { ok: false, error: 'Tienda no especificada.' }, 400);
+    const data = await A.obtenerTiendaPublica(slug);
+    return sendJson(res, data, 200, PUBLIC_CACHE);
+  }
+  if (action === 'listStores') return sendJson(res, await A.obtenerVitrina(), 200, PUBLIC_CACHE);
+  return sendJson(res, { ok: false, error: 'Acción GET no válida.' }, 400);
+}
+
+/* ---------- Páginas (index.html con vista previa para WhatsApp) ---------- */
+let indexCache = { mtime: 0, html: '' };
+function indexHtml() {
+  const file = path.join(CONFIG.webDir, 'index.html');
+  const st = fs.statSync(file);
+  if (st.mtimeMs !== indexCache.mtime) indexCache = { mtime: st.mtimeMs, html: fs.readFileSync(file, 'utf8') };
+  return indexCache.html;
+}
+
+function originOf(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+async function page(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean);
+  const slug = normalizarSlug(url.searchParams.get('tienda') || (parts.length === 1 ? parts[0] : ''));
+  const html = indexHtml();
+  const pageUrl = originOf(req) + url.pathname + url.search;
+  let data = null;
+  if (slug && !SLUGS_RESERVADOS.includes(slug)) data = await A.obtenerTiendaPublica(slug).catch(() => null);
+  else if (parts.length) return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  const out = injectMeta(html, buildMeta(data, pageUrl));
+  send(res, 200, out, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+}
+
+/* ---------- Fotos: JPG para la vista previa, generado la primera vez ---------- */
+async function ogImage(res, url) {
+  const m = url.pathname.match(/^\/uploads\/([a-z0-9-]+)\/([A-Za-z0-9_.-]+)-og\.jpg$/);
+  if (!m) return false;
+  const src = path.join(CONFIG.uploadsDir, m[1], `${m[2]}.webp`);
+  const out = path.join(CONFIG.uploadsDir, m[1], `${m[2]}-og.jpg`);
+  try {
+    await fsp.access(out).catch(async () => {
+      await sharp(src).resize({ width: 1200, withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 82, mozjpeg: true }).toFile(out);
+    });
+    send(res, 200, await fsp.readFile(out), { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' });
+  } catch (e) {
+    send(res, 404, 'No encontrado', { 'content-type': 'text/plain; charset=utf-8' });
+  }
+  return true;
+}
+
+/* ---------- Archivos estáticos (solo en pruebas locales; en el servidor los entrega Nginx) ---------- */
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.ico': 'image/x-icon', '.txt': 'text/plain' };
+async function staticFile(res, url) {
+  const p = decodeURIComponent(url.pathname);
+  let base;
+  if (p.startsWith('/uploads/')) base = CONFIG.uploadsDir;
+  else if (p.startsWith('/assets/') || p.startsWith('/docs/')) base = CONFIG.webDir;
+  else return false;
+  const rel = p.startsWith('/uploads/') ? p.slice('/uploads/'.length) : p.slice(1);
+  const file = path.resolve(base, rel);
+  if (!file.startsWith(path.resolve(base) + path.sep)) return false;
+  try {
+    const buf = await fsp.readFile(file);
+    send(res, 200, buf, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ---------- Enrutador ---------- */
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  try {
+    if (url.pathname === '/api' && req.method === 'POST') return await apiPost(req, res);
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, { ok: false, error: 'Método no permitido.' }, 405);
+      return await apiGet(req, res, url);
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido');
+    if (url.pathname.startsWith('/uploads/') && (await ogImage(res, url))) return;
+    if (CONFIG.serveStatic && (await staticFile(res, url))) return;
+    if (url.pathname.startsWith('/uploads/') || url.pathname.startsWith('/assets/')) return send(res, 404, 'No encontrado', { 'content-type': 'text/plain; charset=utf-8' });
+    return await page(req, res, url);
+  } catch (e) {
+    console.error(new Date().toISOString(), req.method, url.pathname, e);
+    if (!res.headersSent) sendJson(res, { ok: false, error: 'Error interno del servidor. Inténtalo en unos segundos.' }, 500);
+    else res.end();
+  }
+});
+
+server.listen(CONFIG.port, CONFIG.host, () => console.log(`Cataloko escuchando en http://${CONFIG.host}:${CONFIG.port}`));
+
+const stop = () => server.close(() => pool.end().finally(() => process.exit(0)));
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

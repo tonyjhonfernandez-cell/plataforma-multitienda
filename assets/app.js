@@ -76,6 +76,12 @@ function refreshIcons() {
 /** Pide a Google Drive la foto al ancho necesario (miniaturas más livianas). */
 function imgUrl(url, width) {
   const u = String(url || '');
+  // Fotos del servidor: /uploads/<tienda>/<foto>.webp con tamaños -w160, -w500 y -w900
+  const local = u.match(/^(\/uploads\/[a-z0-9-]+\/[A-Za-z0-9_.-]+?)(?:-w\d+)?\.webp$/);
+  if (local) {
+    const w = [160, 500, 900].find((x) => x >= width);
+    return w ? `${local[1]}-w${w}.webp` : `${local[1]}.webp`;
+  }
   if (!/^https:\/\/lh3\.googleusercontent\.com\/d\//.test(u)) return u;
   return u.replace(/=[whs]\d+[^/]*$/, '') + `=w${width}`;
 }
@@ -324,7 +330,7 @@ async function apiGet(paramsObj) {
   return res.json();
 }
 
-/** Catálogo público: primero la caché de Cloudflare (/api/tienda); si no está disponible, Apps Script directo. */
+/** Catálogo público desde la API del servidor (/api/tienda). */
 const pendingFresh = {}; // slug → actualización en curso tras guardar en el panel
 const SAVED_PREFIX = 'plat_saved_v1_';
 
@@ -358,14 +364,13 @@ async function apiGetStore(slug, { fresh = false } = {}) {
 async function apiPost(payloadObj) {
   const body = { ...payloadObj };
   if (session && session.token && !body.token) body.token = session.token;
-  // text/plain evita el preflight CORS en Apps Script
   const res = await fetch(API_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
-  if (!res.ok) throw new Error('Error de red al enviar datos.');
-  const data = await res.json();
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('Error de red al enviar datos.'); }
   if (data.authError) {
     clearSavedSession();
     openLoginModal();
@@ -541,7 +546,7 @@ function clearCachedStore(slug) {
   try { localStorage.removeItem(STORE_CACHE_PREFIX + slug); } catch (e) {}
 }
 
-/** Tras guardar cambios: borra la copia local y actualiza la caché de Cloudflare para todos los visitantes. */
+/** Tras guardar cambios: borra la copia local y pide la versión recién guardada. */
 function invalidateStore(slug) {
   clearCachedStore(slug);
   try { localStorage.setItem(SAVED_PREFIX + slug, String(Date.now())); } catch (e) {}

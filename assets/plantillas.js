@@ -110,15 +110,9 @@ function loadScriptOnce(src) {
 const loadGlassUi = () => loadScriptOnce('/assets/vendor/glass-ui.js');
 const loadGlassKit = () => loadScriptOnce('/assets/glass.js');
 
-const loadedFonts = new Set();
-function loadTplFont(spec) {
-  if (!spec || loadedFonts.has(spec)) return;
-  loadedFonts.add(spec);
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?family=${spec}&display=swap`;
-  document.head.appendChild(link);
-}
+// Las tipografías de las plantillas están en /assets/fonts/fonts.css (servidas por nuestro servidor).
+// El navegador descarga cada una solo cuando la plantilla la usa.
+function loadTplFont() {}
 
 /** Estilos extra dentro de un componente con Shadow DOM (por ejemplo, ocultar datos de ejemplo del componente). */
 function patchShadow(el, css) {

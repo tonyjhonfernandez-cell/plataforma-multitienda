@@ -1,0 +1,110 @@
+# Publica Cataloko en el servidor propio (Oracle Cloud) en cada push.
+# Copia el código por SSH a una carpeta nueva, instala dependencias, actualiza la base de datos
+# y reinicia el servicio. Antes corre las pruebas; si fallan, no publica.
+# Si la nueva versión no responde en el servidor, vuelve sola a la anterior.
+#
+# Secretos (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+#   SSH_HOST         IP del servidor (163.176.205.207)
+#   SSH_USER         cataloko
+#   SSH_KEY          llave privada que muestra deploy/setup-servidor.sh al terminar
+#   SSH_KNOWN_HOSTS  línea "IP ssh-ed25519 AAAA..." que muestra el mismo script
+# Mientras falten, el flujo se salta sin fallar.
+name: Publicar en el servidor
+
+on:
+  push:
+    branches: [main, migracion-oracle]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-servidor
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Pruebas del backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cataloko
+          POSTGRES_PASSWORD: prueba
+          POSTGRES_DB: cataloko_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cataloko" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://cataloko:prueba@localhost:5432/cataloko_test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ¿Está configurado el servidor?
+        id: cfg
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "::notice::Faltan los secretos SSH_HOST / SSH_KEY: no se publica todavía."
+            echo "listo=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.listo == 'si'
+
+      - name: Preparar SSH
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Sin SSH_KNOWN_HOSTS: se acepta la huella del servidor tal como llega."
+            ssh-keyscan -t ed25519 "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+
+      - name: Copiar código al servidor
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          REL="/srv/cataloko/releases/$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          echo "REL=$REL" >> "$GITHUB_ENV"
+          SSH="ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          rsync -az --delete -e "$SSH" \
+            --exclude '.git' --exclude 'node_modules' --exclude 'uploads' \
+            --link-dest=/srv/cataloko/current/ \
+            ./ "${SSH_USER:-cataloko}@${SSH_HOST}:${REL}/"
+
+      - name: Instalar, migrar y reiniciar
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "${SSH_USER:-cataloko}@${SSH_HOST}" "bash ${REL}/deploy/remote-deploy.sh ${REL}"

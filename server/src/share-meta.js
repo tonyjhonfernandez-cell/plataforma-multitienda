@@ -1,19 +1,29 @@
 /**
  * Vista previa al compartir (WhatsApp, Facebook, etc.).
  * Arma las etiquetas og:* de cada tienda o producto y las pone en index.html.
- * Funciones puras: se prueban sin Cloudflare.
+ * Funciones puras (se prueban sin servidor).
  */
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 const pen = (v) => `S/ ${Number(v || 0).toFixed(2)}`;
 const nice = (s) => { const t = String(s || '').trim(); return t.length > 3 && t === t.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(t) ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
-/** Imagen de Drive al tamaño indicado (las de Drive aceptan =wNNN). */
-const sized = (url, w) => (/^https:\/\/lh3\.googleusercontent\.com\//.test(url || '') ? String(url).replace(/=w\d+(-h\d+)?$/, '') + `=w${w}` : (url || ''));
+/**
+ * Imagen para la vista previa. Las fotos del servidor (/uploads/...webp) se entregan en JPG
+ * (/uploads/...-og.jpg, se genera la primera vez) porque WhatsApp y Facebook leen mejor JPG.
+ */
+let ORIGIN = '';
+const sized = (url, w) => {
+  const u = String(url || '');
+  if (/^\/uploads\/.+\.webp$/.test(u)) return `${ORIGIN}${u.replace(/\.webp$/, '-og.jpg')}`;
+  if (/^https:\/\/lh3\.googleusercontent\.com\//.test(u)) return u.replace(/=w\d+(-h\d+)?$/, '') + `=w${w}`;
+  return u.startsWith('/') ? `${ORIGIN}${u}` : u;
+};
 
 export function buildMeta(data, pageUrl) {
   const url = new URL(pageUrl);
   const origin = url.origin;
+  ORIGIN = origin;
   const fallbackImage = `${origin}/assets/brand/logo-512.png`;
   if (!data || !data.ok || !data.config) {
     return { title: 'Cataloko · Tu tienda online con pedidos por WhatsApp', description: 'Crea tu catálogo online con fotos, precios y pedidos directos por WhatsApp.', image: fallbackImage, url: `${origin}/` };

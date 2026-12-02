@@ -105,6 +105,23 @@ function doGet(e) {
       return jsonResponse(obtenerVitrina());
     }
 
+    // Migración al servidor propio: entrega TODAS las filas (incluye claves cifradas).
+    // Solo funciona si existe la propiedad de script EXPORT_TOKEN y se envía igual en ?token=
+    if (action === 'exportAll') {
+      const tokenEsperado = PropertiesService.getScriptProperties().getProperty('EXPORT_TOKEN');
+      if (!tokenEsperado || String(e.parameter.token || '') !== tokenEsperado) {
+        return jsonResponse({ ok: false, error: 'No autorizado.' });
+      }
+      return jsonResponse({
+        ok: true,
+        exportado: new Date().toISOString(),
+        usuarios: obtenerRegistros(SHEETS.USUARIOS),
+        config: obtenerRegistros(SHEETS.CONFIG),
+        categorias: obtenerRegistros(SHEETS.CATEGORIAS),
+        productos: obtenerRegistros(SHEETS.PRODUCTOS)
+      });
+    }
+
     if (action === 'ping') {
       return jsonResponse({ ok: true, status: 'API Operativa', timestamp: new Date().toISOString() });
     }
