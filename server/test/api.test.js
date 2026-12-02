@@ -161,3 +161,22 @@ test('visitas: cuenta personas por día, ignora robots y solo la ve el super adm
   assert.equal(r.visitas.dias[29].visitantes, 2);
   assert.ok(r.servidor.memoria.total > 0 && r.servidor.baseDatos > 0 && r.servidor.disco.total > 0);
 });
+
+test('conectados ahora: cuenta pestañas abiertas y quién está en su panel', async () => {
+  const pulso = (body, ua) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ action: 'pulso', ...body }) });
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  await pulso({ slug: 'dulces-ana', pestana: 'a1' }, 'Mozilla/5.0 Chrome/130');
+  await pulso({ slug: 'dulces-ana', pestana: 'a1' }, 'Mozilla/5.0 Chrome/130');      // la misma pestaña otra vez
+  await pulso({ slug: 'dulces-ana', pestana: 'b2' }, 'Mozilla/5.0 Safari/605');
+  await pulso({ slug: '_portada', pestana: 'c3' }, 'Mozilla/5.0 Firefox/130');
+  await pulso({ slug: '_panel', pestana: 'd4', token: t }, 'Mozilla/5.0 Chrome/130');
+  await pulso({ slug: '_panel', pestana: 'e5', token: 'falso' }, 'Mozilla/5.0 Chrome/130'); // sin sesión válida: cuenta como portada
+  await pulso({ slug: 'dulces-ana', pestana: 'f6' }, 'Googlebot/2.1');                // robot: no cuenta
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const r = await post({ action: 'sa_online', token: sa });
+  assert.equal(r.enLinea.total, 5);
+  assert.equal(r.enLinea.portada, 2);
+  assert.deepEqual(r.enLinea.porTienda, [{ slug: 'dulces-ana', nombre: 'Dulces Ana', n: 2 }]);
+  assert.deepEqual(r.enLinea.enPanel, [{ usuario: 'dulcesana', rol: 'TIENDA', slug: 'dulces-ana' }]);
+  assert.match((await post({ action: 'sa_online', token: t })).error, /Super Administrador/);
+});

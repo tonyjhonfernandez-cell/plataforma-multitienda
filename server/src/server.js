@@ -10,7 +10,7 @@ import { verificarSesion, cerrarSesion } from './auth.js';
 import { buildMeta, injectMeta } from './share-meta.js';
 import { normalizarSlug, SLUGS_RESERVADOS } from './util.js';
 import * as A from './acciones.js';
-import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas } from './visitas.js';
+import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas, registrarPulso, conectadosAhora } from './visitas.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const SEGURIDAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
@@ -39,7 +39,7 @@ function readBody(req, limit) {
 const clientIp = (req) => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
 
 /* ---------- POST /api (mismas acciones que Apps Script) ---------- */
-const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor() }), sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
+const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor(), enLinea: await conectadosAhora() }), sa_online: async () => ({ ok: true, enLinea: await conectadosAhora() }), sa_list_stores: A.saListarTiendas, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
 
 async function apiPost(req, res) {
   let payload;
@@ -50,6 +50,11 @@ async function apiPost(req, res) {
   const action = String(payload.action || '');
   if (action === 'login') return sendJson(res, await A.login(payload, clientIp(req)));
   if (action === 'visita') { contarVisita(payload.slug, clientIp(req), String(req.headers['user-agent'] || '')); return sendJson(res, { ok: true }); }
+  if (action === 'pulso') {
+    const sesion = payload.slug === '_panel' && payload.token ? await verificarSesion(payload.token) : null;
+    registrarPulso({ slug: payload.slug, pestana: payload.pestana, ip: clientIp(req), ua: String(req.headers['user-agent'] || ''), sesion });
+    return sendJson(res, { ok: true });
+  }
   if (action === 'registro_disponible') return sendJson(res, await A.registroDisponible(payload));
   if (action === 'registro_tienda') return sendJson(res, await A.registrarTienda(payload, clientIp(req)));
   if (action === 'logout') { if (payload.token) await cerrarSesion(payload.token); return sendJson(res, { ok: true }); }

@@ -529,7 +529,7 @@
           <img src="/assets/brand/logo-256.webp" alt="Cataloko" class="h-9 w-9 rounded-full bg-white">
           <div>
             <h1 class="text-sm font-bold leading-tight sm:text-base">Super Administrador</h1>
-            <p class="text-[11px] text-slate-400">Tiendas, usuarios y contraseñas</p>
+            <p class="text-[11px] text-slate-400">Tablero, tiendas y usuarios</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -540,11 +540,21 @@
     </header>
 
     <div class="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
-      <!-- Cifras -->
-      <dl id="saStats" class="grid grid-cols-3 gap-3"></dl>
+      <!-- Pestañas -->
+      <div class="flex gap-1 rounded-2xl bg-slate-200/70 p-1 sm:inline-flex" role="tablist" aria-label="Secciones del panel">
+        <button type="button" id="saTabBtnDash" role="tab" aria-controls="saPaneDash" onclick="switchSaTab('dash')" class="tab flex-1 sm:flex-none"><i data-lucide="bar-chart-3" class="h-4 w-4"></i><span>Tablero</span></button>
+        <button type="button" id="saTabBtnUsers" role="tab" aria-controls="saPaneUsers" onclick="switchSaTab('users')" class="tab flex-1 sm:flex-none"><i data-lucide="users" class="h-4 w-4"></i><span>Tiendas y usuarios</span></button>
+      </div>
 
-      <!-- Tablero: visitas y servidor -->
-      <section id="saDash" class="space-y-5" aria-label="Tablero"></section>
+      <!-- ===== Pestaña: Tablero ===== -->
+      <div id="saPaneDash" role="tabpanel" aria-labelledby="saTabBtnDash" class="space-y-5">
+        <section id="saOnline" aria-label="Conectados ahora" aria-live="polite"></section>
+        <dl id="saStats" class="grid grid-cols-3 gap-3"></dl>
+        <section id="saDash" class="space-y-5" aria-label="Visitas y servidor"></section>
+      </div>
+
+      <!-- ===== Pestaña: Tiendas y usuarios ===== -->
+      <div id="saPaneUsers" role="tabpanel" aria-labelledby="saTabBtnUsers" class="is-hidden space-y-5">
 
       <!-- Herramientas -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -591,6 +601,7 @@
 
       <!-- Tu cuenta -->
       <div id="saOwnAccount" class="card flex flex-wrap items-center justify-between gap-3 p-4"></div>
+      </div>
     </div>
   </div>
 

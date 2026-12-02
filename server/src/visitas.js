@@ -118,3 +118,53 @@ export async function estadisticasVisitas() {
   const portada = filas.find((f) => f.slug === '_portada') || { hoy: 0, ayer: 0, d7: 0, d30: 0, total: 0 };
   return { hoy, dias, porTienda: filas.filter((f) => f.slug !== '_portada'), portada };
 }
+
+/* ---------- Conectados ahora ----------
+   Cada página abierta avisa cada 45 s ("pulso"). Se considera conectada si avisó en los últimos 2 minutos.
+   Solo en memoria: no se guarda nada en la base ni datos personales. */
+const EN_LINEA_MS = 2 * 60 * 1000;
+const presentes = new Map(); // id cifrado -> { slug, panel, usuario, t }
+let salPulso = crypto.randomBytes(16);
+setInterval(() => {
+  const lim = Date.now() - EN_LINEA_MS;
+  for (const [k, v] of presentes) if (v.t < lim) presentes.delete(k);
+}, 30 * 1000).unref();
+setInterval(() => { salPulso = crypto.randomBytes(16); presentes.clear(); }, 24 * 60 * 60 * 1000).unref();
+
+/** sesion: { usuario, rol, slug } si la persona está en su panel con sesión iniciada. */
+export function registrarPulso({ slug, pestana, ip, ua, sesion }) {
+  slug = String(slug || '');
+  if (!/^(_portada|_panel|[a-z0-9][a-z0-9-]{1,79})$/.test(slug)) return false;
+  if (!ua || BOTS.test(ua)) return false;
+  const tab = String(pestana || '').slice(0, 40);
+  const id = crypto.createHmac('sha256', salPulso).update(`${ip}|${ua}|${tab}`).digest('base64url').slice(0, 18);
+  if (!presentes.has(id) && presentes.size > 20000) return false;
+  presentes.set(id, {
+    slug: slug === '_panel' && !sesion ? '_portada' : slug,
+    panel: slug === '_panel' && !!sesion,
+    usuario: sesion ? sesion.usuario : '',
+    rol: sesion ? sesion.rol : '',
+    tienda: sesion ? sesion.slug : '',
+    t: Date.now()
+  });
+  return true;
+}
+
+export async function conectadosAhora() {
+  const lim = Date.now() - EN_LINEA_MS;
+  const activos = [...presentes.values()].filter((v) => v.t >= lim);
+  const visitantes = activos.filter((v) => !v.panel);
+  const porSlug = {};
+  visitantes.forEach((v) => { porSlug[v.slug] = (porSlug[v.slug] || 0) + 1; });
+  const slugs = Object.keys(porSlug).filter((s) => s !== '_portada');
+  const nombres = slugs.length ? Object.fromEntries((await q('SELECT slug, nombre FROM tiendas WHERE slug = ANY($1)', [slugs])).rows.map((r) => [r.slug, r.nombre])) : {};
+  const paneles = {};
+  activos.filter((v) => v.panel).forEach((v) => { paneles[v.usuario] = { usuario: v.usuario, rol: v.rol, slug: v.tienda }; });
+  return {
+    total: activos.length,
+    visitantes: visitantes.length,
+    portada: porSlug._portada || 0,
+    porTienda: slugs.map((s) => ({ slug: s, nombre: nombres[s] || s, n: porSlug[s] })).sort((a, b) => b.n - a.n),
+    enPanel: Object.values(paneles).sort((a, b) => a.usuario.localeCompare(b.usuario))
+  };
+}

@@ -436,6 +436,7 @@ async function initApp() {
 function setMode(mode) {
   if (mode !== 'store') clearPlantilla();
   if (mode !== 'store' && window.kokoShow) window.kokoShow(false);
+  if (mode !== 'store') marcarPresencia('_panel');
   show('storeMode', mode === 'store');
   show('storeAdminMode', mode === 'storeAdmin');
   show('superAdminMode', mode === 'superAdmin');
@@ -783,6 +784,7 @@ function renderStoreWelcomeNoSlug() {
   setFavicon(BRAND_FAVICON);
   document.title = `${MARCA} · Tu tienda online con pedidos por WhatsApp`;
   contarVisita('_portada');
+  marcarPresencia('_portada');
   setStoreChrome(null);
   show('storeContent', false);
   show('floatingCartBar', false);
@@ -1355,6 +1357,32 @@ function contarVisita(slug) {
   fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
 }
 
+/* ---- "Conectados ahora": cada pestaña abierta avisa cada 45 s qué está viendo ---- */
+let pulsoDonde = '';
+let pulsoTimer = null;
+const pulsoPestana = (() => {
+  try {
+    let id = sessionStorage.getItem('plat_pestana');
+    if (!id) { id = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('plat_pestana', id); }
+    return id;
+  } catch (e) { return Math.random().toString(36).slice(2, 12); }
+})();
+function enviarPulso() {
+  if (!pulsoDonde || !isHttp() || document.visibilityState !== 'visible') return;
+  const body = { action: 'pulso', slug: pulsoDonde, pestana: pulsoPestana };
+  if (pulsoDonde === '_panel' && session && session.token) body.token = session.token;
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+}
+function marcarPresencia(donde) {
+  if (donde === pulsoDonde) return;
+  pulsoDonde = donde;
+  enviarPulso();
+  if (!pulsoTimer) {
+    pulsoTimer = setInterval(enviarPulso, 45000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') enviarPulso(); });
+  }
+}
+
 function renderActiveStore() {
   if (!storeData || !storeData.config) return;
   const cfg = storeData.config;
@@ -1371,6 +1399,7 @@ function renderActiveStore() {
   show('storeContent', true);
 
   contarVisita(currentSlug);
+  marcarPresencia(currentSlug);
   renderStoreHero(cfg);
   renderStoreCategories();
   renderStoreProducts();
@@ -2989,8 +3018,74 @@ async function refreshAdminStoreData() {
 }
 
 /* ==================== SUPER ADMINISTRADOR ==================== */
+/* ---------- Pestañas del super administrador: Tablero | Tiendas y usuarios ---------- */
+let saTab = (() => { try { return localStorage.getItem('plat_sa_tab') || 'dash'; } catch (e) { return 'dash'; } })();
+let saOnlineTimer = null;
+
+function switchSaTab(tab) {
+  saTab = tab === 'users' ? 'users' : 'dash';
+  try { localStorage.setItem('plat_sa_tab', saTab); } catch (e) {}
+  [['dash', 'saTabBtnDash', 'saPaneDash'], ['users', 'saTabBtnUsers', 'saPaneUsers']].forEach(([key, btn, pane]) => {
+    const on = key === saTab;
+    $(btn).className = `${on ? 'tab-on' : 'tab'} flex-1 justify-center sm:flex-none`;
+    $(btn).setAttribute('aria-selected', String(on));
+    show(pane, on);
+  });
+  if (saTab === 'dash') { loadSaOnline(); startSaOnline(); }
+  refreshIcons();
+}
+
+/** Mientras el Tablero está a la vista, "Conectados ahora" se actualiza cada 20 segundos. */
+function startSaOnline() {
+  if (saOnlineTimer) return;
+  saOnlineTimer = setInterval(() => {
+    if ($('superAdminMode').classList.contains('is-hidden')) { clearInterval(saOnlineTimer); saOnlineTimer = null; return; }
+    if (saTab === 'dash' && document.visibilityState === 'visible') loadSaOnline();
+  }, 20000);
+}
+
+async function loadSaOnline() {
+  try {
+    const res = await apiPost({ action: 'sa_online' });
+    if (res.ok) renderSaOnline(res.enLinea);
+  } catch (e) {}
+}
+
+function renderSaOnline(o) {
+  const box = $('saOnline');
+  if (!box || !o) return;
+  const plural = (n, a, b) => `${nf(n)} ${n === 1 ? a : b}`;
+  const chip = (txt, sub) => `<li class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm"><span class="min-w-0 truncate font-semibold text-slate-800">${txt}</span><span class="shrink-0 text-xs text-slate-500">${sub}</span></li>`;
+  const tiendas = (o.porTienda || []).map((t) => chip(`<a href="/${esc(t.slug)}" target="_blank" rel="noopener" class="hover:underline">${esc(t.nombre)}</a>`, plural(t.n, 'persona', 'personas'))).join('');
+  const paneles = (o.enPanel || []).map((u) => chip(esc(u.usuario), u.rol === 'SUPER_ADMIN' ? 'Super admin' : `Panel de /${esc(u.slug)}`)).join('');
+  box.innerHTML = `
+    <div class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="relative flex h-3 w-3" aria-hidden="true"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"></span><span class="relative inline-flex h-3 w-3 rounded-full bg-emerald-500"></span></span>
+          <div>
+            <h3 class="font-bold text-slate-900">Conectados ahora</h3>
+            <p class="text-xs text-slate-500">Personas con una página abierta en los últimos 2 minutos. Se actualiza solo.</p>
+          </div>
+        </div>
+        <p class="font-display text-4xl font-extrabold text-slate-900">${nf(o.total)}</p>
+      </div>
+      <dl class="mt-4 grid grid-cols-3 gap-2 text-center">
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">Viendo catálogos</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf(o.visitantes - o.portada)}</dd></div>
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">Página principal</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf(o.portada)}</dd></div>
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">En su panel</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf((o.enPanel || []).length)}</dd></div>
+      </dl>
+      ${tiendas || paneles ? `<div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div><p class="mb-1.5 text-xs font-semibold text-slate-500">Catálogos con gente ahora</p>${tiendas ? `<ul class="space-y-1.5">${tiendas}</ul>` : '<p class="text-sm text-slate-400">Nadie en este momento.</p>'}</div>
+        <div><p class="mb-1.5 text-xs font-semibold text-slate-500">Usuarios con el panel abierto</p>${paneles ? `<ul class="space-y-1.5">${paneles}</ul>` : '<p class="text-sm text-slate-400">Nadie en este momento.</p>'}</div>
+      </div>` : ''}
+      <p class="mt-3 text-[11px] text-slate-400">Actualizado ${new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+    </div>`;
+}
+
 async function loadSuperAdminStores() {
   $('saSlugExample').textContent = storeUrl('nombre').replace(/^https?:\/\//, '');
+  switchSaTab(saTab);
   loadSuperAdminDash();
   setLoading(true, 'Cargando tiendas...');
   try {
@@ -3030,6 +3125,7 @@ async function loadSuperAdminDash() {
     if (!res.ok) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(res.error || 'No se pudo cargar el tablero.')}</p>`; return; }
     saDashData = res;
     renderSuperAdminDash();
+    if (res.enLinea) renderSaOnline(res.enLinea);
   } catch (e) {
     box.innerHTML = '<p class="text-sm text-rose-600">Error de conexión al cargar el tablero.</p>';
   }
