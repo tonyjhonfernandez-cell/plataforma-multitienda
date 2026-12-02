@@ -2,7 +2,7 @@
 # Cataloko · respaldo diario de la base de datos (y semanal de las fotos).
 # Lo ejecuta el temporizador cataloko-backup.timer como usuario cataloko.
 set -euo pipefail
-source /etc/cataloko/cataloko.env
+set -a; source /etc/cataloko/cataloko.env; set +a   # exporta las variables para node y pg_dump
 DEST=/var/backups/cataloko
 mkdir -p "$DEST/db" "$DEST/uploads"
 HOY=$(date +%F)

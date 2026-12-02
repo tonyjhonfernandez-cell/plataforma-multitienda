@@ -5,7 +5,7 @@ set -euo pipefail
 REL="$1"
 BASE=/srv/cataloko
 cd "$REL"
-source /etc/cataloko/cataloko.env
+set -a; source /etc/cataloko/cataloko.env; set +a   # exporta las variables para node y pg_dump
 
 echo "→ Instalando dependencias del backend"
 (cd server && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
