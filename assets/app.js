@@ -802,7 +802,7 @@ function renderStoreWelcomeNoSlug() {
   box.innerHTML = `
     <section class="hero-home relative overflow-hidden bg-white">
       <!-- Fondo: foto con zona blanca para el texto (computadora) -->
-      <div class="pointer-events-none absolute inset-0 hidden bg-[url('/assets/img/portada-fondo.webp')] bg-[length:auto_100%] bg-right bg-no-repeat lg:block" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-0 hidden bg-[url('/assets/img/portada-fondo.webp?v=4')] bg-[length:auto_100%] bg-right bg-no-repeat lg:block" aria-hidden="true"></div>
       <div class="pointer-events-none absolute inset-y-0 left-0 hidden w-[58%] bg-gradient-to-r from-white via-white/90 to-transparent lg:block xl:w-[46%]" aria-hidden="true"></div>
       <svg class="pointer-events-none absolute -left-10 bottom-24 hidden w-[46rem] text-[#E3263B] lg:block" viewBox="0 0 700 160" fill="none" aria-hidden="true">
         <path d="M0 120 C180 40 360 30 700 150" stroke="currentColor" stroke-width="26" stroke-linecap="round" opacity=".9"/>
@@ -828,7 +828,7 @@ function renderStoreWelcomeNoSlug() {
 
         <!-- Celular con las tiendas reales (en el celular va sobre la foto) -->
         <div class="relative -mx-4 sm:-mx-6 lg:mx-0">
-          <img src="/assets/img/portada-movil.webp" alt="" class="absolute inset-0 h-full w-full object-cover object-[62%_0%] lg:hidden" loading="eager" aria-hidden="true">
+          <img src="/assets/img/portada-movil.webp?v=4" alt="" class="absolute inset-0 h-full w-full object-cover object-[62%_0%] lg:hidden" loading="eager" aria-hidden="true">
           <div class="relative px-4 pb-6 pt-56 sm:px-6 sm:pt-72 lg:p-0">
             <div class="relative w-[11.5rem] sm:w-[15rem] lg:w-full">
               <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
