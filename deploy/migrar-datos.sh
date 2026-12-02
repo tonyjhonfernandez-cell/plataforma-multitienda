@@ -11,7 +11,9 @@ echo "Dirección de tu Apps Script (Enter = la de siempre):"
 read -r URL; URL="${URL:-$URL_DEFECTO}"
 echo "Pega la clave EXPORT_TOKEN que pusiste en Apps Script (no se verá al escribir):"
 read -rs TOKEN; echo
-[ -n "$TOKEN" ] || { echo "Falta la clave."; exit 1; }
+TOKEN=$(printf '%s' "$TOKEN" | tr -d '[:space:]')   # quita espacios y saltos invisibles del copiar/pegar
+[ -n "$TOKEN" ] || { echo "Falta la clave (no se pegó nada). Pega con clic derecho → Pegar."; exit 1; }
+echo "Clave recibida: ${#TOKEN} caracteres, empieza con '${TOKEN:0:4}' y termina con '${TOKEN: -4}'."
 
 echo "Copiando datos y fotos… (puede tardar unos minutos)"
 cd /srv/cataloko/current/server

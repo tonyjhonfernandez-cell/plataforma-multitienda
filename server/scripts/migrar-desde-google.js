@@ -34,6 +34,11 @@ async function leerExportacion() {
   const text = await res.text();
   const data = json(text, null);
   if (!data) throw new Error('Apps Script no devolvió datos. ¿Publicaste la nueva versión del Code.gs?');
+  if (!data.ok && /autorizado/i.test(data.error || '')) {
+    throw new Error('Apps Script respondió "No autorizado": la clave no coincide con EXPORT_TOKEN.\n' +
+      '  Revisa en Apps Script → ⚙️ Configuración del proyecto → Propiedades de script que el nombre sea EXPORT_TOKEN\n' +
+      '  (sin espacios) y que el valor sea exactamente la misma clave, sin espacios al inicio ni al final.');
+  }
   if (!data.ok) throw new Error('Apps Script respondió: ' + (data.error || 'error'));
   return data;
 }
