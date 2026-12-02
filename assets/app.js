@@ -812,7 +812,7 @@ function renderStoreWelcomeNoSlug() {
 
         <div class="relative mx-auto w-full max-w-[17.5rem] sm:max-w-[19rem]">
           <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
-            <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">
+            <div id="heroPhone" class="relative aspect-[9/18.5] touch-pan-y select-none overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">
               <div class="absolute inset-0">${renderPhoneMock(null)}</div>
             </div>
             <div class="mt-5 flex items-center justify-between gap-3">
@@ -965,7 +965,7 @@ function startHeroCarousel(stores) {
 
   phone.innerHTML = stores.map((st, i) => `
     <a href="/${esc(st.config.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(st.config.slug)})"
-       data-slide="${i}" aria-label="Abrir la tienda ${esc(st.config.nombre)}" ${i ? 'tabindex="-1" aria-hidden="true"' : ''}
+       data-slide="${i}" draggable="false" aria-label="Abrir la tienda ${esc(st.config.nombre)}" ${i ? 'tabindex="-1" aria-hidden="true"' : ''}
        class="absolute inset-0 block transition-opacity duration-[400ms] ease-out ${i ? 'pointer-events-none opacity-0' : 'opacity-100'}">${renderPhoneMock(st)}</a>`).join('');
   dots.innerHTML = stores.length > 1 ? stores.map((st, i) => `
     <button type="button" data-dot="${i}" onclick="showHeroSlide(${i}, true)" aria-label="Ver ${esc(st.config.nombre)}"
@@ -1009,6 +1009,28 @@ function startHeroCarousel(stores) {
       if (!paused && !document.hidden) window.showHeroSlide(current + 1);
     }, 4500);
   };
+  // Deslizar con el dedo o arrastrar con el mouse para pasar de tienda
+  let startX = null, startY = 0, dragged = false;
+  phone.ondragstart = (e) => e.preventDefault();
+  phone.onpointerdown = (e) => {
+    if (stores.length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    startX = e.clientX; startY = e.clientY; dragged = false;
+  };
+  phone.onpointermove = (e) => {
+    if (startX === null) return;
+    if (Math.abs(e.clientX - startX) > 8 && Math.abs(e.clientX - startX) > Math.abs(e.clientY - startY)) dragged = true;
+  };
+  const endDrag = (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    startX = null;
+    if (dragged && Math.abs(dx) > 40) window.showHeroSlide(current + (dx < 0 ? 1 : -1), true);
+  };
+  phone.onpointerup = endDrag;
+  phone.onpointercancel = () => { startX = null; };
+  phone.onpointerleave = endDrag;
+  // Un arrastre no debe abrir la tienda
+  phone.addEventListener('click', (e) => { if (dragged) { e.preventDefault(); e.stopImmediatePropagation(); dragged = false; } }, true);
   root.onmouseenter = () => { paused = true; };
   root.onmouseleave = () => { paused = false; };
   root.onfocusin = () => { paused = true; };
@@ -1098,7 +1120,8 @@ async function fetchShowcaseStores() {
 }
 
 async function loadShowcase() {
-  const stores = await fetchShowcaseStores();
+  // Solo se muestran las tiendas que ya tienen productos publicados
+  const stores = (await fetchShowcaseStores()).filter((st) => (st.totalProductos ?? (st.productos || []).length) > 0);
   const grid = $('showcaseGrid');
   if (!grid || currentSlug) return; // la persona ya entró a una tienda
   grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
