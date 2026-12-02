@@ -434,6 +434,7 @@ async function initApp() {
 
 function setMode(mode) {
   if (mode !== 'store') clearPlantilla();
+  if (mode !== 'store' && window.kokoShow) window.kokoShow(false);
   show('storeMode', mode === 'store');
   show('storeAdminMode', mode === 'storeAdmin');
   show('superAdminMode', mode === 'superAdmin');
@@ -757,6 +758,7 @@ function setStoreChrome(cfg) {
   show('headerCartBtn', isStore);
   show('headerHomeActions', !isStore && !(session && session.token));
   show('homeNav', !isStore);
+  if (window.kokoShow) window.kokoShow(!isStore && !(session && session.token));
   show('homeTagline', !isStore);
   updatePanelButton();
 }
@@ -777,7 +779,7 @@ function renderStoreWelcomeNoSlug() {
   const host = esc(CFG.DOMINIO || (isHttp() ? window.location.host : 'cataloko.net.pe'));
   const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
   const ventasUrl = ventas ? `https://wa.me/${ventas}?text=${encodeURIComponent('Hola, quiero crear mi tienda en Cataloko')}` : '';
-  const ctaAttrs = ventasUrl ? `href="${esc(ventasUrl)}" target="_blank" rel="noopener"` : 'href="#crear-tienda"';
+  const ctaAttrs = 'href="#crear-tienda" onclick="if (window.kokoOpen) { event.preventDefault(); kokoOpen(); }"';
 
   const steps = [
     ['Te creamos tu tienda', `Con tu nombre, tu logo y tu enlace: <span class="whitespace-nowrap font-medium text-slate-900">${host}/tu-tienda</span>.`],
@@ -920,10 +922,11 @@ function renderStoreWelcomeNoSlug() {
         <div class="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
           <div>
             <h2 class="text-3xl font-extrabold tracking-tight sm:text-[2.25rem]">Abre tu tienda esta semana</h2>
-            <p class="mt-3 max-w-lg leading-relaxed text-white/75">Escríbenos y la dejamos lista con tu marca. Te enseñamos a subir tus productos en una llamada corta.</p>
+            <p class="mt-3 max-w-lg leading-relaxed text-white/75">Koko te ayuda a crearla en 2 minutos, sin esperar a nadie. Si prefieres, escríbenos y te ayudamos por WhatsApp.</p>
           </div>
           <div class="flex shrink-0 flex-wrap gap-3">
-            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-[#E3263B] px-6 py-3.5 text-base text-white hover:bg-[#C91F32]">Escribir por WhatsApp</a>` : ''}
+            <button type="button" onclick="kokoOpen()" class="btn bg-[#E3263B] px-6 py-3.5 text-base text-white hover:bg-[#C91F32]">Crear mi tienda gratis</button>
+            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Escribir por WhatsApp</a>` : ''}
             <button onclick="openLoginModal()" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ya tengo tienda</button>
           </div>
         </div>

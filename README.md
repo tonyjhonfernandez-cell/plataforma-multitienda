@@ -68,6 +68,13 @@ No hay que hacer nada: cada 2 minutos el servidor revisa la rama configurada en 
 a una carpeta nueva, instala dependencias, aplica los cambios de la base de datos y reinicia el servicio. Si la
 versión nueva no responde, vuelve sola a la anterior. No usa llaves ni secretos (el repositorio es público).
 
+## Registro con Koko
+
+En la portada, **Koko** (la mascota) ayuda a las nuevas clientas a crear su tienda sola: nombre, enlace, WhatsApp,
+usuario y contraseña. La tienda queda activa y entra directo a su panel. Koko **no** cambia ni recupera contraseñas:
+eso lo hace el super administrador. Frenos: máximo 3 tiendas por día desde una misma conexión y un campo trampa
+para robots. Para cerrar el registro: `REGISTRO_ABIERTO=0` en `/etc/cataloko/cataloko.env` y `sudo systemctl restart cataloko`.
+
 ## Plantillas
 
 Cada tienda elige su plantilla en **Diseño** (se guarda en `tiendas.redes` → `plantilla`, `variante`, `logo`).

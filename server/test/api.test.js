@@ -91,3 +91,36 @@ test('suspender una tienda corta su sesión y la oculta', async () => {
   assert.equal((await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json()).suspended, true);
   assert.equal((await post({ action: 'login', usuario: 'ana', password: 'abcd' })).ok, false);
 });
+
+test('registro propio con Koko: crea tienda, inicia sesión y frena abusos', async () => {
+  const d1 = await post({ action: 'registro_disponible', slug: 'Dulces Ana', usuario: 'ana' });
+  assert.equal(d1.slug, 'dulces-ana');
+  assert.equal(d1.slugLibre, true);
+  assert.equal(d1.usuarioLibre, false);            // "ana" ya existe (prueba anterior)
+  assert.equal(d1.usuarioSugerido, 'ana-2');
+  const malo = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '12345', usuario: 'dulcesana', password: 'clave-segura' });
+  assert.match(malo.error, /WhatsApp/);
+  const corta = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '987 654 321', usuario: 'dulcesana', password: '123' });
+  assert.match(corta.error, /8 caracteres/);
+  const robot = await post({ action: 'registro_tienda', sitioWeb: 'http://spam', nombreTienda: 'X', slug: 'xx-spam', whatsapp: '987654321', usuario: 'spam1', password: 'clave-segura' });
+  assert.equal(robot.ok, false);
+  const r = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '987 654 321', usuario: 'DulcesAna', password: 'clave-segura' });
+  assert.equal(r.ok, true);
+  assert.equal(r.user.rol, 'TIENDA');
+  assert.equal(r.user.slug, 'dulces-ana');
+  const datos = await post({ action: 'admin_get_data', token: r.token });
+  assert.equal(datos.ok, true);
+  assert.equal(datos.config.whatsapp, '51987654321');
+  assert.equal((await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).ok, true);
+  // El enlace y el usuario ya no están libres
+  const d2 = await post({ action: 'registro_disponible', slug: 'dulces-ana' });
+  assert.equal(d2.slugLibre, false);
+  assert.equal(d2.slugSugerido, 'dulces-ana-2');
+  assert.match((await post({ action: 'registro_tienda', nombreTienda: 'Otra', slug: 'dulces-ana', whatsapp: '987654321', usuario: 'otra1', password: 'clave-segura' })).error, /enlace/);
+  // Reservados
+  assert.equal((await post({ action: 'registro_disponible', slug: 'admin' })).slugLibre, false);
+  // Máximo 3 tiendas por día desde la misma conexión
+  await post({ action: 'registro_tienda', nombreTienda: 'T2', slug: 'tienda-dos', whatsapp: '987654321', usuario: 'tiendados', password: 'clave-segura' });
+  await post({ action: 'registro_tienda', nombreTienda: 'T3', slug: 'tienda-tres', whatsapp: '987654321', usuario: 'tiendatres', password: 'clave-segura' });
+  assert.match((await post({ action: 'registro_tienda', nombreTienda: 'T4', slug: 'tienda-cuatro', whatsapp: '987654321', usuario: 'tiendacuatro', password: 'clave-segura' })).error, /varias tiendas/);
+});

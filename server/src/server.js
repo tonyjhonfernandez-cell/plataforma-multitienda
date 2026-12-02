@@ -48,6 +48,8 @@ async function apiPost(req, res) {
   }
   const action = String(payload.action || '');
   if (action === 'login') return sendJson(res, await A.login(payload, clientIp(req)));
+  if (action === 'registro_disponible') return sendJson(res, await A.registroDisponible(payload));
+  if (action === 'registro_tienda') return sendJson(res, await A.registrarTienda(payload, clientIp(req)));
   if (action === 'logout') { if (payload.token) await cerrarSesion(payload.token); return sendJson(res, { ok: true }); }
 
   const session = await verificarSesion(payload.token);

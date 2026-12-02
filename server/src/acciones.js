@@ -121,6 +121,85 @@ export async function saListarTiendas() {
   });
 }
 
+/* ---------- Registro por cuenta propia (asistente Koko de la portada) ---------- */
+const USUARIO_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const registrosPorIp = new Map(); // ip -> [marcas de tiempo] (máx. 3 tiendas por día y por conexión)
+const DIA = 24 * 60 * 60 * 1000;
+setInterval(() => { const t = Date.now(); for (const [k, v] of registrosPorIp) if (!v.some((x) => t - x < DIA)) registrosPorIp.delete(k); }, 60 * 60 * 1000).unref();
+
+async function slugLibre(slug) {
+  if (!slug || slug.length < 3 || SLUGS_RESERVADOS.includes(slug)) return false;
+  return !(await q('SELECT 1 FROM usuarios WHERE slug = $1 UNION SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount;
+}
+async function usuarioLibre(usuario) {
+  if (!USUARIO_RE.test(usuario)) return false;
+  return !(await q('SELECT 1 FROM usuarios WHERE usuario = $1', [usuario])).rowCount;
+}
+async function sugerir(base, libre) {
+  for (let i = 2; i < 60; i++) { const c = `${base.slice(0, 36)}-${i}`; if (await libre(c)) return c; }
+  return '';
+}
+
+/** ¿Está libre este enlace / este usuario? Si no, propone uno parecido. */
+export async function registroDisponible(d) {
+  const res = { ok: true };
+  if (d.slug !== undefined) {
+    const slug = normalizarSlug(d.slug).slice(0, 40);
+    res.slug = slug;
+    res.slugLibre = await slugLibre(slug);
+    if (!res.slugLibre && slug.length >= 3) res.slugSugerido = await sugerir(slug, slugLibre);
+  }
+  if (d.usuario !== undefined) {
+    const usuario = texto(d.usuario, 30).trim().toLowerCase();
+    res.usuario = usuario;
+    res.usuarioValido = USUARIO_RE.test(usuario);
+    res.usuarioLibre = await usuarioLibre(usuario);
+    if (res.usuarioValido && !res.usuarioLibre) res.usuarioSugerido = await sugerir(usuario.replace(/[.-]/g, ''), usuarioLibre);
+  }
+  return res;
+}
+
+/** Crea la tienda y su usuario, y deja la sesión abierta. No cambia contraseñas de cuentas existentes. */
+export async function registrarTienda(d, ip) {
+  if (process.env.REGISTRO_ABIERTO === '0') return err('El registro está cerrado por ahora. Escríbenos por WhatsApp.');
+  if (texto(d.sitioWeb, 200).trim()) return err('No se pudo crear la tienda.'); // campo trampa: solo lo llenan robots
+  const hechos = (registrosPorIp.get(ip) || []).filter((x) => Date.now() - x < DIA);
+  if (hechos.length >= 3) return err('Ya se crearon varias tiendas desde esta conexión hoy. Inténtalo mañana o escríbenos por WhatsApp.');
+
+  const nombre = texto(d.nombreTienda, 80).trim();
+  const slug = normalizarSlug(d.slug).slice(0, 40);
+  const digitos = String(d.whatsapp || '').replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
+  const usuario = texto(d.usuario, 30).trim().toLowerCase();
+  const password = texto(d.password, 200);
+
+  if (nombre.length < 2) return err('Escribe el nombre de tu tienda.');
+  if (slug.length < 3) return err('El enlace debe tener al menos 3 letras.');
+  if (!/^9\d{8}$/.test(digitos)) return err('El WhatsApp debe ser un celular de 9 dígitos que empiece con 9.');
+  if (!USUARIO_RE.test(usuario)) return err('El usuario debe tener de 3 a 30 letras o números (sin espacios).');
+  if (password.length < 8) return err('La contraseña debe tener al menos 8 caracteres.');
+  if (password.toLowerCase() === usuario) return err('La contraseña no puede ser igual al usuario.');
+  if (!(await slugLibre(slug))) return err('Ese enlace ya está en uso. Elige otro.');
+  if (!(await usuarioLibre(usuario))) return err('Ese usuario ya está en uso. Elige otro.');
+
+  const id = nuevoId('USR');
+  const hash = await hashPassword(password);
+  try {
+    await tx(async (c) => {
+      await c.query('INSERT INTO tiendas (slug, nombre, slogan, whatsapp) VALUES ($1, $2, $3, $4)', [slug, nombre, 'Catálogo online', normalizarWhatsapp(digitos)]);
+      await c.query("INSERT INTO usuarios (id, slug, rol, usuario, password_hash) VALUES ($1, $2, 'TIENDA', $3, $4)", [id, slug, usuario, hash]);
+      await c.query("INSERT INTO categorias (id, slug, nombre, orden) VALUES ($1, $2, 'Destacados', 1)", [nuevoId('CAT'), slug]);
+    });
+  } catch (e) {
+    if (e.code === '23505') return err('Ese enlace o usuario se acaba de ocupar. Elige otro.');
+    throw e;
+  }
+  hechos.push(Date.now());
+  registrosPorIp.set(ip, hechos);
+  cacheClear(slug);
+  const token = await crearSesion(id);
+  return ok({ message: '¡Tu tienda está lista!', slug, token, user: { id, usuario, rol: 'TIENDA', slug } });
+}
+
 export async function saCrearTienda(d) {
   const slug = normalizarSlug(d.slug);
   const usuario = texto(d.usuario, 80).trim().toLowerCase();
