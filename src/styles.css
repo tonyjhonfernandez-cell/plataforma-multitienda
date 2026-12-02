@@ -125,7 +125,7 @@
 .koko-foot button { border: 0; background: none; padding: 0; color: #E3263B; font-weight: 700; cursor: pointer; }
 @media (max-width: 640px) {
   .koko-root { right: .5rem; bottom: .5rem; }
-  .koko-figure { width: 4.75rem; height: 5.2rem; }
+  .koko-figure { width: 6.5rem; height: 7.1rem; }
   .koko-bubble { max-width: 9.5rem; padding: .5rem 1.4rem .5rem .75rem; font-size: .78rem; }
   .koko-bubble-cta { display: none; }
   .koko-chat { width: calc(100vw - 1rem); height: calc(100dvh - 1rem); }
