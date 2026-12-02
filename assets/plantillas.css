@@ -396,3 +396,11 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 .tpl-neon #floatingCartBar button { border: 1px solid rgb(var(--neon) / .5); background: linear-gradient(180deg, #16161b, #0b0b0e); color: #fff; box-shadow: 0 0 24px rgb(var(--neon) / .25); }
 .tpl-neon #floatingCartTotal { color: rgb(var(--neon)); text-shadow: 0 0 10px rgb(var(--neon) / .6); }
 .tpl-vitrina #floatingCartBar button { border: 1px solid rgb(255 255 255 / .6); background: rgb(15 23 42 / .82); backdrop-filter: blur(16px); }
+
+/* Neón: opciones de entrega y pago del pedido */
+.tpl-neon #cartDrawer .bg-white\/70 { background: #111115; }
+.tpl-neon #cartDrawer .border-primary { border-color: rgb(var(--neon)); box-shadow: 0 0 14px rgb(var(--neon) / .25); }
+.tpl-neon #cartDrawer .text-primary { color: rgb(var(--neon)); }
+.tpl-neon #cartDrawer .bg-amber-50 { background: rgb(245 158 11 / .14); color: rgb(253 230 138); }
+.tpl-neon #cartSendBar { background: #111115; border-color: rgb(255 255 255 / .08); }
+.tpl-neon #cartDrawer .text-emerald-700 { color: rgb(110 231 183); }

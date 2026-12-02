@@ -397,7 +397,7 @@ const TplNeon = {
     $('heroContainer').innerHTML = `
       <section class="nx-hero">
         <div class="nx-hero-copy">
-          <p class="nx-status"><span class="nx-led" aria-hidden="true"></span>Catálogo en línea</p>
+          <div class="flex flex-wrap items-center gap-2"><p class="nx-status"><span class="nx-led" aria-hidden="true"></span>Catálogo en línea</p>${openStatusPill(cfg, 'on-dark')}</div>
           <div class="mt-5 flex items-center gap-4">
             ${logo ? `<div class="nx-ring shrink-0">${logo}</div>` : ''}
             <h1 class="nx-title">${esc(cfg.nombre)}</h1>
@@ -495,6 +495,7 @@ const TplVitrina = {
           </div>
         </div>
         <div class="mt-5 flex flex-wrap items-center gap-2">
+          ${openStatusPill(cfg, 'vt-chip')}
           ${place ? `<span class="vt-chip vt-chip-static">${esc(place)}</span>` : ''}
           <span class="vt-chip vt-chip-static">${(storeData.productos || []).length} productos</span>
           ${waLink(cfg, 'vt-cta', 'Escribir por WhatsApp')}
@@ -615,6 +616,7 @@ const TplArtesanal = {
           <h1 class="font-tpl mt-2 text-4xl font-bold leading-[1.05] sm:text-6xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="mx-auto mt-3 max-w-md text-sm text-white/80 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
           ${place ? `<p class="mt-3 text-xs font-medium text-white/60">${esc(place)}</p>` : ''}
+          ${openStatusPill(cfg, 'mt-3 on-dark')}
         </div>
       </section>
       ${logo ? `<div class="ar-logo">${logo}</div>` : '<div class="h-6"></div>'}
@@ -693,6 +695,7 @@ const TplArtesanal = {
             </div>
             <p class="shrink-0 text-right"><span class="font-tpl block text-2xl font-bold text-[#1C1612]">${formatPEN(p.precio)}</span>${oldPrice(p, 'text-xs text-[#8B8178]')}</p>
           </div>
+          <button type="button" onclick="shareProduct(${jsArg(p.id)})" class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#E6E0D8] bg-white px-3 py-1.5 text-xs font-semibold text-[#5c4a3c] hover:bg-[#F3F1EE]">Compartir este producto</button>
           ${(p.imagenes || []).length > 1 ? `<div class="no-scrollbar mt-4 flex gap-2 overflow-x-auto">${p.imagenes.map((u, i) => `<button type="button" class="ar-thumb ${i ? '' : 'is-on'}" data-src="${esc(imgUrl(u, 700))}" aria-label="Foto ${i + 1}"><img src="${esc(imgUrl(u, 160))}" alt="" class="h-full w-full object-cover"></button>`).join('')}</div>` : ''}
           <artisan-variant-stepper id="arStepper" class="mt-5 block" qty="1"></artisan-variant-stepper>
           <artisan-checkout-bar id="arDetailBar" class="mt-5 block"></artisan-checkout-bar>
@@ -758,6 +761,7 @@ const TplBoutique = {
           <p class="bq-eyebrow">${esc(place || 'Catálogo online')}</p>
           <h1 class="font-tpl mt-3 text-[2.6rem] font-medium leading-[1.02] sm:text-7xl">${esc(cfg.nombre)}</h1>
           ${cfg.slogan ? `<p class="font-tpl mt-3 max-w-lg text-lg italic text-white/85 sm:text-xl">${esc(cfg.slogan)}</p>` : ''}
+          ${openStatusPill(cfg, 'mt-4 on-dark')}
           <div class="mt-7 flex flex-wrap justify-center gap-3">
             <a href="#catalogGridSection" class="bq-btn bq-btn-light">Ver colección</a>
             ${waLink(cfg, 'bq-btn bq-btn-line', 'WhatsApp')}
@@ -844,6 +848,7 @@ const TplMercado = {
             <h1 class="font-tpl text-[1.9rem] font-black leading-tight tracking-tight text-slate-900 sm:text-4xl">${esc(cfg.nombre)}</h1>
             ${cfg.slogan ? `<p class="mt-1 text-sm font-semibold text-slate-600 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
             <div class="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
+              ${openStatusPill(cfg)}
               ${place ? `<span class="mk-info">${esc(place)}</span>` : ''}
               <span class="mk-info mk-info-p">Pedidos por WhatsApp</span>
             </div>
@@ -922,7 +927,7 @@ const TplEditorial = {
         </div>
         <div class="ed-rule mt-6 grid gap-4 pt-4 text-sm sm:grid-cols-3">
           <p class="text-base font-medium leading-snug">${esc(cfg.slogan || 'Catálogo online con pedidos por WhatsApp.')}</p>
-          <p class="ed-mono">${esc(place || 'Pedidos por WhatsApp')}</p>
+          <div><p class="ed-mono">${esc(place || 'Pedidos por WhatsApp')}</p>${openStatusPill(cfg, 'mt-2')}</div>
           <p class="sm:text-right">${waLink(cfg, 'ed-cta', 'Escribir por WhatsApp →')}</p>
         </div>
         ${cfg.bannerUrl ? `<figure class="ed-banner mt-6"><img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"><figcaption>Fig. 01 — ${esc(cfg.nombre)}</figcaption></figure>` : ''}

@@ -546,6 +546,88 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
   return `<span class="truncate font-display ${text} font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</span>`;
 }
 
+/* ---- Pagos, entrega y horario de la tienda (guardados en Redes_JSON) ---- */
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const PAGO_LABEL = { yape: 'Yape', plin: 'Plin', efectivo: 'Efectivo', transferencia: 'Transferencia' };
+const BUYER_KEY = 'plat_buyer_v1';
+const toNum = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
+const phone9 = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+const fmtPhone = (d) => d.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+
+function storePago(cfg) {
+  const p = (cfg && cfg.redes && cfg.redes.pago) || {};
+  return { yape: phone9(p.yape), plin: phone9(p.plin), titular: String(p.titular || '').trim(), qr: safeUrl(p.qr), efectivo: !!p.efectivo, banco: String(p.banco || '').trim() };
+}
+
+function payMethods(cfg) {
+  const p = storePago(cfg);
+  return [p.yape && 'yape', p.plin && 'plin', p.efectivo && 'efectivo', p.banco && 'transferencia'].filter(Boolean);
+}
+
+function storeEntrega(cfg) {
+  const e = (cfg && cfg.redes && cfg.redes.entrega) || {};
+  if (!e.recojo && !e.delivery) return null;
+  return { recojo: !!e.recojo, delivery: !!e.delivery, costo: toNum(e.costo), gratisDesde: toNum(e.gratisDesde), zonas: String(e.zonas || '').trim() };
+}
+
+function deliveryCost(ent, subtotal) {
+  if (!ent || !ent.delivery) return 0;
+  if (ent.gratisDesde && subtotal >= ent.gratisDesde) return 0;
+  return ent.costo;
+}
+
+function storeHorario(cfg) {
+  const h = (cfg && cfg.redes && cfg.redes.horario) || {};
+  const dias = DIAS.map((_, i) => {
+    const d = (Array.isArray(h.dias) && h.dias[i]) || {};
+    return { cerrado: !!d.cerrado, abre: /^\d{2}:\d{2}$/.test(d.abre) ? d.abre : '09:00', cierra: /^\d{2}:\d{2}$/.test(d.cierra) ? d.cierra : '18:00' };
+  });
+  return { activo: !!h.activo, dias };
+}
+
+const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+function fmtHora(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const suf = h < 12 ? 'a. m.' : 'p. m.';
+  return `${((h + 11) % 12) + 1}${m ? ':' + String(m).padStart(2, '0') : ''} ${suf}`;
+}
+
+/** Día (0 = lunes) y minutos actuales en Perú, sin importar la zona horaria del celular. */
+function limaNow(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Lima', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const get = (t) => (parts.find((x) => x.type === t) || {}).value;
+  const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday'));
+  return { day, min: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+
+/** ¿Está abierta ahora? Devuelve null si la tienda no muestra horario. */
+function openStatus(cfg, date) {
+  const h = storeHorario(cfg);
+  if (!h.activo || h.dias.every((d) => d.cerrado)) return null;
+  const { day, min } = limaNow(date);
+  const span = (d) => { const a = toMin(d.abre); let c = toMin(d.cierra); if (c <= a) c += 1440; return [a, c]; };
+  // Turno de ayer que pasa la medianoche
+  const ayer = h.dias[(day + 6) % 7];
+  if (!ayer.cerrado) { const [a, c] = span(ayer); if (c > 1440 && min < c - 1440) return { open: true, text: `Abierto ahora · cierra ${fmtHora(ayer.cierra)}` }; }
+  const hoy = h.dias[day];
+  if (!hoy.cerrado) {
+    const [a, c] = span(hoy);
+    if (min >= a && min < c) return { open: true, text: `Abierto ahora · cierra ${fmtHora(hoy.cierra)}` };
+    if (min < a) return { open: false, text: `Cerrado · abre hoy ${fmtHora(hoy.abre)}` };
+  }
+  for (let k = 1; k <= 7; k++) {
+    const d = h.dias[(day + k) % 7];
+    if (!d.cerrado) return { open: false, text: `Cerrado · abre ${k === 1 ? 'mañana' : `el ${DIAS[(day + k) % 7].toLowerCase()}`} ${fmtHora(d.abre)}` };
+  }
+  return null;
+}
+
+/** Etiqueta "Abierto ahora / Cerrado" para las portadas. */
+function openStatusPill(cfg, extra = '') {
+  const st = openStatus(cfg);
+  return st ? `<span class="open-pill ${st.open ? 'is-open' : 'is-closed'} ${extra}"><span class="open-dot" aria-hidden="true"></span>${esc(st.text)}</span>` : '';
+}
+
 /* ---- Redes sociales ---- */
 const SOCIAL_BASE = { ig: 'https://www.instagram.com/', fb: 'https://www.facebook.com/', tt: 'https://www.tiktok.com/@' };
 
@@ -587,6 +669,25 @@ function socialLinks(cfg) {
   return out;
 }
 
+function footerInfoHtml(cfg) {
+  const blocks = [];
+  const h = storeHorario(cfg);
+  if (h.activo) {
+    const rows = h.dias.map((d, i) => `<li class="flex justify-between gap-3"><span>${DIAS[i]}</span><span class="font-medium text-slate-900">${d.cerrado ? 'Cerrado' : `${fmtHora(d.abre)} – ${fmtHora(d.cierra)}`}</span></li>`).join('');
+    blocks.push(`<div><p class="font-semibold text-slate-900">Horario</p>${openStatusPill(cfg, 'mt-1.5')}<ul class="mt-2 space-y-0.5 text-[13px]">${rows}</ul></div>`);
+  }
+  const pays = payMethods(cfg);
+  if (pays.length) blocks.push(`<div><p class="font-semibold text-slate-900">Formas de pago</p><p class="mt-1">${pays.map((m) => PAGO_LABEL[m]).join(' · ')}</p></div>`);
+  const ent = storeEntrega(cfg);
+  if (ent) {
+    const parts = [];
+    if (ent.recojo) parts.push('Recojo en tienda');
+    if (ent.delivery) parts.push(`Delivery ${ent.costo ? formatPEN(ent.costo) : 'gratis'}${ent.costo && ent.gratisDesde ? ` (gratis desde ${formatPEN(ent.gratisDesde)})` : ''}`);
+    blocks.push(`<div><p class="font-semibold text-slate-900">Entrega</p><p class="mt-1">${esc(parts.join(' · '))}</p>${ent.delivery && ent.zonas ? `<p class="mt-0.5 text-[13px] text-slate-500">${esc(ent.zonas)}</p>` : ''}</div>`);
+  }
+  return blocks.join('');
+}
+
 function setStoreChrome(cfg) {
   const isStore = !!cfg;
   $('navBrandContainer').innerHTML = brandMarkup(cfg);
@@ -607,6 +708,9 @@ function setStoreChrome(cfg) {
        ${fullPlace ? `<p>${esc(fullPlace)}</p>` : ''}
        <a href="${esc(mapsUrl(cfg))}" target="_blank" rel="noopener" class="mt-1 inline-block font-semibold text-primary hover:underline">Ver en Google Maps</a>`
     : '';
+  const info = $('footerInfo');
+  info.innerHTML = isStore ? footerInfoHtml(cfg) : '';
+  show(info, !!info.innerHTML);
   $('footerCredit').innerHTML = isStore
     ? `© ${new Date().getFullYear()} ${esc(cfg.nombre)} · Catálogo creado con <a href="/" onclick="event.preventDefault(); openHome()" class="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"><img src="${BRAND_LOGO}" alt="" class="h-4 w-4 rounded-full"> ${esc(MARCA)}</a>`
     : `© ${new Date().getFullYear()} ${esc(MARCA)} · Catálogos online con pedidos por WhatsApp`;
@@ -1028,6 +1132,8 @@ function openHome() {
 
 async function loadPublicStore(slug) {
   stopHeroCarousel();
+  checkout.ship = '';
+  checkout.pay = '';
   selectedCatId = 'all';
   searchTerm = '';
   $('searchDesktop').value = '';
@@ -1068,9 +1174,11 @@ function productBadge(p) {
   return p.destacado ? 'Destacado' : '';
 }
 
+let glassDetailId = '';
 function openGlassDetail(prodId) {
   const p = ((storeData && storeData.productos) || []).find((x) => x.id === prodId);
   if (!p) return;
+  glassDetailId = p.id;
   const card = $('glassDetail');
   Object.entries({
     theme: activeTpl.theme || 'light',
@@ -1102,6 +1210,41 @@ document.addEventListener('open-product', (e) => {
   if (e.detail && e.detail.id) openGlassDetail(e.detail.id);
 });
 
+/* ---- Compartir un producto (enlace /tienda?producto=ID con su foto y precio en WhatsApp) ---- */
+function productShareUrl(id) {
+  const u = new URL(storeUrl(currentSlug));
+  u.searchParams.set('producto', id);
+  return u.toString();
+}
+
+async function shareProduct(id) {
+  const p = ((storeData && storeData.productos) || []).find((x) => x.id === id);
+  if (!p) return;
+  const url = productShareUrl(id);
+  const text = `${niceName(p.nombre)} · ${formatPEN(p.precio)} — ${storeData.config.nombre}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: text, text, url });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank', 'noopener');
+}
+
+/** Si el enlace trae ?producto=ID, abre ese producto una sola vez. */
+function openDeepLinkedProduct() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('producto');
+  if (!id || !storeData) return;
+  if (!(storeData.productos || []).some((p) => p.id === id)) return;
+  params.delete('producto');
+  const q = params.toString();
+  history.replaceState(history.state, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash);
+  setTimeout(() => openTplDetail(id), 250);
+}
+
 function renderActiveStore() {
   if (!storeData || !storeData.config) return;
   const cfg = storeData.config;
@@ -1122,6 +1265,7 @@ function renderActiveStore() {
   renderStoreProducts();
   updateCartBadge();
   refreshIcons();
+  openDeepLinkedProduct();
 }
 
 function renderStoreHero(cfg) {
@@ -1131,7 +1275,7 @@ function renderStoreHero(cfg) {
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
   const place = locationLabel(cfg);
-  const placeLine = place ? `<p class="mt-3 text-sm font-medium opacity-90">${esc(place)}</p>` : '';
+  const placeLine = (place ? `<p class="mt-3 text-sm font-medium opacity-90">${esc(place)}</p>` : '') + openStatusPill(cfg, 'mt-3 on-dark');
   const actions = `
     <div class="mt-6 flex flex-wrap gap-2">
       ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>` : ''}
@@ -1408,6 +1552,9 @@ function updateCartBadge(pop = false) {
 }
 
 function openCartDrawer() {
+  const buyer = loadBuyer();
+  if (!$('buyerNameInput').value && buyer.nombre) $('buyerNameInput').value = buyer.nombre;
+  if (!$('buyerAddressInput').value && buyer.direccion) $('buyerAddressInput').value = buyer.direccion;
   renderCartDrawer();
   show('cartDrawer', true);
   lockScroll(true);
@@ -1425,23 +1572,25 @@ function renderCartDrawer() {
 
   if (lines.length === 0) {
     container.innerHTML = `
-      <div class="flex h-full flex-col items-center justify-center py-12 text-center">
+      <div class="flex flex-col items-center justify-center py-16 text-center">
         <p class="font-display font-bold text-slate-800">Tu pedido está vacío</p>
         <p class="mt-1 text-sm text-slate-500">Agrega productos con el botón +.</p>
         <button onclick="closeCartDrawer()" class="btn-soft mt-5 px-4 py-2 text-sm">Seguir viendo</button>
       </div>`;
     show('cartCheckoutBox', false);
+    show('cartSendBar', false);
     refreshIcons();
     return;
   }
 
   show('cartCheckoutBox', true);
+  show('cartSendBar', true);
   container.innerHTML = lines.map(({ item, p }) => {
     const cover = (p.imagenes && p.imagenes[0]) || '';
     return `
       <div class="flex gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-card">
         <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-          ${cover ? `<img src="${esc(imgUrl(cover, 160))}" alt=""" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
+          ${cover ? `<img src="${esc(imgUrl(cover, 160))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">` : ''}
         </div>
         <div class="min-w-0 flex-1">
           <h4 class="line-clamp-2 text-sm font-semibold text-slate-900">${esc(p.nombre)}</h4>
@@ -1458,8 +1607,128 @@ function renderCartDrawer() {
       </div>`;
   }).join('');
 
-  $('cartTotalText').textContent = formatPEN(cartTotals().total);
+  renderCheckout();
   refreshIcons();
+}
+
+/* ---- Entrega, pago y total en "Tu pedido" ---- */
+const checkout = { ship: '', pay: '' };
+
+function loadBuyer() {
+  try { return JSON.parse(localStorage.getItem(BUYER_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+
+function saveBuyer() {
+  try {
+    localStorage.setItem(BUYER_KEY, JSON.stringify({ nombre: $('buyerNameInput').value.trim(), direccion: $('buyerAddressInput').value.trim() }));
+  } catch (e) {}
+}
+
+function setCheckout(key, value) {
+  checkout[key] = value;
+  renderCheckout();
+}
+
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} copiado`, 'success');
+  } catch (e) {
+    showToast(text);
+  }
+}
+
+function checkoutTotals() {
+  const cfg = storeData.config;
+  const ent = storeEntrega(cfg);
+  const subtotal = cartTotals().total;
+  const ship = ent && checkout.ship === 'delivery' ? deliveryCost(ent, subtotal) : 0;
+  return { subtotal, ship, total: subtotal + ship, ent };
+}
+
+function renderCheckout() {
+  if (!storeData || !storeData.config) return;
+  const cfg = storeData.config;
+  const ent = storeEntrega(cfg);
+  const pays = payMethods(cfg);
+  const pago = storePago(cfg);
+  const opt = (key, value, label, sub = '') => `
+    <button type="button" onclick="setCheckout('${key}', '${value}')" aria-pressed="${checkout[key] === value}"
+      class="flex min-w-0 flex-1 flex-col items-start rounded-xl border-2 px-3 py-2 text-left transition ${checkout[key] === value ? 'border-primary bg-white' : 'border-slate-200 bg-white/70 hover:border-slate-300'}">
+      <span class="text-sm font-semibold text-slate-900">${label}</span>${sub ? `<span class="text-[11px] text-slate-500">${sub}</span>` : ''}
+    </button>`;
+
+  // Estado de la tienda (abierta / cerrada)
+  const st = openStatus(cfg);
+  $('cartStatusNote').innerHTML = st && !st.open
+    ? `<p class="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">${esc(st.text.replace(/\.$/, ''))}. Puedes enviar tu pedido igual: te responderán en su horario.</p>` : '';
+
+  // Entrega
+  if (ent) {
+    const options = [ent.recojo && 'recojo', ent.delivery && 'delivery'].filter(Boolean);
+    if (!options.includes(checkout.ship)) checkout.ship = options[0];
+    const sub = cartTotals().total;
+    const cost = deliveryCost(ent, sub);
+    const loc = storeLocation(cfg);
+    const pickupWhere = [loc.direccion, locationLabel(cfg)].filter(Boolean).join(' · ');
+    $('cartShipBox').innerHTML = `
+      <p class="mb-1.5 text-xs font-semibold text-slate-700">Entrega</p>
+      <div class="flex gap-2">
+        ${ent.recojo ? opt('ship', 'recojo', 'Recojo en tienda', pickupWhere ? esc(pickupWhere) : 'Sin costo') : ''}
+        ${ent.delivery ? opt('ship', 'delivery', 'Delivery', cost ? formatPEN(cost) : 'Gratis') : ''}
+      </div>
+      ${checkout.ship === 'delivery' && ent.zonas ? `<p class="mt-1.5 text-[11px] text-slate-500">${esc(ent.zonas)}</p>` : ''}
+      ${checkout.ship === 'delivery' && ent.costo && ent.gratisDesde && sub < ent.gratisDesde ? `<p class="mt-1 text-[11px] font-medium text-emerald-700">Delivery gratis desde ${formatPEN(ent.gratisDesde)} (te faltan ${formatPEN(ent.gratisDesde - sub)}).</p>` : ''}`;
+  } else {
+    checkout.ship = '';
+    $('cartShipBox').innerHTML = '';
+  }
+  show('buyerAddressInput', checkout.ship === 'delivery');
+  $('buyerNoteInput').placeholder = ent ? 'Nota para la tienda (opcional)' : 'Dirección, distrito o nota (opcional)';
+
+  // Pago
+  if (pays.length) {
+    if (!pays.includes(checkout.pay)) checkout.pay = pays[0];
+    let detail = '';
+    if (checkout.pay === 'yape' || checkout.pay === 'plin') {
+      const num = pago[checkout.pay];
+      detail = `
+        <div class="mt-2 flex gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          ${pago.qr ? `<img src="${esc(imgUrl(pago.qr, 400))}" alt="Código QR para pagar" class="h-24 w-24 shrink-0 rounded-lg border border-slate-100 object-contain" onerror="this.remove()">` : ''}
+          <div class="min-w-0 text-sm">
+            <p class="text-xs text-slate-500">${PAGO_LABEL[checkout.pay]} al número</p>
+            <p class="font-mono text-base font-bold text-slate-900">${fmtPhone(num)}</p>
+            ${pago.titular ? `<p class="text-xs text-slate-600">A nombre de <b>${esc(pago.titular)}</b></p>` : ''}
+            <button type="button" onclick="copyText('${num}', 'Número')" class="mt-1.5 text-xs font-semibold text-primary underline-offset-2 hover:underline">Copiar número</button>
+          </div>
+        </div>
+        <p class="mt-1.5 text-[11px] text-slate-500">Paga al confirmar tu pedido y envía la captura por WhatsApp.</p>`;
+    } else if (checkout.pay === 'transferencia') {
+      detail = `
+        <div class="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+          <p class="text-xs text-slate-500">Transferencia</p>
+          <p class="font-semibold text-slate-900">${esc(pago.banco)}</p>
+          ${pago.titular ? `<p class="text-xs text-slate-600">A nombre de <b>${esc(pago.titular)}</b></p>` : ''}
+          <button type="button" onclick="copyText(${jsArg(pago.banco)}, 'Cuenta')" class="mt-1.5 text-xs font-semibold text-primary underline-offset-2 hover:underline">Copiar cuenta</button>
+        </div>`;
+    } else if (checkout.pay === 'efectivo') {
+      detail = `<p class="mt-1.5 text-[11px] text-slate-500">Pagas en efectivo ${checkout.ship === 'delivery' ? 'al recibir tu pedido' : checkout.ship === 'recojo' ? 'al recoger tu pedido' : 'al recibir o recoger tu pedido'}.</p>`;
+    }
+    $('cartPayBox').innerHTML = `
+      <p class="mb-1.5 text-xs font-semibold text-slate-700">¿Cómo pagarás?</p>
+      <div class="grid grid-cols-2 gap-2 ${pays.length > 2 ? 'sm:grid-cols-4' : ''}">${pays.map((m) => opt('pay', m, PAGO_LABEL[m])).join('')}</div>
+      ${detail}`;
+  } else {
+    checkout.pay = '';
+    $('cartPayBox').innerHTML = '';
+  }
+
+  // Totales
+  const t = checkoutTotals();
+  const row = (label, value, strong = false) => `<div class="flex items-center justify-between ${strong ? 'pt-1' : ''}"><span class="text-sm ${strong ? 'font-semibold text-slate-700' : 'text-slate-500'}">${label}</span><span class="${strong ? 'font-display text-xl font-extrabold text-slate-900' : 'text-sm font-semibold text-slate-700'}">${value}</span></div>`;
+  $('cartTotalsBox').innerHTML = (checkout.ship === 'delivery'
+    ? row('Productos', formatPEN(t.subtotal)) + row('Delivery', t.ship ? formatPEN(t.ship) : 'Gratis') : '')
+    + row(checkout.ship === 'delivery' ? 'Total' : 'Total estimado', formatPEN(t.total), true);
 }
 
 function changeCartItemQty(prodId, delta) {
@@ -1492,12 +1761,28 @@ function sendOrderToWhatsapp() {
   }
 
   const buyerName = $('buyerNameInput').value.trim();
+  const buyerAddress = $('buyerAddressInput').value.trim();
   const buyerNote = $('buyerNoteInput').value.trim();
+  const t = checkoutTotals();
+  if (checkout.ship === 'delivery' && !buyerAddress) {
+    showToast('Escribe la dirección de entrega.', 'error');
+    $('buyerAddressInput').focus();
+    return;
+  }
+  saveBuyer();
   const msg = [`Hola *${storeData.config.nombre}*, quiero hacer este pedido: 👋`, ''];
   lines.forEach(({ item, p }) => msg.push(`• *${item.qty}x* ${p.nombre} — ${formatPEN(Number(p.precio) * item.qty)}`));
-  msg.push('', `💰 *Total estimado:* ${formatPEN(cartTotals().total)}`);
+  msg.push('');
+  if (checkout.ship === 'delivery') {
+    msg.push(`Productos: ${formatPEN(t.subtotal)}`, `Delivery: ${t.ship ? formatPEN(t.ship) : 'Gratis'}`, `💰 *Total:* ${formatPEN(t.total)}`);
+  } else {
+    msg.push(`💰 *Total estimado:* ${formatPEN(t.total)}`);
+  }
+  if (checkout.ship === 'delivery') msg.push(`🛵 *Entrega:* Delivery a ${buyerAddress}`);
+  if (checkout.ship === 'recojo') msg.push('🏪 *Entrega:* Recojo en tienda');
+  if (checkout.pay) msg.push(`💳 *Pago:* ${PAGO_LABEL[checkout.pay]}${checkout.pay === 'yape' || checkout.pay === 'plin' || checkout.pay === 'transferencia' ? ' (envío la captura)' : ''}`);
   if (buyerName) msg.push(`👤 *Nombre:* ${buyerName}`);
-  if (buyerNote) msg.push(`📍 *Entrega / Nota:* ${buyerNote}`);
+  if (buyerNote) msg.push(`📝 *${t.ent ? 'Nota' : 'Entrega / Nota'}:* ${buyerNote}`);
   msg.push('', `🛍️ ${storeUrl(currentSlug)}`);
 
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg.join('\n'))}`, '_blank', 'noopener,noreferrer');
@@ -2016,6 +2301,26 @@ function populateStoreConfigForm() {
   let tt = redes.tt || '';
   // Antes había un solo campo "Facebook / TikTok": si ahí hay un TikTok, se pasa a su campo
   if (!tt && /tiktok\./i.test(fb)) { tt = fb; fb = ''; }
+  // Pagos, entrega y horario
+  const pago = redes.pago || {};
+  $('cfgPayYape').value = pago.yape || '';
+  $('cfgPayPlin').value = pago.plin || '';
+  $('cfgPayHolder').value = pago.titular || '';
+  $('cfgPayCash').checked = !!pago.efectivo;
+  $('cfgPayBank').value = pago.banco || '';
+  configPayQr = pago.qr || '';
+  renderPayQr();
+  const ent = redes.entrega || {};
+  $('cfgShipPickup').checked = !!ent.recojo;
+  $('cfgShipDelivery').checked = !!ent.delivery;
+  $('cfgShipCost').value = ent.costo || '';
+  $('cfgShipFree').value = ent.gratisDesde || '';
+  $('cfgShipZones').value = ent.zonas || '';
+  syncShipFields();
+  const hor = storeHorario(cfg);
+  $('cfgHoursOn').checked = hor.activo;
+  renderHoursRows(hor.dias);
+  syncHoursFields();
   $('cfgSocialIg').value = redes.ig || '';
   $('cfgSocialFb').value = fb;
   $('cfgSocialTt').value = tt;
@@ -2272,17 +2577,18 @@ async function uploadBrandAsset(e, kind) {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  const label = { logo: 'logo', banner: 'portada', fondo: 'fondo de pantalla' }[kind] || 'imagen';
+  const label = { logo: 'logo', banner: 'portada', fondo: 'fondo de pantalla', qr: 'código QR' }[kind] || 'imagen';
 
   setLoading(true, `Subiendo ${label}...`);
   try {
-    const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : 1600, kind === 'fondo' ? 0.78 : 0.82);
+    const base64 = await compressImageToBase64(file, kind === 'logo' ? 450 : kind === 'qr' ? 700 : 1600, kind === 'fondo' ? 0.78 : kind === 'qr' ? 0.92 : 0.82);
     const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: kind });
     if (up.ok && up.url) {
       // Las portadas se piden más grandes que la miniatura por defecto (=w900)
-      const url = kind === 'logo' ? up.url : up.url.replace(/=w\d+$/, '=w1600');
+      const url = kind === 'logo' || kind === 'qr' ? up.url : up.url.replace(/=w\d+$/, '=w1600');
       if (kind === 'logo') adminStoreData.config.logoUrl = url;
       else if (kind === 'banner') adminStoreData.config.bannerUrl = url;
+      else if (kind === 'qr') { configPayQr = url; renderPayQr(); }
       else {
         configBackdrop = { tipo: 'imagen', url };
         renderBackdropOptions();
@@ -2297,6 +2603,63 @@ async function uploadBrandAsset(e, kind) {
   } finally {
     setLoading(false);
   }
+}
+
+let configPayQr = '';
+
+function renderPayQr() {
+  $('cfgPayQrBox').innerHTML = configPayQr
+    ? `<img src="${esc(imgUrl(configPayQr, 200))}" alt="QR de pago" class="h-full w-full object-contain p-1" onerror="fallbackImg(this)">`
+    : '<span class="text-[10px] text-slate-400">Sin QR</span>';
+}
+
+function clearPayQr() {
+  configPayQr = '';
+  renderPayQr();
+  showToast('QR quitado. Pulsa “Guardar cambios” para confirmar.');
+}
+
+function syncShipFields() {
+  show('cfgShipFields', $('cfgShipDelivery').checked);
+}
+
+function renderHoursRows(dias) {
+  $('cfgHoursRows').innerHTML = dias.map((d, i) => `
+    <div class="grid grid-cols-[6.5rem_1fr] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 sm:grid-cols-[8rem_auto_1fr]" data-day="${i}">
+      <span class="text-sm font-semibold text-slate-800">${DIAS[i]}</span>
+      <label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" data-k="abierto" ${d.cerrado ? '' : 'checked'} onchange="syncHoursFields()" class="h-4 w-4 rounded border-slate-300 accent-[rgb(var(--primary))]"> Abierto</label>
+      <div class="col-span-2 flex items-center gap-2 sm:col-span-1" data-times>
+        <input type="time" data-k="abre" value="${d.abre}" class="input h-10 py-1" aria-label="${DIAS[i]}: abre">
+        <span class="text-xs text-slate-400">a</span>
+        <input type="time" data-k="cierra" value="${d.cierra}" class="input h-10 py-1" aria-label="${DIAS[i]}: cierra">
+      </div>
+    </div>`).join('');
+}
+
+function readHoursRows() {
+  return [...$('cfgHoursRows').querySelectorAll('[data-day]')].map((row) => ({
+    cerrado: !row.querySelector('[data-k="abierto"]').checked,
+    abre: row.querySelector('[data-k="abre"]').value || '09:00',
+    cierra: row.querySelector('[data-k="cierra"]').value || '18:00'
+  }));
+}
+
+function syncHoursFields() {
+  const on = $('cfgHoursOn').checked;
+  show('cfgHoursRows', on);
+  show('cfgHoursCopy', on);
+  $('cfgHoursRows').querySelectorAll('[data-day]').forEach((row) => {
+    const open = row.querySelector('[data-k="abierto"]').checked;
+    row.querySelector('[data-times]').classList.toggle('opacity-40', !open);
+    row.querySelectorAll('input[type="time"]').forEach((t) => { t.disabled = !open; });
+  });
+}
+
+function copyMondayHours() {
+  const dias = readHoursRows();
+  renderHoursRows(dias.map(() => ({ ...dias[0] })));
+  syncHoursFields();
+  showToast('Horario del lunes copiado a todos los días.');
 }
 
 function clearBrandAsset(kind) {
@@ -2328,6 +2691,22 @@ async function handleSaveStoreConfig(e) {
       ig: socialUrl($('cfgSocialIg').value, 'ig'),
       fb: socialUrl($('cfgSocialFb').value, 'fb'),
       tt: socialUrl($('cfgSocialTt').value, 'tt'),
+      pago: {
+        yape: phone9($('cfgPayYape').value),
+        plin: phone9($('cfgPayPlin').value),
+        titular: $('cfgPayHolder').value.trim().slice(0, 60),
+        qr: configPayQr,
+        efectivo: $('cfgPayCash').checked,
+        banco: $('cfgPayBank').value.trim().slice(0, 120)
+      },
+      entrega: {
+        recojo: $('cfgShipPickup').checked,
+        delivery: $('cfgShipDelivery').checked,
+        costo: toNum($('cfgShipCost').value),
+        gratisDesde: toNum($('cfgShipFree').value),
+        zonas: $('cfgShipZones').value.trim().slice(0, 140)
+      },
+      horario: { activo: $('cfgHoursOn').checked, dias: readHoursRows() },
       fondo: configBackdrop,
       plantilla: configTpl.id,
       variante: configTpl.variante,

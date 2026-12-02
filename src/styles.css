@@ -50,6 +50,16 @@
 glass-toggle.st-toggle { zoom: .3; --glass-accent: #10b981; --glass-accent-rgb: 16, 185, 129; }
 glass-toggle.st-toggle:not(:defined) { display: none; }
 
+/* Etiqueta Abierto ahora / Cerrado */
+.open-pill { display: inline-flex; width: fit-content; align-items: center; gap: .45rem; border-radius: 9999px; padding: .3rem .75rem; font-size: .75rem; font-weight: 700; line-height: 1.2; }
+.open-pill .open-dot { height: .5rem; width: .5rem; flex-shrink: 0; border-radius: 9999px; }
+.open-pill.is-open { background: rgb(16 185 129 / .12); color: rgb(4 120 87); }
+.open-pill.is-open .open-dot { background: rgb(16 185 129); box-shadow: 0 0 0 3px rgb(16 185 129 / .25); }
+.open-pill.is-closed { background: rgb(100 116 139 / .12); color: rgb(71 85 105); }
+.open-pill.is-closed .open-dot { background: rgb(148 163 184); }
+.open-pill.on-dark.is-open { background: rgb(16 185 129 / .2); color: rgb(167 243 208); }
+.open-pill.on-dark.is-closed { background: rgb(255 255 255 / .14); color: rgb(255 255 255 / .85); }
+
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
