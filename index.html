@@ -40,7 +40,17 @@
     <header id="storeHeader" class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-lg">
       <div class="mx-auto max-w-6xl px-4 sm:px-6">
         <div class="flex h-16 items-center justify-between gap-3">
-          <a href="#" onclick="scrollToTop(event)" id="navBrandContainer" class="flex min-w-0 items-center gap-2.5" aria-label="Inicio"></a>
+          <div class="flex min-w-0 items-center gap-4">
+            <a href="#" onclick="scrollToTop(event)" id="navBrandContainer" class="flex min-w-0 items-center gap-2.5" aria-label="Inicio"></a>
+            <p id="homeTagline" class="is-hidden hidden border-l border-slate-200 pl-4 text-[13px] font-medium leading-tight text-slate-600 xl:block">Catálogos de<br>emprendedoras del Perú</p>
+          </div>
+
+          <nav id="homeNav" class="is-hidden mx-auto hidden items-center gap-1 text-[15px] font-semibold text-slate-700 lg:flex" aria-label="Secciones">
+            <a href="#" onclick="scrollToTop(event)" class="rounded-full bg-rose-50 px-4 py-2 text-[#E3263B]">Inicio</a>
+            <a href="#vitrina" class="rounded-full px-4 py-2 hover:bg-slate-100">Tiendas</a>
+            <a href="#como-funciona" class="rounded-full px-4 py-2 hover:bg-slate-100">Cómo funciona</a>
+            <a href="#crear-tienda" class="rounded-full px-4 py-2 hover:bg-slate-100">Contacto</a>
+          </nav>
 
           <div id="searchDesktopWrap" class="mx-4 hidden max-w-md flex-1 md:block">
             <label class="relative block">
@@ -51,8 +61,8 @@
           </div>
 
           <div id="headerHomeActions" class="is-hidden flex shrink-0 items-center gap-2">
-            <button onclick="openLoginModal()" class="btn-soft hidden h-10 rounded-full px-4 text-sm sm:inline-flex">Ingresar</button>
-            <a href="#crear-tienda" class="btn h-10 rounded-full bg-[#F2513F] px-4 text-sm text-white hover:brightness-110">Crear mi tienda</a>
+            <button onclick="openLoginModal()" class="btn-soft hidden h-10 rounded-full px-4 text-sm sm:inline-flex"><i data-lucide="user" class="h-4 w-4"></i>Ingresar</button>
+            <a href="#crear-tienda" class="btn h-10 rounded-full bg-[#E3263B] px-4 text-sm text-white shadow-[0_8px_20px_-8px_rgb(227_38_59/.7)] hover:bg-[#C91F32]"><i data-lucide="store" class="hidden h-4 w-4 sm:block"></i>Crear mi tienda</a>
           </div>
 
           <button id="headerPanelBtn" onclick="goToPanel()" class="is-hidden btn-soft h-10 shrink-0 rounded-full px-3 text-sm" title="Volver a mi panel">
