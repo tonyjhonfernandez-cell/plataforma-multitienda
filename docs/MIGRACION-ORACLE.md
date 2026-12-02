@@ -100,22 +100,16 @@ sudo bash /srv/cataloko/current/deploy/https.sh cataloko.163-176-205-207.sslip.i
 
 ## Paso 6 · Tu dominio cataloko.net.pe (sin Cloudflare)
 
-En **punto.pe** (donde compraste el dominio):
+punto.pe solo deja elegir los servidores de nombre (no crea registros A), así que el DNS está en **ClouDNS** (plan gratis):
 
-1. En **Servidores de nombre (DNS)**, deja los servidores **de punto.pe** (los que venían por defecto) en lugar de
-   `melina/reese.ns.cloudflare.com`. Si aún dice "Por activar" con los de Cloudflare, cancela ese cambio.
-2. En **Zona DNS / Registros**, crea:
+1. En **cloudns.net → DNS Hosting → Create zone → Master zone** se creó `cataloko.net.pe` con sus registros NS.
+2. Registros **A**: host vacío → `163.176.205.207` y host `www` → `163.176.205.207`.
+3. En **punto.pe → Ingresa → cataloko.net.pe → Administrar DNS** se pusieron
+   `ns71.cloudns.net`, `ns72.cloudns.com`, `ns73.cloudns.net`, `ns74.cloudns.uk`.
 
-| Tipo | Nombre | Valor | TTL |
-|---|---|---|---|
-| A | `@` (o vacío) | `163.176.205.207` | 3600 |
-| A | `www` | `163.176.205.207` | 3600 |
+> Si algún día cambias la IP del servidor, solo edita los 2 registros A en ClouDNS.
 
-> Si punto.pe no te deja crear registros, usa el DNS gratuito de **Hurricane Electric** (https://dns.he.net):
-> crea la zona `cataloko.net.pe`, agrega los dos registros A de arriba y en punto.pe pon como servidores de nombre
-> `ns1.he.net`, `ns2.he.net`, `ns3.he.net`, `ns4.he.net` y `ns5.he.net`.
-
-3. Espera a que el dominio apunte al servidor (minutos u horas; en `.pe` a veces hasta 24 h). Para revisar, en el servidor:
+4. Espera a que el dominio apunte al servidor (minutos u horas; en `.pe` a veces hasta 24 h). Para revisar, en el servidor:
 
 ```bash
 getent hosts cataloko.net.pe
