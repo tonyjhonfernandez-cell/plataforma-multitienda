@@ -708,3 +708,30 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
   .at-panels { display: none; }
   .at-img { transition: none; }
 }
+
+/* Revisión con la tienda de ejemplo (Alma Textil) */
+/* 1. Destacados: marco vertical, la prenda siempre completa */
+@media (min-width: 900px) { .at-frames { justify-self: end; width: auto; height: 100%; aspect-ratio: 4 / 5; max-width: 100%; } }
+@media (max-width: 899px) { .at-frames { justify-self: center; height: 100%; aspect-ratio: 4 / 5; max-width: 100%; } }
+.at-frame img { object-fit: contain; background: rgb(var(--at-surface)); }
+/* 2. El blanco de las fotos de producto se funde con el fondo (como en revista) */
+.at-frame img, .at-img { mix-blend-mode: multiply; }
+.at-frame, .at-media { background: rgb(var(--at-surface)); }
+/* 5. Descripción en Destacados */
+.at-panel-desc { margin: -.4rem 0 1.1rem; max-width: 26rem; font-size: 1rem; line-height: 1.5; color: rgb(var(--at-ink) / .78); }
+/* 3. Botón del cierre siempre visible (hueso sobre chocolate) */
+.at-close .at-btn-light:hover { background: transparent; color: rgb(var(--at-bg)); border-color: rgb(var(--at-bg)); }
+/* 4. Abierto/cerrado legible sobre el chocolate */
+.at-close .open-pill { background: rgb(255 255 255 / .1); color: rgb(var(--at-bg)); }
+.at-close .open-pill.is-open .open-dot { background: #7fc47a; }
+/* Sin franjas: el marco usa el mismo hueso en el que se funde el blanco de la foto */
+.at-frames, .at-frame, .at-media { background: rgb(var(--at-bg)); }
+.at-frame img { background: transparent; }
+/* El cierre ya muestra horario, entrega, pagos y dirección: el pie no los repite */
+.tpl-atelier #footerInfo, .tpl-atelier #footerAddress, .tpl-atelier #footerContact { display: none !important; }
+.tpl-atelier footer { border-top: 0; }
+/* Tarjeta ancha: la prenda completa, centrada sobre el hueso */
+.at-card.is-wide .at-img { object-fit: contain; }
+/* Pie con la misma voz de la plantilla */
+.tpl-atelier #footerBrandContainer span { font-family: var(--at-serif); font-weight: 400; font-size: 1.35rem; letter-spacing: 0; color: rgb(var(--at-ink)); }
+.tpl-atelier #footerSlogan { color: rgb(var(--at-ink) / .7); }

@@ -1365,6 +1365,7 @@ const TplAtelier = {
               <div class="at-panel ${i ? '' : 'is-on'}" aria-hidden="${i ? 'true' : 'false'}">
                 <h3 class="at-panel-name">${esc(prodName(p))}</h3>
                 <p class="at-panel-meta">${catName(p) ? `${esc(catName(p))} · ` : ''}<span class="at-num">${formatPEN(p.precio)}</span> ${oldPrice(p, 'at-old')}</p>
+                ${p.descripcion ? `<p class="at-panel-desc">${esc(String(p.descripcion).split('\n')[0])}</p>` : ''}
                 <button type="button" class="at-btn at-btn-ink" onclick="openTplDetail(${jsArg(p.id)})">Ver detalle</button>
               </div>`).join('')}
           </div>
@@ -1443,7 +1444,7 @@ const TplAtelier = {
       <div class="at-close-wrap">
         <div class="at-close-head">
           <h2 class="at-close-title">Pide por WhatsApp, te respondemos en persona</h2>
-          ${phone ? `<a class="at-btn at-btn-accent" href="https://wa.me/${phone}" target="_blank" rel="noopener">Escribir a ${esc(cfg.nombre)}</a>` : ''}
+          ${phone ? `<a class="at-btn at-btn-light" href="https://wa.me/${phone}" target="_blank" rel="noopener">Escribir a ${esc(cfg.nombre)}</a>` : ''}
         </div>
         ${cols.length ? `<div class="at-close-grid at-cols-${cols.length}">${cols.join('')}</div>` : ''}
         <p class="at-close-word" aria-hidden="true">${esc(cfg.nombre)}</p>
