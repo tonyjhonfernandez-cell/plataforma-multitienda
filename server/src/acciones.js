@@ -70,7 +70,7 @@ export async function obtenerVitrina() {
   const cached = cacheGet('vitrina');
   if (cached) return cached;
   const { rows } = await q(`SELECT t.* FROM tiendas t
-    JOIN usuarios u ON u.slug = t.slug AND u.rol = 'TIENDA' AND u.estado = 'ACTIVO'`);
+    JOIN usuarios u ON u.slug = t.slug AND u.rol = 'TIENDA' AND u.estado = 'ACTIVO' WHERE t.en_vitrina`);
   const prods = (await q("SELECT slug, nombre, precio, imagenes, destacado FROM productos WHERE estado = 'ACTIVO' ORDER BY posicion")).rows;
   const tiendas = rows.map((t) => {
     const propios = prods.filter((p) => p.slug === t.slug);
@@ -105,7 +105,7 @@ export async function login({ usuario, password }, ip) {
 
 /* ---------- Super administrador ---------- */
 export async function saListarTiendas() {
-  const { rows } = await q(`SELECT u.id, u.slug, u.rol, u.usuario, u.estado, u.creado_en, t.nombre, t.whatsapp,
+  const { rows } = await q(`SELECT u.id, u.slug, u.rol, u.usuario, u.estado, u.creado_en, t.nombre, t.whatsapp, t.en_vitrina,
       (SELECT count(*)::int FROM productos p WHERE p.slug = u.slug) AS total
     FROM usuarios u LEFT JOIN tiendas t ON t.slug = u.slug ORDER BY u.creado_en`);
   return ok({
@@ -118,7 +118,8 @@ export async function saListarTiendas() {
       fechaCreacion: r.creado_en instanceof Date ? r.creado_en.toISOString() : r.creado_en,
       nombreTienda: r.nombre || (r.rol === 'SUPER_ADMIN' ? 'Administrador General' : ''),
       whatsapp: r.whatsapp || '',
-      totalProductos: r.rol === 'SUPER_ADMIN' ? 0 : r.total
+      totalProductos: r.rol === 'SUPER_ADMIN' ? 0 : r.total,
+      enVitrina: r.en_vitrina !== false
     }))
   });
 }
@@ -129,6 +130,15 @@ export async function saUsoTiendas() {
   const uso = {};
   for (const s of slugs) uso[s] = await usoTienda(s);
   return ok({ uso });
+}
+
+/** Mostrar u ocultar una tienda en la portada de Cataloko (sigue funcionando por su enlace). */
+export async function saCambiarVitrina(d) {
+  const slug = normalizarSlug(d.slug);
+  const r = await q('UPDATE tiendas SET en_vitrina = $2 WHERE slug = $1', [slug, !!d.visible]);
+  if (!r.rowCount) return err('Tienda no encontrada.');
+  cacheClear(slug);
+  return ok({ message: d.visible ? 'La tienda se muestra en la portada.' : 'La tienda ya no aparece en la portada.' });
 }
 
 export async function saCambiarLimites(d) {
@@ -326,6 +336,7 @@ export async function adminGuardarConfig(slug, d) {
     redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
       .map((u) => urlImagen(u)).filter((u) => /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)).slice(0, 5);
   }
+  if (redes.creditos !== undefined) redes.creditos = texto(redes.creditos, 600).replace(/[<>]/g, '').trim();
   if (redes.portada !== undefined) {
     const p = redes.portada && typeof redes.portada === 'object' ? redes.portada : {};
     redes.portada = { titulo: texto(p.titulo, 60).trim(), texto: texto(p.texto, 140).trim(), boton: texto(p.boton, 24).trim() };

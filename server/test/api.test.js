@@ -237,3 +237,20 @@ test('seguridad: claves cortas, acciones raras del super admin y dirección del 
   assert.equal(html.includes('<script>x</script>'), false);
   assert.equal(html.includes('evil.com"'), false);
 });
+
+test('ocultar una tienda de la portada: sigue abriendo por su enlace', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const enVitrina = async () => (await (await fetch(`${B}/api/vitrina`)).json()).tiendas.some((t) => t.config.slug === 'dulces-ana');
+  assert.equal(await enVitrina(), true);
+  assert.equal((await post({ action: 'sa_set_vitrina', token: sa, slug: 'dulces-ana', visible: false })).ok, true);
+  assert.equal(await enVitrina(), false);
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json()).ok, true);
+  const lista = await post({ action: 'sa_list_stores', token: sa });
+  assert.equal(lista.cuentas.find((c) => c.slug === 'dulces-ana').enVitrina, false);
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  assert.match((await post({ action: 'sa_set_vitrina', token: t, slug: 'dulces-ana', visible: true })).error, /Super Administrador/);
+  await post({ action: 'sa_set_vitrina', token: sa, slug: 'dulces-ana', visible: true });
+  // Créditos de fotos: texto plano
+  await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { creditos: 'Fotos: <b>Ana</b> / CC BY 4.0' } });
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json()).config.redes.creditos, 'Fotos: bAna/b / CC BY 4.0');
+});

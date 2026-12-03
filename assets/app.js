@@ -798,6 +798,15 @@ function setStoreChrome(cfg) {
   $('navBrandContainer').innerHTML = brandMarkup(cfg);
   $('footerBrandContainer').innerHTML = brandMarkup(cfg, { size: 'sm' });
   $('footerSlogan').textContent = isStore ? (cfg.slogan || '') : 'Catálogos online con pedidos directos por WhatsApp.';
+  let cred = $('footerCreditsPhotos');
+  if (!cred) {
+    cred = document.createElement('p');
+    cred.id = 'footerCreditsPhotos';
+    cred.className = 'mt-6 whitespace-pre-line text-[11px] leading-relaxed text-slate-400';
+    $('footerCredit').parentElement.before(cred);
+  }
+  cred.textContent = isStore && cfg.redes && cfg.redes.creditos ? cfg.redes.creditos : '';
+  show(cred, !!cred.textContent);
   const loc = isStore ? storeLocation(cfg) : null;
   const fullPlace = isStore ? locationLabel(cfg, { full: true }) : '';
   let addr = $('footerAddress');
@@ -2526,6 +2535,7 @@ function populateStoreConfigForm() {
   $('cfgSocialIg').value = redes.ig || '';
   $('cfgSocialFb').value = fb;
   $('cfgSocialTt').value = tt;
+  $('cfgCredits').value = redes.creditos || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   configPortadas = storePortadas(cfg);
   const portada = redes.portada || {};
@@ -2990,6 +3000,7 @@ async function handleSaveStoreConfig(e) {
       },
       horario: { activo: $('cfgHoursOn').checked, dias: readHoursRows() },
       fondo: configBackdrop,
+      creditos: $('cfgCredits').value.trim().slice(0, 600),
       portadas: configPortadas.slice(1, MAX_PORTADAS),
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
@@ -3207,6 +3218,22 @@ function saUsageLine(slug) {
     <span>${mini(pctE)} Fotos <b class="text-slate-700">${fmtBytes(u.bytes)}</b> de ${nf(u.limiteMb)} MB</span>
     <span>${mini(pctP)} Productos <b class="text-slate-700">${nf(u.productos)}</b> de ${nf(u.limiteProductos)}</span>
   </p>`;
+}
+
+async function toggleVitrina(slug, visible) {
+  setLoading(true, 'Guardando...');
+  try {
+    const res = await apiPost({ action: 'sa_set_vitrina', slug, visible });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    const acc = saAccounts.find((a) => a.slug === slug);
+    if (acc) acc.enVitrina = visible;
+    renderSuperAdminTable();
+    showToast(res.message, 'success');
+  } catch (e) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
 }
 
 function openLimitsModal(slug, nombre) {
@@ -3451,7 +3478,7 @@ function renderSuperAdminTable(accounts) {
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">${esc(initials(acc.nombreTienda || acc.slug))}</span>
           <div class="min-w-0">
             <p class="truncate font-bold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
-            <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
+            <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span>${acc.enVitrina === false ? ' · <span class="font-semibold text-amber-700">oculta de la portada</span>' : ''}</p>
             ${saUsageLine(acc.slug)}
           </div>
         </div>
@@ -3464,6 +3491,7 @@ function renderSuperAdminTable(accounts) {
           <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
           <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
           <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
+          <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
           <div class="flex gap-2">
             <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
             <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
