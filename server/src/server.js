@@ -8,6 +8,7 @@ import { CONFIG } from './config.js';
 import { pool } from './db.js';
 import { verificarSesion, cerrarSesion } from './auth.js';
 import { buildMeta, injectMeta } from './share-meta.js';
+import { robotsTxt, sitemapXml, jsonLd, catalogoHtml } from './seo.js';
 import { normalizarSlug, SLUGS_RESERVADOS } from './util.js';
 import * as A from './acciones.js';
 import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas, registrarPulso, conectadosAhora } from './visitas.js';
@@ -164,22 +165,42 @@ function originOf(req) {
   return `${proto}://${host}`;
 }
 
+const HTML = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' };
+/** Página que no debe salir en Google (panel, tienda inexistente o suspendida). */
+const noIndex = (html) => html.replace('</head>', '  <meta name="robots" content="noindex">\n</head>');
+const NOINDEX = { ...HTML, 'x-robots-tag': 'noindex' };
+
 async function page(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean);
   const slug = normalizarSlug(url.searchParams.get('tienda') || (parts.length === 1 ? parts[0] : ''));
   const html = indexHtml();
-  const pageUrl = originOf(req) + url.pathname + url.search;
-  let data = null;
-  if (slug && !SLUGS_RESERVADOS.includes(slug)) {
-    data = await A.obtenerTiendaPublica(slug).catch(() => null);
+  const origin = originOf(req);
+  const pageUrl = origin + url.pathname + url.search;
+  // Panel y otras rutas del sistema: funcionan, pero fuera de Google
+  if (parts.length === 1 && SLUGS_RESERVADOS.includes(normalizarSlug(parts[0])) && !url.searchParams.get('tienda')) return send(res, 200, noIndex(html), NOINDEX);
+  // Rutas con varias partes no existen: 404 (la página igual carga y muestra su aviso)
+  if (parts.length > 1) return send(res, 404, noIndex(html), NOINDEX);
+  if (!slug || SLUGS_RESERVADOS.includes(slug)) return send(res, 200, injectMeta(html, buildMeta(null, pageUrl)), HTML);
+
+  const data = await A.obtenerTiendaPublica(slug).catch(() => null);
+  if (!data) return send(res, 503, html, { ...HTML, 'retry-after': '120' }); // falla pasajera: que Google vuelva luego
+  if (data.notFound) {
     // Tienda que cambió de URL: el enlace viejo lleva a la nueva (solo rutas /tienda, sin ?tienda=)
-    if (data && data.notFound && parts.length === 1 && !url.searchParams.get('tienda')) {
+    if (parts.length === 1 && !url.searchParams.get('tienda')) {
       const nuevo = await A.urlNueva(slug).catch(() => null);
       if (nuevo) return send(res, 301, '', { location: `/${encodeURIComponent(nuevo)}${url.search}`, 'cache-control': 'no-cache' });
     }
-  } else if (parts.length) return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-  const out = injectMeta(html, buildMeta(data, pageUrl));
-  send(res, 200, out, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    return send(res, 404, noIndex(injectMeta(html, buildMeta(null, pageUrl))), NOINDEX);
+  }
+  if (!data.ok) return send(res, 200, noIndex(injectMeta(html, buildMeta(null, pageUrl))), NOINDEX); // suspendida
+
+  let out = injectMeta(html, buildMeta(data, pageUrl));
+  // Para Google: datos estructurados y el catálogo ya escrito (la página lo reemplaza con su diseño)
+  out = out.replace('</head>', `  ${jsonLd(data, origin, url.searchParams.get('producto'))}\n</head>`);
+  const { hero, grid } = catalogoHtml(data);
+  out = out.replace('<section id="heroContainer" class="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 sm:pt-8"></section>', (m) => m.replace('></section>', `>${hero}</section>`))
+    .replace('<div id="storeProductGrid" class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"></div>', (m) => m.replace('></div>', `>${grid}</div>`));
+  send(res, 200, out, HTML);
 }
 
 /* ---------- Fotos: JPG para la vista previa, generado la primera vez ---------- */
@@ -233,6 +254,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/uploads/') && (await ogImage(res, url))) return;
     if (CONFIG.serveStatic && (await staticFile(res, url))) return;
     if (url.pathname.startsWith('/uploads/') || url.pathname.startsWith('/assets/')) return send(res, 404, 'No encontrado', { 'content-type': 'text/plain; charset=utf-8' });
+    if (url.pathname === '/robots.txt') return send(res, 200, robotsTxt(originOf(req)), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+    if (url.pathname === '/sitemap.xml') return send(res, 200, await sitemapXml(originOf(req)), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
     return await page(req, res, url);
   } catch (e) {
     console.error(new Date().toISOString(), req.method, url.pathname, e);

@@ -283,3 +283,31 @@ test('cambiar la URL de una tienda: datos, fotos, sesión y enlace viejo', async
   assert.equal(res.status, 301);
   assert.equal(res.headers.get('location'), '/url-nueva?x=1');
 });
+
+test('Google: robots.txt, sitemap, 404 reales, panel fuera del índice y datos estructurados', async () => {
+  const robots = await fetch(`${B}/robots.txt`);
+  assert.match(robots.headers.get('content-type'), /text\/plain/);
+  assert.match(await robots.text(), /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);
+  const sm = await (await fetch(`${B}/sitemap.xml`)).text();
+  assert.match(sm, /<loc>http:\/\/127\.0\.0\.1:\d+\/mi-tienda<\/loc>|<loc>http:\/\/127\.0\.0\.1:\d+\/url-nueva<\/loc>/);
+  assert.doesNotMatch(sm, /\/url-vieja/);
+  const no = await fetch(`${B}/tienda-que-no-existe`);
+  assert.equal(no.status, 404);
+  assert.match(await no.text(), /<meta name="robots" content="noindex">/);
+  assert.equal((await fetch(`${B}/algo/raro`)).status, 404);
+  const admin = await fetch(`${B}/admin`);
+  assert.equal(admin.status, 200);
+  assert.equal(admin.headers.get('x-robots-tag'), 'noindex');
+  const html = await (await fetch(`${B}/url-nueva`)).text();
+  assert.doesNotMatch(html, /noindex/);
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">(.+?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.equal(ld[0]['@type'], 'Store');
+  assert.equal(ld[1].itemListElement[0].item.name, 'Gorra');
+  assert.equal(ld[1].itemListElement[0].item.offers.price, '20.00');
+  assert.match(html, /<article><a href="\/url-nueva\?producto=[^"]+"><h3>Gorra<\/h3><\/a><p>S\/ 20\.00<\/p>/);
+  // Un texto de la tienda no puede romper la etiqueta <script>
+  const t = (await post({ action: 'login', usuario: 'urlvieja', password: 'clave-segura' })).token;
+  await post({ action: 'admin_save_config', token: t, nombre: 'Url Nueva', slogan: '</script><script>alert(1)</script>' });
+  const html2 = await (await fetch(`${B}/url-nueva`)).text();
+  assert.doesNotMatch(html2, /<script>alert/);
+});
