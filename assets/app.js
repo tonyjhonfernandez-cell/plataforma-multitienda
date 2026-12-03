@@ -644,7 +644,7 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
   if (!cfg) {
     const box = size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
     return `<img src="${BRAND_LOGO}" alt="" class="${box} shrink-0 rounded-full">
-      <span class="font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#1E2547]">Cata</span><span class="text-[#E3263B]">loko</span></span>`;
+      <span class="cl-wordmark font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#1E2547]">Cata</span><span class="text-[#E3263B]">loko</span></span>`;
   }
   // Plantilla Principal: logo en círculo con el nombre y la frase al lado (como un letrero)
   if (size !== 'sm' && typeof activeTpl !== 'undefined' && activeTpl.id === 'principal') {

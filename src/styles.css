@@ -136,3 +136,9 @@
 
 /* Textos de ejemplo de los campos con contraste suficiente (Impeccable: low-contrast) */
 input::placeholder, textarea::placeholder { color: rgb(100 116 139); opacity: 1; }
+
+/* Celulares angostos: en la portada caben el logo, "Ingresar" y "Crear tienda" */
+@media (max-width: 374px) {
+  header:has(#headerHomeActions:not(.is-hidden)) .cl-wordmark { display: none; }
+  #headerHomeActions button svg, #headerHomeActions button i { display: none; }
+}
