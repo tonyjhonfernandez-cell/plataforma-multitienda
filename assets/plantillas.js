@@ -11,7 +11,7 @@ const NEON_COLORS = { naranja: '#ff6a00', verde: '#10e58b', rojo: '#ff3b30', cia
 
 const PLANTILLAS = [
   { id: 'principal', name: 'Principal', desc: 'Portada con varias fotos y categorías al lado' },
-  { id: 'atelier', name: 'Atelier', desc: 'Moda editorial: portada a pantalla completa y fotos que se revelan', font: 'EB Garamond' },
+  { id: 'atelier', name: 'Textil', desc: 'Moda editorial: portada a pantalla completa y fotos que se revelan', font: 'EB Garamond' },
   { id: 'arco', name: 'Arco', desc: 'Portada con tu nombre en grande y una figura en un arco', font: 'Cormorant' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
