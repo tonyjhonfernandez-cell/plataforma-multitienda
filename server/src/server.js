@@ -77,7 +77,7 @@ function readBody(req, limit) {
 const clientIp = (req) => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
 
 /* ---------- POST /api (mismas acciones que Apps Script) ---------- */
-const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor(), enLinea: await conectadosAhora() }), sa_online: async () => ({ ok: true, enLinea: await conectadosAhora() }), sa_list_stores: A.saListarTiendas, sa_usage: A.saUsoTiendas, sa_set_limits: A.saCambiarLimites, sa_set_vitrina: A.saCambiarVitrina, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
+const ESCRITURA_SA = { sa_stats: async () => ({ ok: true, visitas: await estadisticasVisitas(), servidor: await estadoServidor(), enLinea: await conectadosAhora() }), sa_online: async () => ({ ok: true, enLinea: await conectadosAhora() }), sa_list_stores: A.saListarTiendas, sa_usage: A.saUsoTiendas, sa_set_limits: A.saCambiarLimites, sa_set_vitrina: A.saCambiarVitrina, sa_change_slug: A.saCambiarUrl, sa_create_store: A.saCrearTienda, sa_update_password: A.saCambiarPassword, sa_toggle_status: A.saCambiarEstado, sa_delete_store: A.saEliminarTienda };
 
 async function apiPost(req, res) {
   let payload;
@@ -135,6 +135,10 @@ async function apiGet(req, res, url) {
     const slug = normalizarSlug(url.searchParams.get('slug') || '');
     if (!slug) return sendJson(res, { ok: false, error: 'Tienda no especificada.' }, 400);
     const data = await A.obtenerTiendaPublica(slug);
+    if (data.notFound) {
+      const nuevo = await A.urlNueva(slug); // la tienda cambió de dirección
+      if (nuevo) return sendJson(res, { ...data, movedTo: nuevo }, 200, PUBLIC_CACHE);
+    }
     return sendJson(res, data, 200, PUBLIC_CACHE);
   }
   if (action === 'listStores') return sendJson(res, await A.obtenerVitrina(), 200, PUBLIC_CACHE);
@@ -166,8 +170,14 @@ async function page(req, res, url) {
   const html = indexHtml();
   const pageUrl = originOf(req) + url.pathname + url.search;
   let data = null;
-  if (slug && !SLUGS_RESERVADOS.includes(slug)) data = await A.obtenerTiendaPublica(slug).catch(() => null);
-  else if (parts.length) return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  if (slug && !SLUGS_RESERVADOS.includes(slug)) {
+    data = await A.obtenerTiendaPublica(slug).catch(() => null);
+    // Tienda que cambió de URL: el enlace viejo lleva a la nueva (solo rutas /tienda, sin ?tienda=)
+    if (data && data.notFound && parts.length === 1 && !url.searchParams.get('tienda')) {
+      const nuevo = await A.urlNueva(slug).catch(() => null);
+      if (nuevo) return send(res, 301, '', { location: `/${encodeURIComponent(nuevo)}${url.search}`, 'cache-control': 'no-cache' });
+    }
+  } else if (parts.length) return send(res, 200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
   const out = injectMeta(html, buildMeta(data, pageUrl));
   send(res, 200, out, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
 }

@@ -254,3 +254,32 @@ test('ocultar una tienda de la portada: sigue abriendo por su enlace', async () 
   await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { creditos: 'Fotos: <b>Ana</b> / CC BY 4.0' } });
   assert.equal((await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json()).config.redes.creditos, 'Fotos: bAna/b / CC BY 4.0');
 });
+
+test('cambiar la URL de una tienda: datos, fotos, sesión y enlace viejo', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  await post({ action: 'sa_create_store', token: sa, slug: 'url-vieja', nombreTienda: 'Url Vieja', usuario: 'urlvieja', password: 'clave-segura', whatsapp: '987654321' });
+  const t = (await post({ action: 'login', usuario: 'urlvieja', password: 'clave-segura' })).token;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'prod' });
+  await post({ action: 'admin_save_product', token: t, nombre: 'Gorra', precio: 20, imagenes: [up.url] });
+  await post({ action: 'admin_save_config', token: t, nombre: 'Url Vieja', logoUrl: up.url, redes: { figura: up.url } });
+  // Solo el super admin; no se puede usar una URL ocupada ni reservada
+  assert.match((await post({ action: 'sa_change_slug', token: t, slug: 'url-vieja', nuevoSlug: 'otra' })).error, /Super Administrador/);
+  assert.match((await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'mi-tienda' })).error, /Ya existe/);
+  assert.match((await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'admin' })).error, /reservada/);
+  const r = await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'Url Nueva' });
+  assert.equal(r.slug, 'url-nueva');
+  const pub = await (await fetch(`${B}/api/tienda?slug=url-nueva`)).json();
+  const foto = up.url.replace('/url-vieja/', '/url-nueva/');
+  assert.equal(pub.productos[0].imagenes[0], foto);
+  assert.equal(pub.config.logoUrl, foto);
+  assert.equal(pub.config.redes.figura, foto);
+  assert.ok(fs.existsSync(path.join(process.env.UPLOADS_DIR, 'url-nueva', path.basename(foto))));
+  // La dueña sigue con su sesión y ve su tienda en la nueva URL
+  assert.equal((await post({ action: 'admin_get_data', token: t })).config.slug, 'url-nueva');
+  // El enlace viejo lleva a la nueva dirección
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=url-vieja`)).json()).movedTo, 'url-nueva');
+  const res = await fetch(`${B}/url-vieja?x=1`, { redirect: 'manual' });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), '/url-nueva?x=1');
+});

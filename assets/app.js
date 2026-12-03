@@ -1344,6 +1344,14 @@ async function loadPublicStore(slug) {
     if (slug !== currentSlug) return; // el usuario cambió de tienda mientras cargaba
     if (!res.ok) {
       clearCachedStore(slug);
+      if (res.movedTo && slugify(res.movedTo) === res.movedTo) {
+        // La tienda cambió de dirección: se abre la nueva
+        const u = new URL(location.href);
+        if (u.searchParams.has('tienda')) u.searchParams.set('tienda', res.movedTo);
+        else u.pathname = '/' + res.movedTo;
+        location.replace(u.href);
+        return;
+      }
       if (res.notFound) renderStoreErrorState('Tienda no encontrada', res.error || `No existe una tienda con el enlace /${slug}.`);
       else if (res.suspended) renderStoreErrorState('Tienda no disponible', res.error || 'Esta tienda no está disponible por el momento.');
       else renderStoreErrorState('No se pudo cargar la tienda', res.error || 'Inténtalo nuevamente en unos minutos.');
@@ -3334,6 +3342,65 @@ async function saveLimits(e, slug) {
   }
 }
 
+/* ---------- Cambiar la URL (slug) de una tienda ---------- */
+function slugify(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+}
+
+function openSlugModal(slug, nombre) {
+  let m = $('slugEditModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'slugEditModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeSlugModal(); };
+    document.body.appendChild(m);
+  }
+  const base = storeUrl('').replace(/^https?:\/\//, '');
+  m.innerHTML = `
+    <form onsubmit="saveSlug(event, ${jsArg(slug)})" class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true" aria-labelledby="slugTitle">
+      <h2 id="slugTitle" class="text-lg font-bold text-slate-900">Cambiar URL de ${esc(nombre)}</h2>
+      <p class="mt-1 text-xs text-slate-500">Hoy: <span class="font-mono text-slate-700">${esc(base + slug)}</span></p>
+      <label class="mt-4 block"><span class="label">Nueva URL</span>
+        <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50 pl-3 focus-within:border-slate-400">
+          <span class="shrink-0 font-mono text-xs text-slate-500">${esc(base)}</span>
+          <input id="slugNew" required minlength="3" maxlength="40" value="${esc(slug)}" autocomplete="off" spellcheck="false" class="min-w-0 flex-1 bg-transparent py-2.5 pr-3 font-mono text-sm text-slate-900 outline-none" oninput="$('slugPreview').textContent = slugify(this.value) || '…'">
+        </div>
+      </label>
+      <p class="mt-2 text-xs text-slate-500">Quedará así: <span id="slugPreview" class="font-mono font-semibold text-slate-800">${esc(slug)}</span></p>
+      <p class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">El enlace anterior seguirá funcionando: lleva a la nueva dirección. Las fotos y productos se mantienen.</p>
+      <div class="mt-5 flex gap-2">
+        <button type="button" onclick="closeSlugModal()" class="btn-soft flex-1 py-2.5 text-sm">Cancelar</button>
+        <button type="submit" class="btn-dark flex-1 py-2.5 text-sm">Cambiar</button>
+      </div>
+    </form>`;
+  show(m, true);
+  lockScroll(true);
+  setTimeout(() => { const i = $('slugNew'); i.focus(); i.select(); }, 50);
+}
+function closeSlugModal() { show('slugEditModal', false); lockScroll(false); }
+
+async function saveSlug(e, slug) {
+  e.preventDefault();
+  const nuevoSlug = slugify($('slugNew').value);
+  if (nuevoSlug.length < 3) { showToast('La URL debe tener al menos 3 letras o números.', 'error'); return; }
+  if (nuevoSlug === slug) { closeSlugModal(); return; }
+  setLoading(true, 'Cambiando URL...');
+  try {
+    const res = await apiPost({ action: 'sa_change_slug', slug, nuevoSlug });
+    if (!res.ok) { showToast(res.error || 'No se pudo cambiar.', 'error'); return; }
+    clearCachedStore(slug);
+    closeSlugModal();
+    showToast(res.message, 'success');
+    loadSuperAdminStores();
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
 /* ---------- Tablero del super administrador: visitas por catálogo y estado del servidor ---------- */
 let saDashData = null;
 const nf = (n) => Number(n || 0).toLocaleString('es-PE');
@@ -3540,6 +3607,7 @@ function renderSuperAdminTable(accounts) {
           <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
           <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
           <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
+          <button onclick="openSlugModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Cambiar URL</button>
           <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
           <div class="flex gap-2">
             <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>

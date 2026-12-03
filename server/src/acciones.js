@@ -273,12 +273,61 @@ export async function saCambiarEstado(d) {
   return ok({ message: 'Estado actualizado a ' + estado });
 }
 
+/** Cambia la URL (slug) de una tienda: datos, carpeta de fotos y direcciones de las fotos. La URL vieja redirige a la nueva. */
+export async function saCambiarUrl(d) {
+  const slug = normalizarSlug(d.slug);
+  const nuevo = normalizarSlug(d.nuevoSlug).slice(0, 40);
+  if (!slug || slug === 'master') return err('Tienda no válida.');
+  if (!nuevo || nuevo.length < 3) return err('La nueva URL debe tener al menos 3 letras o números.');
+  if (nuevo === slug) return err('La nueva URL es igual a la actual.');
+  if (SLUGS_RESERVADOS.includes(nuevo)) return err('Esa URL está reservada por el sistema.');
+  if (!(await q('SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount) return err('Tienda no encontrada.');
+  if ((await q('SELECT 1 FROM usuarios WHERE slug = $1 UNION SELECT 1 FROM tiendas WHERE slug = $1', [nuevo])).rowCount) return err('Ya existe una tienda con esa URL: /' + nuevo);
+  const viejo = `/uploads/${slug}/`;
+  const ruta = `/uploads/${nuevo}/`;
+  const desde = path.join(CONFIG.uploadsDir, slug);
+  const hasta = path.join(CONFIG.uploadsDir, nuevo);
+  if (await fs.stat(hasta).then(() => true, () => false)) return err('Ya hay fotos guardadas con esa URL. Elige otra.');
+  // Primero se mueve la carpeta de fotos; si la base de datos falla, se devuelve a su lugar
+  const habiaFotos = await fs.rename(desde, hasta).then(() => true, (e) => { if (e.code === 'ENOENT') return false; throw e; });
+  try {
+    await tx(async (c) => {
+      await c.query('UPDATE tiendas SET slug = $2 WHERE slug = $1', [slug, nuevo]); // categorías y productos lo siguen solos
+      await c.query('UPDATE usuarios SET slug = $2 WHERE slug = $1', [slug, nuevo]);
+      await c.query(`UPDATE tiendas SET logo_url = replace(logo_url, $1, $2), banner_url = replace(banner_url, $1, $2),
+          redes = replace(redes::text, $1, $2)::jsonb WHERE slug = $3`, [viejo, ruta, nuevo]);
+      await c.query('UPDATE categorias SET imagen = replace(imagen, $1, $2) WHERE slug = $3', [viejo, ruta, nuevo]);
+      await c.query('UPDATE productos SET imagenes = replace(imagenes::text, $1, $2)::jsonb WHERE slug = $3', [viejo, ruta, nuevo]);
+      await c.query('UPDATE visitas SET slug = $2 WHERE slug = $1', [slug, nuevo]);
+      // Enlaces viejos: el anterior (y los que ya apuntaban a él) llevan a la nueva URL
+      await c.query('DELETE FROM urls_antiguas WHERE slug = $1', [nuevo]);
+      await c.query('UPDATE urls_antiguas SET nuevo = $2 WHERE nuevo = $1', [slug, nuevo]);
+      await c.query('INSERT INTO urls_antiguas (slug, nuevo) VALUES ($1, $2) ON CONFLICT (slug) DO UPDATE SET nuevo = $2, creado_en = now()', [slug, nuevo]);
+    });
+  } catch (e) {
+    if (habiaFotos) await fs.rename(hasta, desde).catch(() => {});
+    if (e.code === '23505') return err('Esa URL se acaba de ocupar. Elige otra.');
+    throw e;
+  }
+  olvidarUso(slug);
+  cacheClear(slug);
+  cacheClear(nuevo);
+  return ok({ message: `Listo. La tienda ahora está en /${nuevo} (el enlace anterior lleva a la nueva dirección).`, slug: nuevo });
+}
+
+/** Si la URL es de una tienda que cambió de dirección, devuelve la nueva. */
+export async function urlNueva(slug) {
+  const r = (await q('SELECT nuevo FROM urls_antiguas WHERE slug = $1', [normalizarSlug(slug)])).rows[0];
+  return r ? r.nuevo : null;
+}
+
 export async function saEliminarTienda(d) {
   const slug = normalizarSlug(d.slug);
   if (!slug || slug === 'master') return err('No se puede eliminar esta cuenta.');
   await tx(async (c) => {
     await c.query("DELETE FROM usuarios WHERE slug = $1 AND rol = 'TIENDA'", [slug]);
     await c.query('DELETE FROM tiendas WHERE slug = $1', [slug]); // borra también categorías y productos
+    await c.query('DELETE FROM urls_antiguas WHERE slug = $1 OR nuevo = $1', [slug]);
   });
   // Como la papelera de Drive: las fotos se mueven a uploads/_eliminadas (no se pierden de inmediato)
   const from = path.join(CONFIG.uploadsDir, slug);
