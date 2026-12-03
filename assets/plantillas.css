@@ -539,3 +539,172 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 }
 @media (min-width: 640px) and (max-width: 1023px) { .pr-brand-sub { display: none; } }
 @media (min-width: 560px) and (max-width: 1023px) { .pr-perks { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); } }
+
+/* =============================================================================
+   ATELIER · moda editorial
+   Paleta (Taste, tiendas): hueso #e5e1d8, superficie #dad5ca, chocolate #2a1d17, verde #456f3a.
+   Curvas (Emil Kowalski): salida fuerte cubic-bezier(.23,1,.32,1); en pantalla (.77,0,.175,1).
+   ========================================================================== */
+.tpl-atelier {
+  --at-bg: 229 225 216; --at-surface: 218 213 202; --at-ink: 42 29 23; --at-soft: 42 29 23 / .68;
+  --at-ease-out: cubic-bezier(.23, 1, .32, 1); --at-ease-io: cubic-bezier(.77, 0, .175, 1);
+  --at-serif: 'EB Garamond', Georgia, 'Times New Roman', serif; --at-sans: 'Jost', Inter, system-ui, sans-serif;
+  background: rgb(var(--at-bg)); color: rgb(var(--at-ink)); font-family: var(--at-sans);
+  caret-color: rgb(var(--at-accent));
+}
+.tpl-atelier ::selection { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); }
+.tpl-atelier :focus-visible { outline: 2px solid rgb(var(--at-accent)); outline-offset: 3px; }
+.tpl-atelier .at-num { font-variant-numeric: tabular-nums lining-nums; }
+.tpl-atelier a { text-underline-offset: .22em; text-decoration-thickness: 1px; }
+
+/* Cabecera: barra chocolate, nombre en serif */
+.tpl-atelier #storeHeader { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); border-bottom: 1px solid rgb(255 255 255 / .08); backdrop-filter: none; }
+.tpl-atelier #storeHeader > div { max-width: 88rem; }
+.tpl-atelier #navBrandContainer span { font-family: var(--at-serif); font-weight: 500; letter-spacing: .01em; color: rgb(var(--at-bg)); }
+.tpl-atelier #searchDesktop, .tpl-atelier #searchMobile { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); color: rgb(var(--at-bg)); border-radius: 0; }
+.tpl-atelier #searchDesktop::placeholder, .tpl-atelier #searchMobile::placeholder { color: rgb(229 225 216 / .78); }
+.tpl-atelier #headerCartBtn { background: rgb(var(--at-bg)); color: rgb(var(--at-ink)); border-radius: 0; font-family: var(--at-sans); font-weight: 500; letter-spacing: .04em; }
+.tpl-atelier #headerPanelBtn { background: rgb(255 255 255 / .1); color: rgb(var(--at-bg)); }
+
+/* Portada a sangre: foto, velo solo donde va el texto, nombre gigante en serif */
+.tpl-atelier #heroContainer { max-width: none; padding: 0; }
+.at-hero { position: relative; display: grid; min-height: calc(100svh - var(--at-head, 4rem)); overflow: hidden; isolation: isolate; background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); }
+.at-hero.is-plain { background: rgb(var(--at-surface)); color: rgb(var(--at-ink)); }
+.at-hero-media { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
+.at-hero-photo { position: absolute; inset: -6% 0 auto; width: 100%; height: 112%; object-fit: cover; will-change: transform; }
+.at-hero-scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(20 14 10 / .18) 0%, rgb(20 14 10 / 0) 30%, rgb(20 14 10 / .08) 55%, rgb(20 14 10 / .62) 100%); }
+.at-wordmark { align-self: center; justify-self: center; width: 100%; max-width: 88rem; padding: 0 1.25rem; text-align: center; font-family: var(--at-serif); font-weight: 400; font-size: clamp(3.2rem, 12.5vw, 11.5rem); line-height: .86; letter-spacing: -.035em; text-wrap: balance; will-change: transform; }
+.at-hero { --at-hero-ink: var(--at-bg); }
+/* Fondo a medio tono detrás del nombre: sombra con desplazamiento y difuminado para que se lea */
+.at-hero.is-mid .at-wordmark { text-shadow: 0 3px 28px rgb(20 14 10 / .55), 0 1px 3px rgb(20 14 10 / .35); }
+/* Foto clara: letra chocolate y velo hueso solo abajo, donde está el texto pequeño */
+.at-hero.is-light { color: rgb(var(--at-ink)); }
+.at-hero.is-light .at-hero-scrim { background: linear-gradient(180deg, rgb(229 225 216 / 0) 50%, rgb(229 225 216 / .78) 100%); }
+.at-hero.is-light .at-btn-light { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); border-color: rgb(var(--at-ink)); }
+@media (hover: hover) and (pointer: fine) { .at-hero.is-light .at-btn-light:hover { background: transparent; color: rgb(var(--at-ink)); } }
+.at-word { display: inline-block; white-space: nowrap; overflow: hidden; padding-bottom: .2em; margin-bottom: -.14em; vertical-align: top; }
+.at-ch { display: inline-block; }
+.at-hero-foot { align-self: end; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1.25rem 2rem; width: 100%; max-width: 88rem; margin: 0 auto; padding: 0 1.25rem 2rem; }
+@media (min-width: 768px) { .at-hero-foot, .at-wordmark { padding-inline: 2.5rem; } .at-hero-foot { padding-bottom: 2.75rem; } }
+.at-hero-line { max-width: 30rem; font-family: var(--at-serif); font-style: italic; font-size: clamp(1.15rem, 2vw, 1.5rem); line-height: 1.3; }
+.at-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.at-hero-place { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+
+/* Botones: un solo estilo, cuadrado; responden al pasar (paso) y al tocar (presión) */
+.at-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .8rem 1.6rem; font-family: var(--at-sans); font-size: .82rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; border: 1px solid currentColor; transition: background-color .2s ease, color .2s ease, transform .16s var(--at-ease-out); }
+.at-btn:active { transform: scale(.97); }
+.at-btn-light { background: rgb(var(--at-bg)); color: rgb(var(--at-ink)); border-color: rgb(var(--at-bg)); }
+.at-btn-ink { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); border-color: rgb(var(--at-ink)); }
+.at-btn-accent { background: rgb(var(--at-accent)); color: rgb(var(--at-on-accent)); border-color: rgb(var(--at-accent)); }
+@media (hover: hover) and (pointer: fine) {
+  .at-btn-light:hover { background: transparent; color: rgb(var(--at-bg)); }
+  .at-btn-ink:hover, .at-btn-accent:hover { background: transparent; color: rgb(var(--at-ink)); border-color: rgb(var(--at-ink)); }
+}
+
+/* Momento 1: la foto se revela (gris y lavada → color, desde un leve zoom) y el nombre sube letra a letra */
+@keyframes at-develop { from { filter: grayscale(1) contrast(.75) brightness(1.25); transform: scale(1.08); } 55% { filter: grayscale(.6) contrast(.95) brightness(1.05); } to { filter: none; transform: scale(1); } }
+@keyframes at-rise { from { transform: translate3d(0, 105%, 0); } to { transform: none; } }
+@keyframes at-fade-up { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
+.at-hero .at-hero-media { animation: at-develop 1.6s var(--at-ease-out) both; }
+.at-hero .at-ch { animation: at-rise .9s var(--at-ease-out) both; animation-delay: calc(.25s + var(--i) * 35ms); }
+.at-hero .at-hero-foot { animation: at-fade-up .7s var(--at-ease-out) .9s both; }
+
+/* Momento 2: capítulos. La sección se queda quieta y cada foto se descubre sobre la anterior */
+.at-chapters { position: relative; height: calc(var(--n) * 75svh + 25svh); background: rgb(var(--at-bg)); }
+.at-chapters-stage { position: sticky; top: var(--at-head, 4rem); height: calc(100svh - var(--at-head, 4rem)); display: grid; grid-template-rows: auto auto 1fr; gap: 0 3rem; max-width: 88rem; margin: 0 auto; padding: 1.25rem 1.25rem 1.25rem; }
+@media (min-width: 900px) { .at-chapters-stage { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; padding: 2.25rem 2.5rem 2.5rem; } .at-chapters-title { grid-column: 1; } .at-panels { grid-column: 1; grid-row: 2; align-self: end; } .at-frames { grid-column: 2; grid-row: 1 / span 2; } }
+.at-chapters-title { font-family: var(--at-serif); font-weight: 400; font-size: clamp(2rem, 4.5vw, 3.6rem); line-height: 1; letter-spacing: -.02em; margin-bottom: 1rem; }
+.at-frames { position: relative; overflow: hidden; background: rgb(var(--at-surface)); min-height: 0; }
+.at-frame { position: absolute; inset: 0; margin: 0; overflow: hidden; }
+.at-frame + .at-frame { clip-path: inset(100% 0 0 0); }
+.at-frame img { width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 100%; will-change: transform; }
+.at-panels { position: relative; display: grid; min-height: 9.5rem; }
+.at-panel { grid-area: 1 / 1; align-self: end; opacity: 0; transform: translate3d(0, 10px, 0); pointer-events: none; transition: opacity .35s var(--at-ease-out), transform .35s var(--at-ease-out); }
+.at-panel.is-on { opacity: 1; transform: none; pointer-events: auto; }
+.at-panel-name { font-family: var(--at-serif); font-weight: 400; font-size: clamp(1.7rem, 3.6vw, 3.1rem); line-height: 1.02; letter-spacing: -.015em; text-wrap: balance; }
+.at-panel-meta { margin: .5rem 0 1.1rem; font-size: 1rem; color: rgb(var(--at-soft)); }
+.at-old { margin-left: .35rem; font-size: .85em; color: rgb(var(--at-soft)); }
+@media (max-width: 899px) { .at-chapters-stage { grid-template-rows: auto minmax(0, 1fr) auto; } .at-frames { grid-row: 2; } .at-panels { grid-row: 3; margin-top: 1rem; min-height: 8.5rem; } }
+/* Pantallas bajas: sin fijar la sección; las fotos van una debajo de otra con su texto */
+@media (max-height: 599px) {
+  .at-chapters { height: auto; }
+  .at-chapters-stage { position: static; height: auto; display: block; }
+  .at-frames { display: grid; gap: 1rem; overflow: visible; background: none; }
+  .at-frame { position: relative; inset: auto; aspect-ratio: 4 / 5; clip-path: none !important; }
+  .at-panels { display: none; }
+}
+
+/* La colección: títulos en serif, pestañas de texto con subrayado que se dibuja */
+.tpl-atelier #categorySection, .tpl-atelier #catalogGridSection { max-width: 88rem; }
+.tpl-atelier #categorySection { position: relative; top: auto; padding-top: 3.5rem; }
+.tpl-atelier #categorySection > div { background: transparent; backdrop-filter: none; border-bottom: 1px solid rgb(var(--at-ink) / .12); }
+@media (min-width: 768px) { .tpl-atelier #categorySection, .tpl-atelier #catalogGridSection { padding-inline: 2.5rem; } }
+.at-tab { position: relative; flex-shrink: 0; padding: .55rem .1rem; margin-right: 1.25rem; font-size: .82rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: rgb(var(--at-soft)); transition: color .2s ease; }
+.at-tab::after { content: ''; position: absolute; left: 0; right: 0; bottom: .25rem; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--at-ease-out); }
+.at-tab.is-on { color: rgb(var(--at-ink)); }
+.at-tab.is-on::after { transform: scaleX(1); }
+@media (hover: hover) and (pointer: fine) { .at-tab:hover { color: rgb(var(--at-ink)); } .at-tab:hover::after { transform: scaleX(1); } }
+.at-tab .tpl-count { letter-spacing: 0; font-size: .8rem; }
+.tpl-atelier #catalogGridSection { padding-top: 2.5rem; }
+.tpl-atelier #catalogTitle { font-family: var(--at-serif); font-weight: 400; font-size: clamp(2.2rem, 5vw, 4rem); line-height: 1; letter-spacing: -.02em; color: rgb(var(--at-ink)); }
+.tpl-atelier #storeProductCount { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: rgb(var(--at-soft)); }
+.tpl-atelier #catalogGridSection > .mb-4 { margin-bottom: 1.75rem; align-items: flex-end; }
+
+.at-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem .9rem; }
+@media (min-width: 900px) { .at-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3.25rem 1.75rem; } .at-card.is-wide { grid-column: span 2; } .at-card.is-wide .at-media { aspect-ratio: 8 / 5; } }
+.at-card { display: flex; min-width: 0; flex-direction: column; }
+.at-media { position: relative; aspect-ratio: 4 / 5; overflow: hidden; cursor: pointer; background: rgb(var(--at-surface)); }
+.at-img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--at-ease-out); }
+@media (hover: hover) and (pointer: fine) { .at-card:hover .at-img { transform: scale(1.03); } }
+.at-tag { position: absolute; left: 0; top: .9rem; padding: .3rem .65rem; background: rgb(var(--at-accent)); color: rgb(var(--at-on-accent)); font-size: .75rem; font-weight: 500; letter-spacing: .06em; }
+.at-heart { position: absolute; right: .6rem; top: .6rem; background: rgb(var(--at-bg) / .9); color: rgb(var(--at-ink)); box-shadow: 0 2px 8px -2px rgb(0 0 0 / .25); }
+.at-body { display: flex; flex: 1; flex-direction: column; padding-top: .85rem; }
+.at-name { cursor: pointer; font-family: var(--at-serif); font-weight: 400; font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.at-price { margin-top: .3rem; font-size: .95rem; color: rgb(var(--at-ink) / .85); }
+.at-add { align-self: flex-start; position: relative; margin-top: .8rem; padding: .35rem 0; min-height: 2.75rem; font-size: .76rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: rgb(var(--at-ink)); transition: transform .16s var(--at-ease-out); }
+.at-add span { position: relative; padding-bottom: .2rem; }
+.at-add span::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor; transform-origin: right; transition: transform .3s var(--at-ease-out); }
+.at-add:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .at-add:hover span::after { transform-origin: left; animation: at-draw .45s var(--at-ease-out); } }
+@keyframes at-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.at-step { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .8rem; min-height: 2.75rem; border: 1px solid rgb(var(--at-ink) / .25); font-size: .85rem; }
+.at-step button { display: flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; transition: background-color .2s ease, transform .16s var(--at-ease-out); }
+.at-step button:active { transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) { .at-step button:hover { background: rgb(var(--at-ink) / .07); } }
+@media (max-width: 899px) { .at-add { font-size: .7rem; letter-spacing: .1em; } .at-step span { font-size: .78rem; } }
+
+/* Cierre: visita y el nombre en grande */
+.at-close { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); margin-top: 2rem; overflow: hidden; }
+.at-close-wrap { max-width: 88rem; margin: 0 auto; padding: 4.5rem 1.25rem 0; }
+@media (min-width: 768px) { .at-close-wrap { padding: 6rem 2.5rem 0; } }
+.at-close-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1.5rem 3rem; }
+.at-close-title { max-width: 40rem; font-family: var(--at-serif); font-weight: 400; font-size: clamp(2rem, 4.4vw, 3.6rem); line-height: 1.02; letter-spacing: -.02em; text-wrap: balance; }
+.at-close .at-btn-accent:hover { color: rgb(var(--at-bg)); border-color: rgb(var(--at-bg)); }
+.at-close-grid { display: grid; gap: 2.25rem 2rem; margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid rgb(255 255 255 / .14); }
+@media (min-width: 768px) { .at-close-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } .at-cols-1 { --cols: 1; } .at-cols-2 { --cols: 2; } .at-cols-3 { --cols: 3; } }
+.at-close-col h3 { margin-bottom: .8rem; font-size: .78rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: rgb(229 225 216 / .7); }
+.at-close-col p { line-height: 1.55; }
+.at-close .at-soft { color: rgb(229 225 216 / .72); }
+.at-hours { display: grid; gap: .25rem; margin-top: .6rem; font-size: .92rem; }
+.at-hours li { display: flex; justify-content: space-between; gap: 1rem; max-width: 18rem; }
+.at-hours li span:first-child { color: rgb(229 225 216 / .72); }
+.at-open { margin-bottom: .25rem; }
+.at-link { display: inline-block; margin-top: .6rem; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase; text-decoration: underline; }
+.at-close-word { margin-top: 3.5rem; font-family: var(--at-serif); font-size: clamp(3.4rem, 15vw, 13rem); line-height: .78; letter-spacing: -.035em; white-space: nowrap; width: max-content; max-width: none; color: rgb(229 225 216 / .14); transform: translateY(.12em); }
+
+/* La plantilla en el resto de la página: pie hueso, pedido flotante en chocolate */
+.tpl-atelier footer { background: rgb(var(--at-bg)); border-color: rgb(var(--at-ink) / .12); }
+.tpl-atelier #floatingCartBar button { background: rgb(var(--at-ink)); color: rgb(var(--at-bg)); border-radius: 0; }
+
+/* Menos movimiento: todo queda quieto y visible, solo un fundido corto en la portada */
+@media (prefers-reduced-motion: reduce) {
+  .at-hero .at-hero-media, .at-hero .at-ch, .at-hero .at-hero-foot { animation: at-fade .4s ease-out both; }
+  @keyframes at-fade { from { opacity: 0; } }
+  .at-hero-photo, .at-wordmark, .at-frame img { transform: none !important; will-change: auto; }
+  .at-chapters { height: auto; }
+  .at-chapters-stage { position: static; height: auto; display: block; }
+  .at-frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; overflow: visible; background: none; }
+  .at-frame { position: relative; inset: auto; aspect-ratio: 4 / 5; clip-path: none !important; }
+  .at-panels { display: none; }
+  .at-img { transition: none; }
+}

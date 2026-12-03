@@ -133,3 +133,6 @@
 @media (prefers-reduced-motion: reduce) {
   .koko-figure, .koko-pop, .koko-wave, .koko-eye, .koko-bubble, .koko-chat, .koko-msg { animation: none !important; }
 }
+
+/* Textos de ejemplo de los campos con contraste suficiente (Impeccable: low-contrast) */
+input::placeholder, textarea::placeholder { color: rgb(100 116 139); opacity: 1; }

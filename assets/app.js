@@ -2632,6 +2632,11 @@ function tplThumb(t, variante, colors) {
   const vt = t.variantes ? (t.variantes.find((v) => v.id === variante) || t.variantes[0]).theme : '';
   const sq = (cls, style = '') => `<span class="absolute ${cls}" style="${style}"></span>`;
   switch (t.id) {
+    case 'atelier':
+      return `<span class="absolute inset-0 bg-[#e5e1d8]"></span>${sq('inset-x-0 top-0 h-3 bg-[#2a1d17]')}
+        ${sq('inset-x-0 top-3 h-[3.6rem]', 'background:linear-gradient(180deg,#6d5847,#2a1d17)')}
+        <span class="absolute inset-x-0 top-[1.55rem] text-center text-[19px] leading-none tracking-tight text-[#e5e1d8]" style="font-family:'EB Garamond',Georgia,serif">Atelier</span>
+        ${sq('bottom-2 left-2.5 h-[2.9rem] w-[27%] bg-[#cfc7b9]')}${sq('bottom-2 left-1/2 h-[2.9rem] w-[27%] -translate-x-1/2 bg-[#cfc7b9]')}${sq('bottom-2 right-2.5 h-[2.9rem] w-[27%] bg-[#cfc7b9]')}`;
     case 'boutique':
       return `<span class="absolute inset-0 bg-[#fbf9f6]"></span>${sq('inset-x-0 top-0 h-2 bg-[#1d1a16]')}
         ${sq('inset-x-0 top-2 h-14', 'background:linear-gradient(180deg,#8a7563,#2a241d)')}

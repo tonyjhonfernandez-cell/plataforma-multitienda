@@ -8,6 +8,7 @@ const FONTS = [
   ['plus-jakarta-sans', 'Plus Jakarta Sans', [[600, 'normal'], [700, 'normal'], [800, 'normal']]],
   ['fraunces', 'Fraunces', [[600, 'normal'], [700, 'normal'], [700, 'italic']]],
   ['bodoni-moda', 'Bodoni Moda', [[500, 'normal'], [600, 'normal'], [400, 'italic']]],
+  ['eb-garamond', 'EB Garamond', [[400, 'normal'], [500, 'normal'], [400, 'italic']]],
   ['jost', 'Jost', [[400, 'normal'], [500, 'normal'], [600, 'normal']]],
   ['nunito', 'Nunito', [[600, 'normal'], [700, 'normal'], [800, 'normal'], [900, 'normal']]],
   ['space-grotesk', 'Space Grotesk', [[400, 'normal'], [500, 'normal'], [700, 'normal']]],
