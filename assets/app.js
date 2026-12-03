@@ -49,6 +49,7 @@ let currentStoreAdminTab = 'products';
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
 let configPortadas = []; // fotos de portada (la primera es la principal)
+let configFigura = ''; // figura sin fondo de la plantilla Arco
 let configTpl = { id: 'clasico', variante: '' }; // plantilla elegida en el panel (sin guardar aún)
 let configLogo = { tamano: 'normal', forma: '' };
 let tplUsage = null; // { plantillaId: nº de tiendas que la usan }
@@ -300,7 +301,7 @@ function applyBackdrop(fondo, cfg = {}) {
 }
 
 /* ==================== COMPRESIÓN DE IMÁGENES ==================== */
-function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
+function compressImageToBase64(file, maxWidth = 900, quality = 0.78, { alpha = false } = {}) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -316,6 +317,13 @@ function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
+        if (alpha) {
+          // Imagen sin fondo: se mantiene la transparencia (WebP; Safari antiguo no lo genera → PNG)
+          ctx.drawImage(img, 0, 0, w, h);
+          const webp = canvas.toDataURL('image/webp', 0.9);
+          resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
+          return;
+        }
         ctx.fillStyle = '#ffffff'; // PNG con transparencia → fondo blanco al pasar a JPEG
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
@@ -2538,6 +2546,8 @@ function populateStoreConfigForm() {
   $('cfgCredits').value = redes.creditos || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   configPortadas = storePortadas(cfg);
+  configFigura = safeImgUrl(redes.figura) ? redes.figura : '';
+  renderFigura();
   const portada = redes.portada || {};
   $('cfgCoverTitle').value = portada.titulo || '';
   $('cfgCoverText').value = portada.texto || '';
@@ -2642,6 +2652,11 @@ function tplThumb(t, variante, colors) {
   const vt = t.variantes ? (t.variantes.find((v) => v.id === variante) || t.variantes[0]).theme : '';
   const sq = (cls, style = '') => `<span class="absolute ${cls}" style="${style}"></span>`;
   switch (t.id) {
+    case 'arco':
+      return `<span class="absolute inset-0" style="background:linear-gradient(120deg,#fdf1e8,#f6dccb)"></span>
+        ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
+        <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
+        <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
     case 'atelier':
       return `<span class="absolute inset-0 bg-[#e5e1d8]"></span>${sq('inset-x-0 top-0 h-3 bg-[#2a1d17]')}
         ${sq('inset-x-0 top-3 h-[3.6rem]', 'background:linear-gradient(180deg,#6d5847,#2a1d17)')}
@@ -2826,6 +2841,39 @@ function moveCover(i) {
   renderCovers();
 }
 
+function renderFigura() {
+  const box = $('cfgFigPreview');
+  if (!box) return;
+  box.innerHTML = `<img src="${esc(configFigura || '/assets/img/arco-figura.webp')}" alt="" class="h-full w-full object-contain ${configFigura ? '' : 'opacity-60'}">`;
+  $('cfgFigBtnLabel').textContent = configFigura ? 'Cambiar figura' : 'Subir figura';
+  show('cfgFigRemove', !!configFigura);
+}
+
+function removeFigura() {
+  configFigura = '';
+  renderFigura();
+  showToast('Figura quitada. Pulsa “Guardar cambios” para confirmar.');
+}
+
+async function uploadFigura(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  setLoading(true, 'Subiendo figura...');
+  try {
+    const base64 = await compressImageToBase64(file, 1100, 0.9, { alpha: true });
+    const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'figura' });
+    if (up.ok && up.url) {
+      configFigura = up.url;
+      renderFigura();
+      showToast('Figura subida. Pulsa “Guardar cambios”.', 'success');
+    } else showToast(up.error || 'Error al subir la imagen.', 'error');
+  } catch (err) {
+    showToast('Error al procesar la imagen.', 'error');
+  }
+  setLoading(false);
+}
+
 async function uploadCovers(e) {
   const files = [...(e.target.files || [])].slice(0, MAX_PORTADAS - configPortadas.length);
   e.target.value = '';
@@ -3002,6 +3050,7 @@ async function handleSaveStoreConfig(e) {
       fondo: configBackdrop,
       creditos: $('cfgCredits').value.trim().slice(0, 600),
       portadas: configPortadas.slice(1, MAX_PORTADAS),
+      figura: configFigura,
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
         texto: $('cfgCoverText').value.trim().slice(0, 140),

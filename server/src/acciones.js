@@ -336,6 +336,11 @@ export async function adminGuardarConfig(slug, d) {
     redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
       .map((u) => urlImagen(u)).filter((u) => /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)).slice(0, 5);
   }
+  // Figura sin fondo de la plantilla Arco: una sola dirección de imagen válida
+  if (redes.figura !== undefined) {
+    const u = urlImagen(redes.figura);
+    redes.figura = /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : '';
+  }
   if (redes.creditos !== undefined) redes.creditos = texto(redes.creditos, 600).replace(/[<>]/g, '').trim();
   if (redes.portada !== undefined) {
     const p = redes.portada && typeof redes.portada === 'object' ? redes.portada : {};

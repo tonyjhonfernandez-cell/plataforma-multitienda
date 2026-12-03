@@ -9,6 +9,8 @@ const FONTS = [
   ['fraunces', 'Fraunces', [[600, 'normal'], [700, 'normal'], [700, 'italic']]],
   ['bodoni-moda', 'Bodoni Moda', [[500, 'normal'], [600, 'normal'], [400, 'italic']]],
   ['eb-garamond', 'EB Garamond', [[400, 'normal'], [500, 'normal'], [400, 'italic']]],
+  ['cormorant', 'Cormorant', [[500, 'normal'], [600, 'normal'], [700, 'normal'], [500, 'italic']]],
+  ['pt-sans', 'PT Sans', [[400, 'normal'], [700, 'normal']]],
   ['jost', 'Jost', [[400, 'normal'], [500, 'normal'], [600, 'normal']]],
   ['nunito', 'Nunito', [[600, 'normal'], [700, 'normal'], [800, 'normal'], [900, 'normal']]],
   ['space-grotesk', 'Space Grotesk', [[400, 'normal'], [500, 'normal'], [700, 'normal']]],

@@ -1,5 +1,5 @@
 // Espacio que usa cada tienda y sus límites.
-// Solo cuentan las fotos que la tienda usa de verdad (productos, categorías, logo, portadas, fondo, QR).
+// Solo cuentan las fotos que la tienda usa de verdad (productos, categorías, logo, portadas, figura, fondo, QR).
 // Las fotos que quedaron sin usar (por ejemplo, de productos borrados) no le restan espacio y, después de
 // un día, se mueven a uploads/_eliminadas/<tienda>/ (no se borran: se pueden recuperar).
 import fs from 'node:fs/promises';
@@ -21,6 +21,7 @@ async function fotosEnUso(slug) {
     const r = t.redes || {};
     if (Array.isArray(r.portadas)) urls.push(...r.portadas);
     if (r.fondo && r.fondo.url) urls.push(r.fondo.url);
+    if (r.figura) urls.push(r.figura);
     if (r.pago && r.pago.qr) urls.push(r.pago.qr);
   }
   (await q('SELECT imagen FROM categorias WHERE slug = $1', [slug])).rows.forEach((c) => urls.push(c.imagen));

@@ -12,6 +12,7 @@ const NEON_COLORS = { naranja: '#ff6a00', verde: '#10e58b', rojo: '#ff3b30', cia
 const PLANTILLAS = [
   { id: 'principal', name: 'Principal', desc: 'Portada con varias fotos y categorías al lado' },
   { id: 'atelier', name: 'Atelier', desc: 'Moda editorial: portada a pantalla completa y fotos que se revelan', font: 'EB Garamond' },
+  { id: 'arco', name: 'Arco', desc: 'Portada con tu nombre en grande y una figura en un arco', font: 'Cormorant' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
     variantes: [
@@ -177,6 +178,10 @@ function applyPlantilla(cfg) {
     bg = '#e5e1d8';
     bd.style.cssText = 'background:#e5e1d8';
     atAccent(cfg);
+  } else if (tpl.id === 'arco') {
+    bg = '#f8f5ef';
+    bd.style.cssText = 'background:#f8f5ef';
+    acColor(cfg);
   } else if (tpl.id === 'artesanal') {
     bg = '#faf8f5';
     bd.style.cssText = 'background:#faf8f5';
@@ -203,8 +208,9 @@ function clearPlantilla() {
   document.body.style.backgroundColor = '';
   document.body.style.removeProperty('--neon');
   document.body.style.removeProperty('--neon-hex');
-  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
   atStop();
+  acStop();
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
 }
 
@@ -1453,7 +1459,221 @@ const TplAtelier = {
   }
 };
 
+
+/* =============================================================================
+   ARCO · basada en el diseño "Magnata" de Google Stitch
+   Portada a pantalla completa: fondo con hojas, un arco, una figura sin fondo y el
+   NOMBRE DE LA TIENDA en letra grande. El nombre se ajusta solo para no tocar la figura:
+   se lee la silueta (la transparencia de la imagen) fila por fila y se busca el tamaño
+   más grande que cabe a su izquierda. El catálogo aparece al bajar.
+   ========================================================================== */
+const AC_FIG = '/assets/img/arco-figura.webp';
+const AC_NAME = '#7a3a17';
+let acScroll = null;
+let acResize = null;
+let acProfile = null; // { src, rows: [borde izquierdo (0..1) por fila, o null] }
+
+/** Color del nombre: el de la tienda si se lee sobre el fondo durazno; si no, el café de la referencia. */
+function acColor(cfg) {
+  const c = hexToRgb(cfg && cfg.colorPrimario);
+  const wall = hexToRgb('#fbe9dc');
+  const r = (a, b) => { const x = luminance(a) + 0.05, y = luminance(b) + 0.05; return Math.max(x, y) / Math.min(x, y); };
+  document.body.style.setProperty('--ac-name', c && r(c, wall) >= 3 ? rgbCss(c) : rgbCss(hexToRgb(AC_NAME)));
+}
+
+function acStop() {
+  if (acScroll) window.removeEventListener('scroll', acScroll);
+  if (acResize) window.removeEventListener('resize', acResize);
+  acScroll = acResize = null;
+  document.body.classList.remove('ac-scrolled', 'ac-all');
+}
+
+/** Borde izquierdo de la figura en cada fila (lee la transparencia de la imagen). */
+function acReadProfile(img) {
+  if (acProfile && acProfile.src === img.currentSrc) return acProfile;
+  const cols = 80, rows = 120;
+  const c = document.createElement('canvas');
+  c.width = cols; c.height = rows;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, cols, rows);
+  let d;
+  try { d = g.getImageData(0, 0, cols, rows).data; } catch (e) { return null; }
+  const out = [];
+  for (let y = 0; y < rows; y++) {
+    let left = null;
+    for (let x = 0; x < cols; x++) if (d[(y * cols + x) * 4 + 3] > 40) { left = x / cols; break; }
+    out.push(left);
+  }
+  acProfile = { src: img.currentSrc, rows: out };
+  return acProfile;
+}
+
+/** Ajusta el tamaño del nombre para que quepa a la izquierda de la figura, sin tocarla. */
+function acFit() {
+  const hero = $('acHero');
+  const name = hero && hero.querySelector('.ac-name');
+  const fig = hero && hero.querySelector('.ac-fig');
+  if (!hero || !name) return;
+  const H = hero.clientHeight, W = hero.clientWidth;
+  const hr = hero.getBoundingClientRect();
+  const phone = H > W * 1.05; // pantallas verticales (celular, tablet de pie)
+  const pad = Math.max(20, W * 0.05);
+  const gap = Math.max(16, W * 0.02);
+  const prof = fig && fig.complete && fig.naturalWidth ? acReadProfile(fig) : null;
+  const fr = fig && fig.isConnected ? fig.getBoundingClientRect() : null;
+  // Hasta dónde puede llegar el texto (borde izquierdo de la figura entre dos alturas)
+  const arch = hero.querySelector('.ac-arch');
+  const ar = arch ? arch.getBoundingClientRect() : null;
+  const limit = (top, bottom) => {
+    let m = W - pad;
+    // el arco tampoco se toca (su borde izquierdo, donde el texto cae a su altura)
+    if (ar && bottom + gap > ar.top - hr.top + ar.width * 0.3) m = Math.min(m, ar.left - hr.left - gap);
+    if (!prof || !fr) return m;
+    prof.rows.forEach((x, i) => {
+      if (x === null) return;
+      const y = fr.top - hr.top + (i + 0.5) * fr.height / prof.rows.length;
+      if (y >= top - gap && y <= bottom + gap) m = Math.min(m, fr.left - hr.left + x * fr.width - gap);
+    });
+    return m;
+  };
+  const center = H * (phone ? 0.27 : 0.4);
+  const maxSize = Math.min(H * (phone ? 0.15 : 0.27), W * (phone ? 0.21 : 0.16));
+  let best = null;
+  // Primero busca un tamaño que deje el nombre en 2 líneas como máximo; si no hay, acepta más líneas.
+  const lh = (size) => size * (parseFloat(getComputedStyle(name).lineHeight) / parseFloat(getComputedStyle(name).fontSize) || 1);
+  for (const maxLines of [2, 9]) {
+  for (let size = maxSize; size >= (maxLines === 2 ? Math.max(28, maxSize * 0.42) : 28); size *= 0.94) {
+    name.style.fontSize = `${size.toFixed(1)}px`;
+    name.style.maxWidth = `${W - 2 * pad}px`;
+    let h = name.offsetHeight;
+    let room = limit(center - h / 2, center + h / 2) - pad;
+    name.style.maxWidth = `${Math.max(60, room)}px`;
+    h = name.offsetHeight;
+    room = limit(center - h / 2, center + h / 2) - pad;
+    const wordsFit = name.scrollWidth <= name.clientWidth + 1;
+    if (wordsFit && name.offsetWidth <= room + 1 && h <= H * (phone ? 0.34 : 0.46) && h <= lh(size) * maxLines + 2) { best = size; break; }
+  }
+  if (best) break;
+  }
+  if (!best) { name.style.fontSize = '28px'; name.style.maxWidth = `${W - 2 * pad}px`; }
+  name.style.left = `${pad}px`;
+  // En PC las hojas del fondo empiezan a media altura: el nombre no baja de ~53 % para no pisarlas
+  const top = center - name.offsetHeight / 2;
+  name.style.top = `${Math.max(phone ? 96 : 110, phone ? top : Math.min(top, H * 0.53 - name.offsetHeight))}px`;
+  name.classList.add('is-fit');
+}
+
+const TplArco = {
+  hero(cfg) {
+    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : AC_FIG;
+    $('heroContainer').innerHTML = `
+      <section id="acHero" class="ac-hero" aria-label="${esc(cfg.nombre)}">
+        <div class="ac-wall" aria-hidden="true"></div>
+        <div class="ac-arch" aria-hidden="true"></div>
+        <img class="ac-fig" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false">
+        <h1 class="ac-name">${esc(cfg.nombre)}</h1>
+      </section>`;
+    const img = $('acHero').querySelector('.ac-fig');
+    acProfile = null;
+    const fit = () => requestAnimationFrame(acFit);
+    if (img.complete) fit();
+    else {
+      img.addEventListener('load', fit, { once: true });
+      img.addEventListener('error', () => { img.remove(); fit(); }, { once: true });
+    }
+    if (document.fonts && document.fonts.load) document.fonts.load("600 100px 'Cormorant'").then(fit).catch(() => {});
+    acStop();
+    acResize = () => fit();
+    acScroll = () => document.body.classList.toggle('ac-scrolled', window.scrollY > window.innerHeight * 0.6);
+    window.addEventListener('resize', acResize, { passive: true });
+    window.addEventListener('scroll', acScroll, { passive: true });
+    acScroll();
+    this.nav();
+  },
+  /** Menú de la portada: Colección y La marca (como en el diseño de Stitch). */
+  nav() {
+    if ($('acNav')) return;
+    const nav = document.createElement('nav');
+    nav.id = 'acNav';
+    nav.className = 'ac-nav';
+    nav.setAttribute('aria-label', 'Secciones');
+    nav.innerHTML = '<a href="#catalogGridSection">Colección</a><a href="#acBrand">La marca</a>';
+    $('navBrandContainer').after(nav);
+  },
+  categories() {
+    tplTextTabs('ac-tab', 'is-on', false);
+  },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    if (!searchTerm && selectedCatId === 'all') $('catalogTitle').textContent = 'Colección';
+    // Con pestañas visibles el título "Colección" ya va encima de ellas; no repetirlo.
+    document.body.classList.toggle('ac-all', !searchTerm && selectedCatId === 'all' && !$('categorySection').classList.contains('is-hidden'));
+    const grid = $('storeProductGrid');
+    grid.className = 'ac-grid';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const desc = String(p.descripcion || '').split('\n')[0].trim();
+      return `
+      <article class="ac-card">
+        <div class="ac-media" onclick="openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 500, 'ac-img', i)}
+          ${pct ? `<span class="ac-tag">−${pct}%</span>` : ''}
+          ${heartButton(p, 'ac-heart')}
+        </div>
+        <h3 class="ac-pname" onclick="openTplDetail(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+        ${desc ? `<p class="ac-pdesc">${esc(desc)}</p>` : ''}
+        <p class="ac-price">${formatPEN(p.precio)} ${oldPrice(p, 'ac-old')}</p>
+        ${qty ? `
+        <div class="ac-step" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+          <span>${qty} en tu bolsa</span>
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+        </div>` : `<button type="button" class="ac-add" onclick="tplStep(${jsArg(p.id)}, 1)">Añadir a la bolsa</button>`}
+      </article>`;
+    }).join('') : tplEmpty();
+    this.brand();
+  },
+  /** "La marca": foto de portada de la tienda, su texto y cómo comprar. */
+  brand() {
+    const cfg = storeData.config;
+    let box = $('acBrand');
+    if (!box) {
+      box = document.createElement('section');
+      box.id = 'acBrand';
+      box.className = 'ac-brand';
+      $('catalogGridSection').after(box);
+    }
+    const foto = storePortadas(cfg)[0];
+    const p = (cfg.redes && cfg.redes.portada) || {};
+    const titulo = String(p.titulo || '').trim() || cfg.slogan || cfg.nombre;
+    const texto = String(p.texto || '').trim();
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const pays = payMethods(cfg);
+    const ent = storeEntrega(cfg);
+    const place = locationLabel(cfg, { full: true });
+    const datos = [];
+    const st = openStatus(cfg);
+    if (st) datos.push(['Horario', st.text]);
+    if (ent) datos.push(['Entrega', [ent.recojo ? 'Recojo en tienda' : '', ent.delivery ? `Delivery ${ent.costo ? formatPEN(ent.costo) : 'gratis'}` : ''].filter(Boolean).join(' · ')]);
+    if (pays.length) datos.push(['Pagos', pays.map((m) => PAGO_LABEL[m]).join(' · ')]);
+    if (place) datos.push(['Dónde', place]);
+    box.innerHTML = `
+      <div class="ac-brand-wrap ${foto ? '' : 'no-photo'}">
+        ${foto ? `<div class="ac-brand-photo"><img src="${esc(imgUrl(foto, 1600))}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></div>` : ''}
+        <div class="ac-brand-copy">
+          <h2>${esc(titulo)}</h2>
+          ${texto ? `<p class="ac-brand-text">${esc(texto)}</p>` : ''}
+          ${datos.length ? `<dl class="ac-facts">${datos.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+          ${phone ? `<a class="ac-btn" href="https://wa.me/${phone}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
+        </div>
+      </div>`;
+  }
+};
+
 const TPL_RENDER = {
+  arco: TplArco,
   atelier: TplAtelier,
   principal: TplPrincipal,
   neon: TplNeon,
