@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { q } from './db.js';
 import { CONFIG } from './config.js';
+import { usoTienda } from './espacio.js';
 
 const BOTS = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|curl|wget|python|headless|lighthouse|monitor/i;
 const fmtDia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -50,9 +51,11 @@ export async function guardarVisitas() {
 setInterval(() => { guardarVisitas().catch(() => {}); }, 60 * 1000).unref();
 
 /* ---------- Estado del servidor (disco, memoria, base de datos, fotos) ---------- */
-let fotosCache = { t: 0, bytes: 0, archivos: 0 };
-function medirCarpeta(dir) {
+let fotosCache = { t: 0, bytes: 0, archivos: 0, eliminadas: 0, programa: 0 };
+/** Suma lo que pesa una carpeta (sin entrar en las carpetas de `excluir`). */
+function medirCarpeta(dir, excluir = []) {
   let bytes = 0, archivos = 0;
+  const fuera = new Set(excluir.map((x) => path.resolve(x)));
   const pila = [dir];
   while (pila.length) {
     const d = pila.pop();
@@ -60,7 +63,7 @@ function medirCarpeta(dir) {
     try { items = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { continue; }
     for (const it of items) {
       const p = path.join(d, it.name);
-      if (it.isDirectory()) pila.push(p);
+      if (it.isDirectory()) { if (!fuera.has(path.resolve(p))) pila.push(p); }
       else if (it.isFile()) { try { bytes += fs.statSync(p).size; archivos++; } catch (e) {} }
     }
   }
@@ -83,14 +86,34 @@ export async function estadoServidor() {
     const s = await fs.promises.statfs(CONFIG.uploadsDir);
     disco = { total: s.blocks * s.bsize, libre: s.bavail * s.bsize };
   } catch (e) {}
-  if (Date.now() - fotosCache.t > 10 * 60 * 1000) fotosCache = { t: Date.now(), ...medirCarpeta(CONFIG.uploadsDir) };
+  if (Date.now() - fotosCache.t > 10 * 60 * 1000) {
+    const total = medirCarpeta(CONFIG.uploadsDir);
+    fotosCache = {
+      t: Date.now(), ...total,
+      // Fotos de productos borrados: se guardan aparte para poder recuperarlas
+      eliminadas: medirCarpeta(path.join(CONFIG.uploadsDir, '_eliminadas')).bytes,
+      // El programa de Cataloko instalado (página, servidor y sus librerías), sin contar las fotos
+      programa: medirCarpeta(path.resolve(CONFIG.webDir), [CONFIG.uploadsDir, path.join(CONFIG.webDir, '.git')]).bytes
+    };
+  }
+  // Fotos que las tiendas usan de verdad (lo mismo que ve cada tienda en su panel)
+  let enUso = 0;
+  for (const r of (await q('SELECT slug FROM tiendas')).rows) {
+    const u = await usoTienda(r.slug).catch(() => null);
+    if (u) enUso += u.bytes;
+  }
   const bd = Number((await q('SELECT pg_database_size(current_database()) AS b')).rows[0].b);
   return {
     disco,
     memoria: memoria(),
     appMemoria: process.memoryUsage().rss,
     baseDatos: bd,
-    fotos: { bytes: fotosCache.bytes, archivos: fotosCache.archivos },
+    fotos: {
+      bytes: fotosCache.bytes, archivos: fotosCache.archivos, enUso,
+      eliminadas: fotosCache.eliminadas,
+      sinUso: Math.max(0, fotosCache.bytes - fotosCache.eliminadas - enUso)
+    },
+    programa: fotosCache.programa,
     encendidoDesde: Math.round(os.uptime()),
     carga: os.loadavg().map((x) => Math.round(x * 100) / 100),
     nucleos: os.cpus().length

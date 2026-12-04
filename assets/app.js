@@ -3706,13 +3706,17 @@ function bindChartTips() {
   wrap.querySelectorAll('.sa-bar').forEach((g) => g.addEventListener('blur', hideTip));
 }
 
-function meter(label, used, total, detail) {
+/** Barra de uso. `mine` (opcional) es la parte que usa Cataloko: se pinta en verde; el resto en gris. */
+function meter(label, used, total, detail, mine = null) {
   const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
   const warn = pct >= 85;
+  const minePct = mine === null || !total ? 0 : Math.min(pct, Math.max(mine > 0 ? 0.6 : 0, (mine / total) * 100));
   return `<div>
     <div class="flex items-baseline justify-between gap-2 text-sm"><span class="font-semibold text-slate-900">${label}</span><span class="font-semibold ${warn ? 'text-amber-700' : 'text-slate-700'}">${warn ? '⚠ ' : ''}${pct}% usado</span></div>
-    <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}: ${pct}% usado">
-      <div class="h-full rounded-full ${warn ? 'bg-amber-500' : 'bg-[#3B5BDB]'}" style="width:${pct}%"></div>
+    <div class="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}: ${pct}% usado">
+      ${mine === null
+        ? `<div class="h-full rounded-full ${warn ? 'bg-amber-500' : 'bg-[#3B5BDB]'}" style="width:${pct}%"></div>`
+        : `<div class="h-full bg-emerald-600" style="width:${minePct}%"></div><div class="h-full ${warn ? 'bg-amber-400' : 'bg-slate-400'}" style="width:${Math.max(0, pct - minePct)}%"></div>`}
     </div>
     <p class="mt-1 text-xs text-slate-500">${detail}</p>
   </div>`;
@@ -3746,6 +3750,8 @@ function renderSuperAdminDash() {
   const days = Math.floor(s.encendidoDesde / 86400), hrs = Math.floor((s.encendidoDesde % 86400) / 3600);
   const mem = s.memoria || { total: 0, disponible: 0 };
   const disk = s.disco;
+  const f = s.fotos || {};
+  const catDisco = (f.bytes || 0) + (s.baseDatos || 0) + (s.programa || 0);
   box.innerHTML = `
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       ${tile('Visitantes hoy', nf(hoy.visitantes), `${nf(hoy.vistas)} vista${hoy.vistas === 1 ? '' : 's'} en total`)}
@@ -3760,12 +3766,22 @@ function renderSuperAdminDash() {
         <div class="mt-3">${visitasChart(d)}</div>
       </div>
       <div class="card space-y-4 p-4 sm:p-5">
-        <div><h3 class="font-bold text-slate-900">Servidor Oracle</h3><p class="text-xs text-slate-500">Espacio y memoria disponibles ahora.</p></div>
-        ${disk ? meter('Disco', disk.total - disk.libre, disk.total, `Quedan <b class="text-slate-800">${fmtBytes(disk.libre)}</b> libres de ${fmtBytes(disk.total)}`) : ''}
-        ${meter('Memoria RAM', mem.total - mem.disponible, mem.total, `Disponible: <b class="text-slate-800">${fmtBytes(mem.disponible)}</b> de ${fmtBytes(mem.total)} · Cataloko usa ${fmtBytes(s.appMemoria)}`)}
+        <div><h3 class="font-bold text-slate-900">Servidor Oracle</h3><p class="text-xs text-slate-500">Todo el servidor: incluye el sistema y las otras apps instaladas. <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-600"></span>Cataloko</span> · <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-slate-400"></span>sistema y otras apps</span></p></div>
+        ${disk ? meter('Disco del servidor', disk.total - disk.libre, disk.total, `Quedan <b class="text-slate-800">${fmtBytes(disk.libre)}</b> libres de ${fmtBytes(disk.total)}. Cataloko ocupa <b class="text-slate-800">${fmtBytes(catDisco)}</b>; el resto (${fmtBytes(Math.max(0, disk.total - disk.libre - catDisco))}) es del sistema y las otras apps.`, catDisco) : ''}
+        ${meter('Memoria RAM del servidor', mem.total - mem.disponible, mem.total, `Disponible: <b class="text-slate-800">${fmtBytes(mem.disponible)}</b> de ${fmtBytes(mem.total)}. El programa de Cataloko usa <b class="text-slate-800">${fmtBytes(s.appMemoria)}</b>; el resto es del sistema, la base de datos y las otras apps.`, s.appMemoria)}
+        <div class="border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Lo que ocupa Cataloko en disco</p>
+          <dl class="mt-2 space-y-1.5 text-sm">
+            <div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Fotos que usan las tiendas</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.enUso || 0)}</dd></div>
+            ${f.sinUso ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Fotos subidas sin usar <span class="text-xs text-slate-400">(se mueven a la papelera en 1 día)</span></dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.sinUso)}</dd></div>` : ''}
+            ${f.eliminadas ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Papelera de fotos <span class="text-xs text-slate-400">(recuperables)</span></dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.eliminadas)}</dd></div>` : ''}
+            <div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Base de datos</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(s.baseDatos)}</dd></div>
+            ${s.programa ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Programa instalado</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(s.programa)}</dd></div>` : ''}
+            <div class="flex justify-between gap-3 border-t border-slate-100 pt-1.5"><dt class="font-semibold text-slate-900">Total Cataloko</dt><dd class="shrink-0 whitespace-nowrap font-bold text-emerald-700">${fmtBytes(catDisco)}</dd></div>
+          </dl>
+          <p class="mt-2 text-xs text-slate-500">"Fotos que usan las tiendas" es la suma del espacio que ve cada tienda en su panel.</p>
+        </div>
         <dl class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm">
-          <div><dt class="text-xs text-slate-500">Fotos de las tiendas</dt><dd class="font-semibold text-slate-900">${fmtBytes(s.fotos.bytes)} <span class="text-xs font-normal text-slate-500">(${nf(s.fotos.archivos)} archivos)</span></dd></div>
-          <div><dt class="text-xs text-slate-500">Base de datos</dt><dd class="font-semibold text-slate-900">${fmtBytes(s.baseDatos)}</dd></div>
           <div><dt class="text-xs text-slate-500">Encendido desde hace</dt><dd class="font-semibold text-slate-900">${days ? `${days} día${days === 1 ? '' : 's'} ` : ''}${hrs} h</dd></div>
           <div><dt class="text-xs text-slate-500">Carga del procesador</dt><dd class="font-semibold text-slate-900">${s.carga[0]} <span class="text-xs font-normal text-slate-500">(${s.nucleos} núcleos)</span></dd></div>
         </dl>

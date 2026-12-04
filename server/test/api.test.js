@@ -159,6 +159,11 @@ test('visitas: cuenta personas por día, ignora robots y solo la ve el super adm
   assert.equal(r.visitas.portada.hoy, 1);
   assert.equal(r.visitas.dias.length, 30);
   assert.equal(r.visitas.dias[29].visitantes, 2);
+  // Lo que ocupa Cataloko, separado de lo del resto del servidor
+  assert.equal(typeof r.servidor.fotos.enUso, 'number');
+  assert.equal(typeof r.servidor.fotos.eliminadas, 'number');
+  assert.ok(r.servidor.fotos.enUso + r.servidor.fotos.eliminadas + r.servidor.fotos.sinUso <= r.servidor.fotos.bytes);
+  assert.ok(r.servidor.programa > 0);
   assert.ok(r.servidor.memoria.total > 0 && r.servidor.baseDatos > 0 && r.servidor.disco.total > 0);
 });
 
