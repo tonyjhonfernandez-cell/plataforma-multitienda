@@ -996,22 +996,6 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 .or-step button { display: flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; }
 .or-step button:active { transform: scale(.94); }
 
-/* 4. La marca: foto, texto y cómo comprar */
-.or-brand { margin-top: 4rem; background: rgb(var(--or-cream2) / .55); border-block: 1px solid rgb(var(--or-line) / .05); }
-.or-brand-wrap { display: grid; gap: 2.5rem; max-width: 80rem; margin: 0 auto; padding: 4.5rem 1.25rem; align-items: center; }
-@media (min-width: 900px) { .or-brand-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4rem; padding: 7rem 3rem; } .or-brand-wrap.no-photo { grid-template-columns: minmax(0, 46rem); justify-content: center; } }
-.or-brand-photo { aspect-ratio: 4 / 5; overflow: hidden; border-radius: 2rem; background: rgb(var(--or-cream2)); }
-.or-brand-photo img { width: 100%; height: 100%; object-fit: cover; }
-.or-kicker { margin-bottom: 1rem; font-size: .7rem; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: rgb(var(--or-gold)); }
-.or-brand-copy h2 { font-family: var(--or-serif); font-weight: 600; font-size: clamp(2.1rem, 4.4vw, 3.2rem); line-height: 1.1; letter-spacing: -.02em; color: rgb(var(--or-ink)); text-wrap: balance; overflow-wrap: anywhere; }
-.or-brand-text { margin-top: 1.4rem; max-width: 34rem; line-height: 1.7; color: rgb(var(--or-ink) / .75); }
-.or-facts { display: grid; gap: 1.4rem 2rem; margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid rgb(var(--or-line) / .15); }
-@media (min-width: 560px) { .or-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.or-facts dt { font-family: var(--or-serif); font-weight: 600; font-size: 1.25rem; color: rgb(var(--or-ink)); }
-.or-facts dd { margin-top: .2rem; font-size: .85rem; line-height: 1.5; color: rgb(var(--or-soft)); }
-.or-wa { display: inline-flex; min-height: 3rem; margin-top: 2.25rem; align-items: center; border-radius: 9999px; padding: .8rem 1.9rem; background: rgb(var(--or-ink)); color: rgb(var(--or-cream)); font-size: .9rem; font-weight: 500; transition: background-color .3s ease, transform .16s var(--or-ease); }
-.or-wa:active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) { .or-wa:hover { background: rgb(var(--or-gold)); } }
 .tpl-orbita footer { background: rgb(var(--or-cream)); border-color: rgb(var(--or-line) / .08); }
 .tpl-orbita #footerBrandContainer span { font-family: var(--or-serif); font-weight: 700; font-size: 1.8rem; letter-spacing: -.03em; color: rgb(var(--or-gold)); }
 .tpl-orbita #floatingCartBar button { background: rgb(var(--or-ink)); color: rgb(var(--or-cream)); border-radius: 9999px; }
