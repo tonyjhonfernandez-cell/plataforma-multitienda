@@ -142,3 +142,26 @@ input::placeholder, textarea::placeholder { color: rgb(100 116 139); opacity: 1;
   header:has(#headerHomeActions:not(.is-hidden)) .cl-wordmark { display: none; }
   #headerHomeActions button svg, #headerHomeActions button i { display: none; }
 }
+
+/* ---------- Panel de la tienda: vista en vivo a la derecha ---------- */
+:root { --pv-w: clamp(24rem, 31vw, 34rem); }
+.panel-main { max-width: 72rem; margin-inline: auto; }
+.panel-preview { display: none; flex-direction: column; background: #fff; }
+.pv-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #e8edf3; }
+#panelPreviewFrame { position: absolute; top: 0; left: 0; border: 0; background: #fff; transform-origin: 0 0; }
+#panelPreviewFrame.is-phone { border-radius: 1.75rem; box-shadow: 0 0 0 7px #0f172a, 0 24px 50px -20px rgb(15 23 42 / .55); }
+.pv-mode { display: grid; place-items: center; height: 2rem; width: 2.25rem; border-radius: .6rem; color: #64748b; }
+.pv-mode[aria-pressed="true"] { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / .12); }
+.pv-dot { height: .5rem; width: .5rem; border-radius: 9999px; background: #10b981; box-shadow: 0 0 0 3px rgb(16 185 129 / .2); }
+.pv-fab { position: fixed; right: 1rem; bottom: 5.25rem; z-index: 45; border-radius: 9999px; }
+@media (min-width: 1280px) {
+  .panel-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--pv-w); }
+  .panel-preview { display: flex; position: sticky; top: 4rem; height: calc(100vh - 4rem); border-left: 1px solid #e2e8f0; }
+  .pv-close, .pv-fab { display: none !important; }
+  .pv-savebar { right: var(--pv-w); }
+}
+@media (max-width: 1279.98px) {
+  .panel-preview.is-open { display: flex; position: fixed; inset: 0; z-index: 70; }
+}
+/* La tienda dentro de la vista en vivo: sin botón de panel ni Koko */
+.is-panel-preview #headerPanelBtn, .is-panel-preview #koko { display: none !important; }

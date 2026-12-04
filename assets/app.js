@@ -396,6 +396,11 @@ async function apiPost(payloadObj) {
     renderAdminUsage();
   }
   if (data.limite) showLimitModal(data);
+  if (data.ok && /^admin_(save|delete|toggle)_(product|category)$/.test(String(body.action || ''))) {
+    invalidateStore(activeAdminSlug);
+    clearTimeout(apiPost.reload);
+    apiPost.reload = setTimeout(() => loadPanelPreview(true), 400);
+  }
   return data;
 }
 
@@ -492,6 +497,7 @@ function detectInitialRoute() {
 }
 
 async function initApp() {
+  initPanelPreview();
   renderPalettePresets();
   const route = detectInitialRoute();
   if (route.slug) currentSlug = route.slug;
@@ -1333,7 +1339,9 @@ async function loadPublicStore(slug) {
   const cached = getCachedStore(slug);
   if (cached && cached.ok) {
     storeData = cached;
+    withPanelDraft();
     renderActiveStore();
+    avisarPanelListo();
   } else {
     storeData = null;
     renderStoreLoading(slug);
@@ -1359,7 +1367,9 @@ async function loadPublicStore(slug) {
     }
     storeData = res;
     setCachedStore(slug, res);
+    withPanelDraft();
     renderActiveStore();
+    avisarPanelListo();
   } catch (err) {
     if (!storeData) renderStoreErrorState('Error de conexión', 'Revisa tu conexión a internet e inténtalo nuevamente.');
   }
@@ -1497,8 +1507,10 @@ function renderActiveStore() {
   show('storeStatusBox', false);
   show('storeContent', true);
 
-  contarVisita(currentSlug);
-  marcarPresencia(currentSlug);
+  if (!PANEL_PREVIEW) {
+    contarVisita(currentSlug);
+    marcarPresencia(currentSlug);
+  }
   renderStoreHero(cfg);
   renderStoreCategories();
   renderStoreProducts();
@@ -2075,6 +2087,131 @@ async function logoutSession() {
 }
 
 /* ==================== INTRANET DE TIENDA ==================== */
+/* ==================== VISTA EN VIVO DEL PANEL ====================
+   A la derecha del panel va la tienda dentro de un marco (iframe con ?vista=panel).
+   Cada cambio del formulario se le manda como "borrador": se ve al instante y
+   no se guarda nada hasta pulsar "Guardar cambios". */
+const PANEL_PREVIEW = (() => {
+  try { return window.parent !== window && new URLSearchParams(location.search).get('vista') === 'panel'; } catch (e) { return false; }
+})();
+let panelDraft = null; // (dentro del marco) configuración sin guardar que manda el panel
+
+function withPanelDraft() {
+  if (PANEL_PREVIEW && panelDraft && storeData && storeData.config) storeData = { ...storeData, config: { ...storeData.config, ...panelDraft } };
+}
+
+function avisarPanelListo() {
+  if (PANEL_PREVIEW) try { window.parent.postMessage({ type: 'cataloko:lista' }, location.origin); } catch (e) {}
+}
+
+if (PANEL_PREVIEW) {
+  document.documentElement.classList.add('is-panel-preview');
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'cataloko:borrador') return;
+    panelDraft = e.data.config && typeof e.data.config === 'object' ? e.data.config : null;
+    if (!storeData || !storeData.config) return;
+    const saved = getCachedStore(currentSlug);
+    if (saved && saved.ok) storeData = { ...storeData, config: saved.config };
+    const y = window.scrollY;
+    withPanelDraft();
+    renderActiveStore();
+    window.scrollTo(0, y);
+  });
+}
+
+let previewTimer = 0;
+let previewMode = 'cel';
+let previewFit = null;
+const PREVIEW_XL = window.matchMedia('(min-width: 1280px)');
+
+/** Configuración que se ve en la vista en vivo: lo que hay en el formulario, aunque no esté guardado. */
+function panelDraftConfig() {
+  if (!adminStoreData || !adminStoreData.config || cfgFormSlug !== activeAdminSlug) return null;
+  try {
+    const p = buildConfigPayload();
+    return {
+      nombre: p.nombre || adminStoreData.config.nombre, slogan: p.slogan, whatsapp: p.whatsapp,
+      colorPrimario: p.colorPrimario, colorAcento: p.colorAcento, colorFondo: p.colorFondo,
+      logoUrl: p.logoUrl, bannerUrl: p.bannerUrl, redes: p.redes
+    };
+  } catch (e) { return null; }
+}
+
+function schedulePreview() {
+  if (!activeAdminSlug) return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(sendPreview, 300);
+}
+
+function sendPreview() {
+  const f = $('panelPreviewFrame');
+  if (!f || !f.dataset.slug || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ type: 'cataloko:borrador', config: panelDraftConfig() }, location.origin); } catch (e) {}
+}
+
+window.addEventListener('message', (e) => {
+  if (e.origin === location.origin && e.data && e.data.type === 'cataloko:lista') sendPreview();
+});
+
+/** Carga la tienda en el marco (o la recarga, p. ej. después de guardar un producto). */
+function loadPanelPreview(force = false) {
+  const f = $('panelPreviewFrame');
+  if (!f || !activeAdminSlug || PANEL_PREVIEW) return;
+  const visible = PREVIEW_XL.matches || $('panelPreview').classList.contains('is-open');
+  if (!visible) { if (force) f.dataset.slug = ''; return; }
+  if (!force && f.dataset.slug === activeAdminSlug) return;
+  f.dataset.slug = activeAdminSlug;
+  f.src = `/${encodeURIComponent(activeAdminSlug)}?vista=panel&v=${Date.now()}`;
+  fitPreview();
+}
+
+/** Encaja la tienda en el espacio: tamaño celular (390 px) o computadora (1280 px), a escala. */
+function fitPreview() {
+  const stage = $('panelPreviewStage');
+  const f = $('panelPreviewFrame');
+  if (!stage || !f) return;
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (W < 50 || H < 50) return;
+  const base = previewMode === 'pc' ? 1280 : 390;
+  const pad = previewMode === 'pc' ? 0 : 16;
+  const scale = Math.min(1, (W - pad * 2) / base);
+  f.style.width = `${base}px`;
+  f.style.height = `${Math.round((H - pad * 2) / scale)}px`;
+  f.style.transform = `scale(${scale})`;
+  f.style.left = `${Math.round((W - base * scale) / 2)}px`;
+  f.style.top = `${pad}px`;
+  f.classList.toggle('is-phone', previewMode !== 'pc');
+}
+
+function setPreviewMode(mode) {
+  previewMode = mode === 'pc' ? 'pc' : 'cel';
+  document.querySelectorAll('[data-pv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pv === previewMode)));
+  fitPreview();
+}
+
+function togglePreview(open) {
+  $('panelPreview').classList.toggle('is-open', open);
+  show('panelPreviewOpen', !open);
+  lockScroll(open);
+  if (open) { loadPanelPreview(); requestAnimationFrame(fitPreview); }
+}
+
+function initPanelPreview() {
+  if (PANEL_PREVIEW || !$('panelPreviewStage')) return;
+  if ('ResizeObserver' in window) { previewFit = new ResizeObserver(fitPreview); previewFit.observe($('panelPreviewStage')); }
+  PREVIEW_XL.addEventListener('change', () => { if (PREVIEW_XL.matches && $('panelPreview').classList.contains('is-open')) togglePreview(false); loadPanelPreview(); fitPreview(); });
+  // Cualquier cambio en el formulario de Diseño o Datos se ve al momento
+  $('cfgForm').addEventListener('input', schedulePreview);
+  $('cfgForm').addEventListener('change', schedulePreview);
+  // Botones que cambian el diseño sin escribir (plantilla, fotos, fondo, colores...)
+  ['renderTplOptions', 'renderFigura', 'renderCovers', 'renderBackdropOptions', 'renderConfigAssetPreviews', 'previewConfigColors'].forEach((name) => {
+    const fn = window[name];
+    if (typeof fn !== 'function') return;
+    window[name] = function (...args) { const r = fn.apply(this, args); schedulePreview(); return r; };
+  });
+}
+
 async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
   const cleanSlug = normalizeSlug(slug);
   if (!cleanSlug) {
@@ -2099,6 +2236,7 @@ async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
     applyStoreTheme(res.config);
     $('adminStoreHeading').textContent = res.config.nombre || 'Mi tienda';
     switchStoreAdminTab(currentStoreAdminTab);
+    loadPanelPreview(true);
   } catch (err) {
     showToast('Error al cargar la intranet.', 'error');
   } finally {
@@ -3041,10 +3179,16 @@ async function handleSaveStoreConfig(e) {
     showToast('Activaste la entrega: marca recojo en tienda, delivery o ambos.', 'error');
     return;
   }
+  const payload = buildConfigPayload();
+  $('cfgWhatsappInput').value = payload.whatsapp;
+  await saveConfigPayload(payload);
+}
+
+/** Lee el formulario de Diseño y Datos tal como está (sin guardar). */
+function buildConfigPayload() {
   const cfg = adminStoreData.config;
   const whatsapp = normalizeWhatsapp($('cfgWhatsappInput').value);
-  $('cfgWhatsappInput').value = whatsapp;
-  const payload = {
+  return {
     action: 'admin_save_config',
     slug: activeAdminSlug,
     nombre: $('cfgNameInput').value.trim(),
@@ -3100,7 +3244,9 @@ async function handleSaveStoreConfig(e) {
       }
     }
   };
+}
 
+async function saveConfigPayload(payload) {
   setLoading(true, 'Guardando...');
   try {
     const res = await apiPost(payload);

@@ -140,7 +140,7 @@
   <!-- ==================== INTRANET DE TIENDA ==================== -->
   <div id="storeAdminMode" class="is-hidden flex min-h-screen flex-1 flex-col bg-slate-50">
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div class="mx-auto flex h-16 max-w-6xl xl:max-w-none xl:px-8 items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="h-9 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
           <div class="min-w-0">
@@ -162,7 +162,8 @@
       </div>
     </header>
 
-    <div class="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-6 sm:px-6">
+    <div class="panel-split w-full flex-1">
+    <div class="panel-main w-full min-w-0 px-4 pb-32 pt-6 sm:px-6">
       <!-- Resumen: enlace + cifras -->
       <section class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <div id="adminShareCard" class="card flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
@@ -529,14 +530,35 @@
           </div>
         </div>
 
-        <div id="cfgSaveBar" class="is-hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-safe pt-3 backdrop-blur">
+        <div id="cfgSaveBar" class="pv-savebar is-hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-safe pt-3 backdrop-blur">
           <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
-            <p class="hidden text-xs text-slate-500 sm:block">Tus clientes verán los cambios al guardar.</p>
+            <p class="hidden text-xs text-slate-500 sm:block">Los cambios ya se ven en la vista en vivo. Tus clientes los verán al guardar.</p>
             <button type="submit" class="btn-primary w-full px-6 py-3 text-sm sm:w-auto"><i data-lucide="save" class="h-4 w-4"></i> Guardar cambios</button>
           </div>
         </div>
       </form>
     </div>
+
+    <!-- Vista en vivo: la tienda con los cambios sin guardar (a la derecha en PC, a pantalla completa en celular) -->
+    <aside id="panelPreview" class="panel-preview" aria-label="Vista en vivo de tu tienda">
+      <div class="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-1.5 text-sm font-bold text-slate-900"><span class="pv-dot" aria-hidden="true"></span> Vista en vivo</p>
+          <p class="truncate text-[11px] text-slate-500">Así se ve tu tienda con tus cambios, aunque no los guardes todavía.</p>
+        </div>
+        <div class="flex shrink-0 rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Tamaño de la vista">
+          <button type="button" data-pv="cel" aria-pressed="true" onclick="setPreviewMode('cel')" class="pv-mode" title="Como en celular"><i data-lucide="smartphone" class="h-4 w-4"></i><span class="sr-only">Celular</span></button>
+          <button type="button" data-pv="pc" aria-pressed="false" onclick="setPreviewMode('pc')" class="pv-mode" title="Como en computadora"><i data-lucide="monitor" class="h-4 w-4"></i><span class="sr-only">Computadora</span></button>
+        </div>
+        <button type="button" onclick="loadPanelPreview(true)" class="pv-mode" title="Recargar la vista"><i data-lucide="rotate-cw" class="h-4 w-4"></i><span class="sr-only">Recargar</span></button>
+        <button type="button" onclick="togglePreview(false)" class="pv-close btn h-9 bg-slate-900 px-3 text-xs text-white">Cerrar</button>
+      </div>
+      <div id="panelPreviewStage" class="pv-stage">
+        <iframe id="panelPreviewFrame" title="Vista en vivo de tu tienda" tabindex="-1"></iframe>
+      </div>
+    </aside>
+    </div>
+    <button type="button" id="panelPreviewOpen" onclick="togglePreview(true)" class="pv-fab btn-primary h-11 px-4 text-sm shadow-lg"><i data-lucide="eye" class="h-4 w-4"></i> Ver en vivo</button>
   </div>
 
   <!-- ==================== SUPER ADMINISTRADOR ==================== -->
