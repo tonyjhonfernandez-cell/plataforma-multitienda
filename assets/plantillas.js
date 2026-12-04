@@ -2171,37 +2171,131 @@ const TplGrano = {
    con su descripción, precio y "Agregar al pedido". No hay más secciones abajo. */
 let fcActive = '';
 let fcKeys = null;
+let fcResize = null;
+let fcDrag = null;
 
 function fcStop() {
   if (fcKeys) document.removeEventListener('keydown', fcKeys);
-  fcKeys = null;
+  if (fcResize) window.removeEventListener('resize', fcResize);
+  fcKeys = fcResize = null;
 }
 
-/** Lleva la tarjeta elegida al centro de la fila. */
-function fcCenter(smooth = true) {
+/** Medidas de las tarjetas según el ancho disponible. */
+function fcSizes(W) {
+  const wa = Math.round(Math.min(316, Math.max(248, W * 0.27), W - 40));
+  const wi = Math.round(Math.min(212, Math.max(150, W * 0.155)));
+  return { wa, wi, gap: W < 640 ? 14 : 20 };
+}
+
+/**
+ * Coloca las tarjetas con transform (se deslizan suave, sin volver a dibujarlas).
+ * La elegida queda al centro; solo se muestran las que entran completas: las demás se desvanecen.
+ */
+function fcLayout(animate = true) {
   const track = $('fcTrack');
-  const el = track && track.querySelector('.fc-card.is-on');
-  if (!el) return;
-  const left = el.offsetLeft - (track.clientWidth - el.offsetWidth) / 2;
-  track.scrollTo({ left: Math.max(0, left), behavior: smooth && !atReduced() ? 'smooth' : 'auto' });
+  if (!track) return;
+  const cards = [...track.querySelectorAll('.fc-card')];
+  const n = cards.length;
+  if (!n) return;
+  const side = track.clientWidth < 640 ? 16 : 40;
+  const W = track.clientWidth - side * 2;
+  const { wa, wi, gap } = fcSizes(W);
+  track.style.setProperty('--fc-wa', wa + 'px');
+  track.style.setProperty('--fc-wi', wi + 'px');
+  const a = Math.max(0, cards.findIndex((c) => c.dataset.id === fcActive));
+  const fitsAll = wa + (n - 1) * (wi + gap) <= W;
+  const k = Math.max(0, Math.floor((W - wa) / 2 / (wi + gap)));
+  const half = Math.floor(n / 2);
+  const still = !animate || atReduced();
+  cards.forEach((c, i) => {
+    let o = i - a;
+    let x;
+    let visible = true;
+    if (fitsAll) {
+      // Todas entran: fila centrada, la elegida crece en su sitio
+      let left = -(wa + (n - 1) * (wi + gap)) / 2;
+      for (let j = 0; j < i; j++) left += (j === a ? wa : wi) + gap;
+      x = left + (i === a ? wa : wi) / 2;
+    } else {
+      // Carrusel circular: la elegida al centro y a cada lado las que entran completas
+      o = ((o % n) + n) % n;
+      if (o > half) o -= n;
+      const m = Math.min(Math.abs(o), k + 1);
+      x = o === 0 ? 0 : Math.sign(o) * (wa / 2 + gap + (m - 1) * (wi + gap) + wi / 2);
+      visible = Math.abs(o) <= k;
+    }
+    const prevO = c.dataset.o === undefined ? null : Number(c.dataset.o);
+    // Una tarjeta que da la vuelta (de un extremo al otro) salta sin cruzar la pantalla
+    const jump = still || prevO === null || Math.abs(o - prevO) > half;
+    if (jump) c.style.transition = 'none';
+    c.dataset.o = o;
+    c.style.transform = `translateX(${x.toFixed(1)}px)`;
+    c.classList.toggle('is-on', i === a);
+    c.classList.toggle('is-off', !visible);
+    c.setAttribute('aria-current', i === a ? 'true' : 'false');
+    c.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    c.tabIndex = visible && i !== a ? 0 : -1;
+    if (jump) { void c.offsetWidth; c.style.transition = ''; }
+  });
+  const arrows = $('fcArrows');
+  if (arrows) {
+    arrows.hidden = n < 2;
+    arrows.style.setProperty('--fc-arrow-x', (wa / 2) + 'px');
+    arrows.style.setProperty('--fc-arrow-y', ((wa - 40) / 2) + 'px');
+  }
+  const dots = $('fcDots');
+  if (dots) {
+    const show = !fitsAll && n > 1;
+    dots.hidden = !show;
+    if (show) {
+      dots.innerHTML = n <= 12
+        ? cards.map((c, i) => `<button type="button" class="fc-dot${i === a ? ' is-on' : ''}" onclick="fcGo(${jsArg(c.dataset.id)})" aria-label="Producto ${i + 1} de ${n}"${i === a ? ' aria-current="true"' : ''}></button>`).join('')
+        : `<span class="fc-count">${a + 1} / ${n}</span>`;
+    }
+  }
 }
 
 function fcGo(id) {
   if (!id || id === fcActive) return;
   fcActive = id;
-  TplFoco.products();
-  setTimeout(() => fcCenter(true), 60);
+  fcLayout(true);
 }
 
 function fcMove(d) {
-  const list = tplFilteredProducts();
-  if (list.length < 2) return;
-  const i = Math.max(0, list.findIndex((p) => p.id === fcActive));
-  fcGo(list[(i + d + list.length) % list.length].id);
+  const cards = [...document.querySelectorAll('#fcTrack .fc-card')];
+  if (cards.length < 2) return;
+  const i = Math.max(0, cards.findIndex((c) => c.dataset.id === fcActive));
+  fcGo(cards[(i + d + cards.length) % cards.length].dataset.id);
+}
+
+/** Deslizar con el dedo (o arrastrar) para pasar de producto. */
+function fcSwipeInit(track) {
+  track.addEventListener('pointerdown', (e) => { fcDrag = { x: e.clientX, y: e.clientY, moved: false }; });
+  track.addEventListener('pointermove', (e) => {
+    if (!fcDrag || fcDrag.moved) return;
+    const dx = e.clientX - fcDrag.x;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - fcDrag.y)) { fcDrag.moved = true; fcMove(dx < 0 ? 1 : -1); }
+  });
+  const end = () => { if (fcDrag && !fcDrag.moved) fcDrag = null; };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', () => { fcDrag = null; });
+  // Si fue un deslizamiento, que no cuente como toque en una tarjeta
+  track.addEventListener('click', (e) => { if (fcDrag && fcDrag.moved) { e.stopPropagation(); e.preventDefault(); } fcDrag = null; }, true);
 }
 
 const FC_PREV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FC_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function fcCta(p) {
+  const qty = cartQtyOf(p.id);
+  const name = esc(prodName(p));
+  return qty ? `
+    <div class="fc-step" role="group" aria-label="Cantidad de ${name}">
+      <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+      <span>${qty} en tu pedido</span>
+      <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+    </div>` : `<button type="button" class="fc-add" onclick="tplStep(${jsArg(p.id)}, 1)">Agregar al pedido</button>`;
+}
 
 const TplFoco = {
   hero(cfg) {
@@ -2209,14 +2303,11 @@ const TplFoco = {
     const title = String(p.titulo || '').trim() || cfg.nombre;
     const intro = String(p.texto || '').trim() || cfg.slogan || '';
     const phone = normalizeWhatsapp(cfg.whatsapp);
-    const count = (storeData.productos || []).length;
-    const place = locationLabel(cfg);
     $('heroContainer').innerHTML = `
       <section id="fcHero" class="fc-board" aria-label="${esc(cfg.nombre)}">
         <span class="fc-circle" aria-hidden="true"></span>
         <div class="fc-top">
           <div class="fc-side">
-            <p class="fc-kicker">${count} producto${count === 1 ? '' : 's'}${place ? ` · ${esc(place)}` : ''}</p>
             <div id="fcCats" class="fc-cats" role="group" aria-label="Categorías"></div>
           </div>
           <div class="fc-head">
@@ -2225,7 +2316,14 @@ const TplFoco = {
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="fc-link">Escríbenos por WhatsApp</a>` : ''}
           </div>
         </div>
-        <div id="fcTrack" class="fc-track" role="list" aria-label="Productos"></div>
+        <div class="fc-stage">
+          <div id="fcTrack" class="fc-track" role="list" aria-label="Productos"></div>
+          <div id="fcArrows" class="fc-arrows" hidden>
+            <button type="button" class="fc-arrow is-prev" onclick="fcMove(-1)" aria-label="Producto anterior">${FC_PREV}</button>
+            <button type="button" class="fc-arrow is-next" onclick="fcMove(1)" aria-label="Producto siguiente">${FC_NEXT}</button>
+          </div>
+        </div>
+        <div id="fcDots" class="fc-dots" hidden></div>
       </section>`;
     fcStop();
     fcKeys = (e) => {
@@ -2235,6 +2333,10 @@ const TplFoco = {
       if (e.key === 'ArrowLeft') { e.preventDefault(); fcMove(-1); }
     };
     document.addEventListener('keydown', fcKeys);
+    let raf = 0;
+    fcResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => fcLayout(false)); };
+    window.addEventListener('resize', fcResize);
+    fcSwipeInit($('fcTrack'));
     this.nav(cfg);
   },
   nav(cfg) {
@@ -2251,56 +2353,50 @@ const TplFoco = {
     const box = $('fcCats');
     if (!box) return;
     const items = tplCategoryItems();
-    box.innerHTML = items.map((c) => `<button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="fc-cat">${esc(c.name)}</button>`).join('');
+    box.innerHTML = items.length > 1 ? items.map((c) => `<button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="fc-cat">${esc(c.name)}</button>`).join('') : '';
   },
   products() {
     const track = $('fcTrack');
     if (!track) return;
     const list = tplFilteredProducts();
+    const sig = list.map((p) => p.id).join('|');
+    // Solo cambió el pedido: se actualiza el botón, sin volver a dibujar ni mover nada
+    if (list.length && track.dataset.sig === sig) {
+      list.forEach((p) => {
+        const box = track.querySelector(`.fc-card[data-id="${CSS.escape(String(p.id))}"] .fc-cta`);
+        if (box) box.innerHTML = fcCta(p);
+      });
+      return;
+    }
+    track.dataset.sig = sig;
     // Al inicio la elegida va al medio, para que se vean tarjetas a ambos lados (como en una vitrina)
     if (!list.some((p) => p.id === fcActive)) fcActive = (list[Math.floor((list.length - 1) / 2)] || {}).id || '';
-    const many = list.length > 1;
     track.innerHTML = list.length ? list.map((p, i) => {
-      const on = p.id === fcActive;
       const name = esc(prodName(p));
-      if (!on) {
-        return `
-        <article class="fc-card" role="listitem" tabindex="0" aria-label="Ver ${name}" onclick="fcGo(${jsArg(p.id)})" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fcGo(${jsArg(p.id)}); }">
-          <div class="fc-media">${imgTag(p, 500, 'fc-img', i)}</div>
-          <div class="fc-body">
-            <h3 class="fc-pname">${name}</h3>
-            <p class="fc-price">${formatPEN(p.precio)}</p>
-          </div>
-        </article>`;
-      }
-      const qty = cartQtyOf(p.id);
       const pct = discountPct(p);
       const desc = String(p.descripcion || '').trim();
       return `
-      <article class="fc-card is-on" role="listitem" aria-current="true">
-        <div class="fc-media" onclick="openTplDetail(${jsArg(p.id)})">
-          ${imgTag(p, 900, 'fc-img', 0)}
+      <article class="fc-card" data-id="${esc(p.id)}" role="listitem" aria-label="${name}" style="--fc-i:${i}"
+        onclick="fcGo(${jsArg(p.id)})" onkeydown="if (event.target === this && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); fcGo(${jsArg(p.id)}); }">
+        <div class="fc-media" onclick="if (this.parentNode.classList.contains('is-on')) openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 700, 'fc-img', i)}
           ${pct ? `<span class="fc-tag">−${pct}%</span>` : ''}
         </div>
-        ${many ? `<button type="button" class="fc-arrow is-prev" onclick="fcMove(-1)" aria-label="Producto anterior">${FC_PREV}</button>
-        <button type="button" class="fc-arrow is-next" onclick="fcMove(1)" aria-label="Producto siguiente">${FC_NEXT}</button>` : ''}
         <div class="fc-body">
           <h3 class="fc-pname">${name}</h3>
-          ${desc ? `<p class="fc-pdesc">${esc(desc)}</p>` : ''}
-          <div class="fc-meta">
-            <p class="fc-price">${formatPEN(p.precio)} ${oldPrice(p, 'fc-old')}</p>
+          <p class="fc-price"><span>${formatPEN(p.precio)}</span>${oldPrice(p, 'fc-old')}</p>
+          <div class="fc-extra"><div class="fc-extra-in">
+            ${desc ? `<p class="fc-pdesc">${esc(desc)}</p>` : ''}
+            <div class="fc-cta">${fcCta(p)}</div>
             <button type="button" class="fc-more" onclick="openTplDetail(${jsArg(p.id)})">Ver detalle</button>
-          </div>
-          ${qty ? `
-          <div class="fc-step" role="group" aria-label="Cantidad de ${name}">
-            <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
-            <span>${qty} en tu pedido</span>
-            <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
-          </div>` : `<button type="button" class="fc-add" onclick="tplStep(${jsArg(p.id)}, 1)">Agregar al pedido</button>`}
+          </div></div>
         </div>
       </article>`;
     }).join('') : `<div class="fc-empty">${tplEmpty()}</div>`;
-    requestAnimationFrame(() => fcCenter(false));
+    track.classList.toggle('is-empty', !list.length);
+    track.querySelectorAll('.fc-card').forEach((c) => { delete c.dataset.o; });
+    fcLayout(false);
+    if (!list.length) { const ar = $('fcArrows'); if (ar) ar.hidden = true; const d = $('fcDots'); if (d) d.hidden = true; }
   }
 };
 
