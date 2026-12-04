@@ -2199,7 +2199,11 @@ function fcLayout(animate = true) {
   if (!n) return;
   const side = track.clientWidth < 640 ? 16 : 40;
   const W = track.clientWidth - side * 2;
-  const { wa, wi, gap } = fcSizes(W);
+  const sz = fcSizes(W);
+  const { wa, gap } = sz;
+  // Si solo entra la elegida (celular), todas miden lo mismo y se deslizan como páginas
+  const solo = wa + 2 * (sz.wi + gap) > W;
+  const wi = solo ? wa : sz.wi;
   track.style.setProperty('--fc-wa', wa + 'px');
   track.style.setProperty('--fc-wi', wi + 'px');
   const a = Math.max(0, cards.findIndex((c) => c.dataset.id === fcActive));
@@ -2222,10 +2226,14 @@ function fcLayout(animate = true) {
     track.style.gridTemplateRows = max + 'px';
   }
   const H = track._fcH;
+  const xOf = (o) => (solo ? o * (wa + gap) : o === 0 ? 0 : Math.sign(o) * (wa / 2 + gap + (Math.abs(o) - 1) * (wi + gap) + wi / 2));
+  const put = (c, x, y) => { c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
   cards.forEach((c, i) => {
     let o = i - a;
     let x;
     let visible = true;
+    const prevO = c.dataset.o === undefined ? null : Number(c.dataset.o);
+    const wasVisible = prevO !== null && !c.classList.contains('is-off');
     if (fitsAll) {
       // Todas entran: fila centrada, la elegida crece en su sitio
       let left = -(wa + (n - 1) * (wi + gap)) / 2;
@@ -2235,23 +2243,40 @@ function fcLayout(animate = true) {
       // Carrusel circular: la elegida al centro y a cada lado las que entran completas
       o = ((o % n) + n) % n;
       if (o > half) o -= n;
-      const m = Math.min(Math.abs(o), k + 1);
-      x = o === 0 ? 0 : Math.sign(o) * (wa / 2 + gap + (m - 1) * (wi + gap) + wi / 2);
+      // Con cantidad par, la tarjeta del extremo opuesto sigue del lado en que estaba
+      if (n % 2 === 0 && o === half && prevO !== null && prevO < 0) o = -half;
+      x = xOf(o);
       visible = Math.abs(o) <= k;
     }
-    const prevO = c.dataset.o === undefined ? null : Number(c.dataset.o);
-    // Una tarjeta que da la vuelta (de un extremo al otro) salta sin cruzar la pantalla
-    const jump = still || prevO === null || Math.abs(o - prevO) > half;
-    if (jump) c.style.transition = 'none';
-    c.dataset.o = o;
     const y = i === a ? 0 : Math.max(0, (H.max - (H.off[i] || 0)) / 2);
-    c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    c.dataset.o = o;
+    if (still) {
+      c.style.transition = 'none';
+      put(c, x, y);
+    } else if (!fitsAll && visible && !wasVisible) {
+      // Entra: aparece desde afuera de su lado y se desliza (nunca encima de otra)
+      c.style.transition = 'none';
+      const dir = Math.sign(o) || Math.sign(prevO || 1);
+      put(c, xOf(dir * (Math.abs(o) + 1)), y);
+      c.classList.add('is-off');
+      void c.offsetWidth;
+      c.style.transition = '';
+      put(c, x, y);
+    } else if (!fitsAll && !visible && wasVisible && Math.abs(o - prevO) > 1) {
+      // Sale por un extremo: se va hacia afuera de su lado mientras se desvanece
+      put(c, xOf(Math.sign(prevO) * (Math.abs(prevO) + 1)), y);
+    } else if (!visible && !wasVisible) {
+      c.style.transition = 'none';
+      put(c, x, y);
+    } else {
+      put(c, x, y);
+    }
     c.classList.toggle('is-on', i === a);
     c.classList.toggle('is-off', !visible);
     c.setAttribute('aria-current', i === a ? 'true' : 'false');
     c.setAttribute('aria-hidden', visible ? 'false' : 'true');
     c.tabIndex = visible && i !== a ? 0 : -1;
-    if (jump) { void c.offsetWidth; c.style.transition = ''; }
+    if (c.style.transition === 'none') { void c.offsetWidth; c.style.transition = ''; }
   });
   const arrows = $('fcArrows');
   if (arrows) {
