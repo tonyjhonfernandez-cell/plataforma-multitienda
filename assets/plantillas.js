@@ -2207,6 +2207,21 @@ function fcLayout(animate = true) {
   const k = Math.max(0, Math.floor((W - wa) / 2 / (wi + gap)));
   const half = Math.floor(n / 2);
   const still = !animate || atReduced();
+  // Alto fijo: se reserva el de la tarjeta elegida más alta, así la página no sube ni baja al cambiar
+  if (!animate || !track._fcH || track._fcH.wa !== wa) {
+    track.classList.add('is-measuring');
+    const was = cards.map((c) => c.classList.contains('is-on'));
+    cards.forEach((c) => c.classList.remove('is-on'));
+    const off = cards.map((c) => c.offsetHeight);
+    let max = 0;
+    cards.forEach((c) => { c.classList.add('is-on'); max = Math.max(max, c.offsetHeight); c.classList.remove('is-on'); });
+    cards.forEach((c, i) => c.classList.toggle('is-on', was[i]));
+    void track.offsetWidth;
+    track.classList.remove('is-measuring');
+    track._fcH = { wa, off, max };
+    track.style.gridTemplateRows = max + 'px';
+  }
+  const H = track._fcH;
   cards.forEach((c, i) => {
     let o = i - a;
     let x;
@@ -2229,7 +2244,8 @@ function fcLayout(animate = true) {
     const jump = still || prevO === null || Math.abs(o - prevO) > half;
     if (jump) c.style.transition = 'none';
     c.dataset.o = o;
-    c.style.transform = `translateX(${x.toFixed(1)}px)`;
+    const y = i === a ? 0 : Math.max(0, (H.max - (H.off[i] || 0)) / 2);
+    c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     c.classList.toggle('is-on', i === a);
     c.classList.toggle('is-off', !visible);
     c.setAttribute('aria-current', i === a ? 'true' : 'false');
@@ -2337,6 +2353,7 @@ const TplFoco = {
     fcResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => fcLayout(false)); };
     window.addEventListener('resize', fcResize);
     fcSwipeInit($('fcTrack'));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fcLayout(false));
     this.nav(cfg);
   },
   nav(cfg) {
@@ -2369,6 +2386,7 @@ const TplFoco = {
       return;
     }
     track.dataset.sig = sig;
+    track._fcH = null;
     // Al inicio la elegida va al medio, para que se vean tarjetas a ambos lados (como en una vitrina)
     if (!list.some((p) => p.id === fcActive)) fcActive = (list[Math.floor((list.length - 1) / 2)] || {}).id || '';
     track.innerHTML = list.length ? list.map((p, i) => {
