@@ -2665,6 +2665,11 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
         <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
         <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'orbita':
+      return `<span class="absolute inset-0 bg-[#F7F3EB]"></span>
+        <span class="absolute left-2.5 top-[30%] text-[21px] font-bold leading-none tracking-tight" style="font-family:'Fraunces',Georgia,serif;color:#9A7A3F">Marca</span>
+        <img src="/assets/img/orbita-figura.webp" alt="" class="absolute bottom-0 right-[4%] h-[88%] w-auto" loading="lazy">
+        ${sq('bottom-2 left-2.5 h-3 w-3 rounded-full bg-white/80 ring-1 ring-black/10')}${sq('bottom-2 left-7 h-5 w-3 rounded-full bg-white ring-1 ring-black/10')}${sq('bottom-2 left-[2.75rem] h-3 w-3 rounded-full bg-white/80 ring-1 ring-black/10')}`;
     case 'atelier':
       return `<span class="absolute inset-0 bg-[#e5e1d8]"></span>${sq('inset-x-0 top-0 h-3 bg-[#2a1d17]')}
         ${sq('inset-x-0 top-3 h-[3.6rem]', 'background:linear-gradient(180deg,#6d5847,#2a1d17)')}

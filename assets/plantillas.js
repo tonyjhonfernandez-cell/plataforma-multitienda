@@ -13,6 +13,7 @@ const PLANTILLAS = [
   { id: 'principal', name: 'Principal', desc: 'Portada con varias fotos y categorías al lado' },
   { id: 'atelier', name: 'Textil', desc: 'Moda editorial: portada a pantalla completa y fotos que se revelan', font: 'EB Garamond' },
   { id: 'arco', name: 'Arco', desc: 'Portada con tu nombre en grande y una figura en un arco', font: 'Cormorant' },
+  { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
     variantes: [
@@ -182,6 +183,10 @@ function applyPlantilla(cfg) {
     bg = '#f8f5ef';
     bd.style.cssText = 'background:#f8f5ef';
     acColor(cfg);
+  } else if (tpl.id === 'orbita') {
+    bg = '#F7F3EB';
+    bd.style.cssText = 'background:#F7F3EB';
+    orColor(cfg);
   } else if (tpl.id === 'artesanal') {
     bg = '#faf8f5';
     bd.style.cssText = 'background:#faf8f5';
@@ -208,9 +213,11 @@ function clearPlantilla() {
   document.body.style.backgroundColor = '';
   document.body.style.removeProperty('--neon');
   document.body.style.removeProperty('--neon-hex');
-  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav', 'orBrand', 'orNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
   atStop();
   acStop();
+  orStop();
+  document.body.style.removeProperty('--or-gold');
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
 }
 
@@ -1563,6 +1570,26 @@ function acFit() {
   name.classList.add('is-fit');
 }
 
+
+/** Datos de "La marca" (Arco, Órbita): foto de portada, título, texto y cómo comprar. */
+function tplBrandInfo(cfg) {
+  const foto = storePortadas(cfg)[0];
+  const p = (cfg.redes && cfg.redes.portada) || {};
+  const titulo = String(p.titulo || '').trim() || cfg.slogan || cfg.nombre;
+  const texto = String(p.texto || '').trim();
+  const phone = normalizeWhatsapp(cfg.whatsapp);
+  const pays = payMethods(cfg);
+  const ent = storeEntrega(cfg);
+  const place = locationLabel(cfg, { full: true });
+  const datos = [];
+  const st = openStatus(cfg);
+  if (st) datos.push(['Horario', st.text]);
+  if (ent) datos.push(['Entrega', [ent.recojo ? 'Recojo en tienda' : '', ent.delivery ? `Delivery ${ent.costo ? formatPEN(ent.costo) : 'gratis'}` : ''].filter(Boolean).join(' · ')]);
+  if (pays.length) datos.push(['Pagos', pays.map((m) => PAGO_LABEL[m]).join(' · ')]);
+  if (place) datos.push(['Dónde', place]);
+  return { foto, titulo, texto, phone, datos };
+}
+
 const TplArco = {
   hero(cfg) {
     const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : AC_FIG;
@@ -1645,20 +1672,7 @@ const TplArco = {
       box.className = 'ac-brand';
       $('catalogGridSection').after(box);
     }
-    const foto = storePortadas(cfg)[0];
-    const p = (cfg.redes && cfg.redes.portada) || {};
-    const titulo = String(p.titulo || '').trim() || cfg.slogan || cfg.nombre;
-    const texto = String(p.texto || '').trim();
-    const phone = normalizeWhatsapp(cfg.whatsapp);
-    const pays = payMethods(cfg);
-    const ent = storeEntrega(cfg);
-    const place = locationLabel(cfg, { full: true });
-    const datos = [];
-    const st = openStatus(cfg);
-    if (st) datos.push(['Horario', st.text]);
-    if (ent) datos.push(['Entrega', [ent.recojo ? 'Recojo en tienda' : '', ent.delivery ? `Delivery ${ent.costo ? formatPEN(ent.costo) : 'gratis'}` : ''].filter(Boolean).join(' · ')]);
-    if (pays.length) datos.push(['Pagos', pays.map((m) => PAGO_LABEL[m]).join(' · ')]);
-    if (place) datos.push(['Dónde', place]);
+    const { foto, titulo, texto, phone, datos } = tplBrandInfo(cfg);
     box.innerHTML = `
       <div class="ac-brand-wrap ${foto ? '' : 'no-photo'}">
         ${foto ? `<div class="ac-brand-photo"><img src="${esc(imgUrl(foto, 1600))}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></div>` : ''}
@@ -1672,7 +1686,318 @@ const TplArco = {
   }
 };
 
+
+/* =============================================================================
+   ÓRBITA · basada en el diseño "Magnata" (carrusel orbital de cristal)
+   1) Portada: el NOMBRE de la tienda gigante y una figura sin fondo al lado.
+   2) Destacados: tarjeta de cristal con hasta 4 productos; el producto entra y sale
+      girando en arco, el fondo toma el color de cada producto y las cápsulas de abajo
+      se agrandan con el nombre y el precio.
+   3) Colección con filtros en píldora, y "La marca" con los datos de la tienda.
+   ========================================================================== */
+const OR_FIG = '/assets/img/orbita-figura.webp';
+const OR_CREAM = '#F7F3EB';
+const OR_GOLD = '#9A7A3F';
+const OR_SPOTS = ['20% 25%', '75% 25%', '30% 70%', '70% 65%'];
+let orList = [];
+let orIdx = 0;
+let orBusy = false;
+let orScroll = null;
+let orResize = null;
+let orObs = null;
+
+/** Color del nombre y detalles: el de la tienda si se lee sobre la crema; si no, dorado oscuro. */
+function orColor(cfg) {
+  const c = hexToRgb(cfg && cfg.colorPrimario);
+  const cream = hexToRgb(OR_CREAM);
+  const r = (a, b) => { const x = luminance(a) + 0.05, y = luminance(b) + 0.05; return Math.max(x, y) / Math.min(x, y); };
+  document.body.style.setProperty('--or-gold', rgbCss(c && r(c, cream) >= 3 ? c : hexToRgb(OR_GOLD)));
+}
+
+function orStop() {
+  if (orScroll) window.removeEventListener('scroll', orScroll);
+  if (orResize) window.removeEventListener('resize', orResize);
+  if (orObs) orObs.disconnect();
+  orScroll = orResize = orObs = null;
+  orBusy = false;
+  document.body.classList.remove('or-scrolled', 'or-past');
+}
+
+/** El nombre lo más grande posible sin cortar palabras (máximo 3 líneas). */
+function orFitName() {
+  const name = document.querySelector('#orHero .or-name');
+  if (!name) return;
+  const box = name.parentElement;
+  const W = box.clientWidth;
+  const H = $('orHero').clientHeight;
+  const phone = window.innerHeight > window.innerWidth * 1.05;
+  const maxSize = Math.min(W * (phone ? 0.3 : 0.24), H * (phone ? 0.13 : 0.26), 184);
+  const lh = 0.9;
+  let size = maxSize;
+  for (; size > 28; size *= 0.94) {
+    name.style.fontSize = `${size.toFixed(1)}px`;
+    if (name.scrollWidth <= name.clientWidth + 1 && name.offsetHeight <= size * lh * 3 + 4) break;
+  }
+  name.style.fontSize = `${Math.max(size, 28).toFixed(1)}px`;
+  name.classList.add('is-fit');
+}
+
+/** Color principal de una foto de producto (ignora el fondo, que se toma de la esquina). */
+function orTone(img) {
+  try {
+    const n = 24;
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data;
+    const bg = [d[0], d[1], d[2]];
+    let r = 0, gg = 0, b = 0, k = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const dist = Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]);
+      if (dist < 60) continue;
+      r += d[i]; gg += d[i + 1]; b += d[i + 2]; k++;
+    }
+    return k > 12 ? rgbHex([r, gg, b].map((v) => Math.round(v / k))) : '';
+  } catch (e) { return ''; }
+}
+
+/** Fondo de color detrás del cristal (mezcla suave con la crema). */
+function orAmbient(i, hex) {
+  const el = document.querySelector(`#orOrbit .or-amb[data-i="${i}"]`);
+  if (!el || !hexToRgb(hex)) return;
+  el.style.background = `radial-gradient(circle at ${OR_SPOTS[i % 4]}, ${rgbHex(mixHex(hex, '#ffffff', 0.25))} 0%, ${hex} 42%, ${rgbHex(mixHex(hex, OR_CREAM, 0.8))} 100%)`;
+}
+
+function orSyncText() {
+  const p = orList[orIdx];
+  if (!p) return;
+  $('orTitle').textContent = prodName(p);
+  $('orDesc').textContent = String(p.descripcion || '').split('\n')[0].trim().slice(0, 160);
+  const qty = cartQtyOf(p.id);
+  $('orBuyLabel').textContent = qty ? `${qty} en tu bolsa · añadir otro` : 'Añadir a la bolsa';
+  $('orPrice').textContent = `· ${formatPEN(p.precio)}`;
+}
+
+/** Cambia el producto del carrusel: sale abajo a la derecha, entra desde arriba a la derecha. */
+function orGo(n) {
+  const len = orList.length;
+  if (!len) return;
+  const next = ((n % len) + len) % len;
+  if (next === orIdx || orBusy) return;
+  const reduced = atReduced();
+  orBusy = !reduced;
+  const prev = orIdx;
+  orIdx = next;
+  const stage = $('orOrbit');
+  stage.querySelectorAll('.or-amb').forEach((el) => el.classList.toggle('is-on', Number(el.dataset.i) === next));
+  stage.querySelectorAll('.or-thumb').forEach((el) => {
+    const on = Number(el.dataset.i) === next;
+    el.classList.toggle('is-on', on);
+    el.setAttribute('aria-selected', String(on));
+  });
+  const a = stage.querySelector(`.or-bag[data-i="${prev}"]`);
+  const b = stage.querySelector(`.or-bag[data-i="${next}"]`);
+  b.classList.remove('is-out', 'is-on');
+  b.classList.add('is-in');
+  void b.offsetWidth; // para que la entrada empiece desde arriba
+  a.classList.remove('is-on');
+  a.classList.add('is-out');
+  b.classList.remove('is-in');
+  b.classList.add('is-on');
+  const text = $('orText');
+  text.classList.add('is-hidden-text');
+  setTimeout(() => { orSyncText(); text.classList.remove('is-hidden-text'); }, reduced ? 0 : 220);
+  setTimeout(() => { a.classList.remove('is-out'); a.classList.add('is-in'); orBusy = false; }, reduced ? 0 : 660);
+}
+
+function orBuy() {
+  const p = orList[orIdx];
+  if (p) tplStep(p.id, 1);
+}
+
+function orDetail() {
+  const p = orList[orIdx];
+  if (p) openTplDetail(p.id);
+}
+
+/** Animación al aparecer en pantalla (solo una vez por elemento). */
+function orReveal() {
+  const els = document.querySelectorAll('.or-reveal:not(.is-in)');
+  if (!('IntersectionObserver' in window) || atReduced()) { els.forEach((el) => el.classList.add('is-in')); return; }
+  if (!orObs) {
+    orObs = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('is-in'); orObs.unobserve(e.target); }
+    }), { threshold: 0.12 });
+  }
+  els.forEach((el) => orObs.observe(el));
+}
+
+function orOrbitMarkup(cfg) {
+  orList = featuredProducts(4);
+  orIdx = 0;
+  if (orList.length < 2) return '';
+  const bags = orList.map((p, i) => `
+        <div class="or-bag ${i ? 'is-in' : 'is-on'}" data-i="${i}" onclick="orDetail()">
+          ${imgTag(p, 700, 'or-bag-img', i)}
+        </div>`).join('');
+  const thumbs = orList.map((p, i) => `
+          <button type="button" class="or-thumb ${i ? '' : 'is-on'}" data-i="${i}" role="tab" aria-selected="${!i}" aria-label="${esc(prodName(p))}" onclick="orGo(${i})">
+            <span class="or-thumb-img">${imgTag(p, 120, 'or-thumb-pic')}</span>
+            <span class="or-thumb-meta"><span>${esc(prodName(p))}</span><span>${formatPEN(p.precio)}</span></span>
+          </button>`).join('');
+  return `
+    <section id="orOrbit" class="or-orbit" aria-label="Destacados">
+      <div class="or-ambient" aria-hidden="true">${orList.map((p, i) => `<span class="or-amb ${i ? '' : 'is-on'}" data-i="${i}"></span>`).join('')}</div>
+      <div class="or-glass or-reveal">
+        <div class="or-info">
+          <span class="or-mini">${esc(cfg.nombre)}</span>
+          <div id="orText" class="or-text">
+            <h2 id="orTitle"></h2>
+            <p id="orDesc"></p>
+          </div>
+          <div class="or-actions">
+            <button type="button" class="or-buy" onclick="orBuy()"><span id="orBuyLabel">Añadir a la bolsa</span> <span id="orPrice" class="or-buy-price"></span></button>
+            <button type="button" class="or-more" onclick="orDetail()">Ver detalle</button>
+          </div>
+          <div class="or-thumbs-row">
+            <div class="or-thumbs" role="tablist" aria-label="Productos destacados">${thumbs}</div>
+            <button type="button" class="or-next" onclick="orGo(orIdx + 1)" aria-label="Siguiente producto">${prSvg('right', 'h-4 w-4')}</button>
+          </div>
+        </div>
+        <div class="or-stage">
+          <span class="or-ring" aria-hidden="true"></span><span class="or-ring is-2" aria-hidden="true"></span>
+          ${bags}
+          <span class="or-shadow" aria-hidden="true"></span>
+        </div>
+      </div>
+    </section>`;
+}
+
+const TplOrbita = {
+  hero(cfg) {
+    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : OR_FIG;
+    $('heroContainer').innerHTML = `
+      <section id="orHero" class="or-hero" aria-label="${esc(cfg.nombre)}">
+        <div class="or-copy">
+          <h1 class="or-name">${esc(cfg.nombre)}</h1>
+          ${cfg.slogan ? `<p class="or-slogan">${esc(cfg.slogan)}</p>` : ''}
+        </div>
+        <div class="or-figwrap"><img class="or-fig" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.remove()"></div>
+      </section>
+      ${orOrbitMarkup(cfg)}`;
+    orStop();
+    const fit = () => requestAnimationFrame(orFitName);
+    fit();
+    if (document.fonts && document.fonts.load) document.fonts.load("700 100px 'Fraunces'").then(fit).catch(() => {});
+    // Carrusel: texto inicial, color de cada producto y deslizar con el dedo
+    const orbit = $('orOrbit');
+    if (orbit) {
+      orSyncText();
+      orbit.querySelectorAll('.or-bag img').forEach((img) => {
+        const i = Number(img.closest('.or-bag').dataset.i);
+        const paint = () => orAmbient(i, orTone(img) || cfg.colorPrimario);
+        if (img.complete && img.naturalWidth) paint(); else img.addEventListener('load', paint, { once: true });
+      });
+      orList.forEach((p, i) => orAmbient(i, cfg.colorPrimario));
+      const stage = orbit.querySelector('.or-stage');
+      let x0 = null;
+      stage.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        if (x0 === null) return;
+        const dx = e.changedTouches[0].clientX - x0;
+        x0 = null;
+        if (Math.abs(dx) > 40) orGo(orIdx + (dx < 0 ? 1 : -1));
+      }, { passive: true });
+    }
+    orResize = () => fit();
+    orScroll = () => {
+      document.body.classList.toggle('or-scrolled', window.scrollY > 40);
+      document.body.classList.toggle('or-past', window.scrollY > window.innerHeight * 0.6);
+    };
+    window.addEventListener('resize', orResize, { passive: true });
+    window.addEventListener('scroll', orScroll, { passive: true });
+    orScroll();
+    this.nav();
+    orReveal();
+  },
+  /** Menú en computadora: Destacados, Colección y La marca. */
+  nav() {
+    if ($('orNav')) return;
+    const nav = document.createElement('nav');
+    nav.id = 'orNav';
+    nav.className = 'or-nav';
+    nav.setAttribute('aria-label', 'Secciones');
+    nav.innerHTML = `${orList.length >= 2 ? '<a href="#orOrbit">Destacados</a>' : ''}<a href="#catalogGridSection">Colección</a><a href="#orBrand">La marca</a>`;
+    $('navBrandContainer').after(nav);
+  },
+  categories() {
+    tplTextTabs('or-pill', 'is-on', false);
+  },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    if (!searchTerm && selectedCatId === 'all') $('catalogTitle').textContent = 'Colección';
+    const grid = $('storeProductGrid');
+    grid.className = 'or-grid';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const desc = String(p.descripcion || '').split('\n')[0].trim();
+      return `
+      <article class="or-card or-reveal">
+        <div class="or-media" onclick="openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 600, 'or-img', i)}
+          ${pct ? `<span class="or-tag">−${pct}%</span>` : ''}
+          ${heartButton(p, 'or-heart')}
+        </div>
+        <div class="or-meta">
+          <div class="min-w-0">
+            <h3 class="or-pname" onclick="openTplDetail(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+            ${desc ? `<p class="or-pdesc">${esc(desc)}</p>` : ''}
+          </div>
+          <p class="or-price">${formatPEN(p.precio)}${oldPrice(p, 'or-old')}</p>
+        </div>
+        ${qty ? `
+        <div class="or-step" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+          <span>${qty} en tu bolsa</span>
+          <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+        </div>` : `<button type="button" class="or-add" onclick="tplStep(${jsArg(p.id)}, 1)">Añadir a la bolsa</button>`}
+      </article>`;
+    }).join('') : tplEmpty();
+    if ($('orOrbit')) orSyncText();
+    this.brand();
+    orReveal();
+  },
+  /** "La marca": foto, texto y datos para comprar (en vez de cifras inventadas). */
+  brand() {
+    const cfg = storeData.config;
+    let box = $('orBrand');
+    if (!box) {
+      box = document.createElement('section');
+      box.id = 'orBrand';
+      box.className = 'or-brand';
+      $('catalogGridSection').after(box);
+    }
+    const { foto, titulo, texto, phone, datos } = tplBrandInfo(cfg);
+    box.innerHTML = `
+      <div class="or-brand-wrap ${foto ? '' : 'no-photo'}">
+        ${foto ? `<div class="or-brand-photo or-reveal"><img src="${esc(imgUrl(foto, 1400))}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></div>` : ''}
+        <div class="or-brand-copy or-reveal">
+          <p class="or-kicker">La marca</p>
+          <h2>${esc(titulo)}</h2>
+          ${texto ? `<p class="or-brand-text">${esc(texto)}</p>` : ''}
+          ${datos.length ? `<dl class="or-facts">${datos.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+          ${phone ? `<a class="or-wa" href="https://wa.me/${phone}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
+        </div>
+      </div>`;
+  }
+};
+
 const TPL_RENDER = {
+  orbita: TplOrbita,
   arco: TplArco,
   atelier: TplAtelier,
   principal: TplPrincipal,
