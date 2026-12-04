@@ -1004,6 +1004,48 @@ const TplEditorial = {
 let prTimer = null;
 const safeImg = (u) => typeof u === 'string' && (/^\/uploads\//.test(u) || /^https:\/\//i.test(u));
 
+/**
+ * Recorta en el navegador el borde transparente de una imagen sin fondo, para que se vea grande.
+ * (Las nuevas ya se recortan al subirlas; esto arregla las que se subieron antes.)
+ */
+function tplTrimAlpha(img) {
+  if (!img) return;
+  const run = () => {
+    try {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h || img.dataset.trimmed) return;
+      img.dataset.trimmed = '1';
+      const k = Math.min(1, 400 / Math.max(w, h));
+      const cw = Math.max(1, Math.round(w * k));
+      const ch = Math.max(1, Math.round(h * k));
+      const c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, cw, ch);
+      const d = x.getImageData(0, 0, cw, ch).data;
+      let t = ch, l = cw, b = -1, r = -1;
+      for (let y = 0; y < ch; y++) {
+        for (let i = 0; i < cw; i++) {
+          if (d[(y * cw + i) * 4 + 3] > 12) { if (y < t) t = y; if (y > b) b = y; if (i < l) l = i; if (i > r) r = i; }
+        }
+      }
+      if (b < 0) return;
+      const sx = Math.max(0, Math.floor(l / k) - 2);
+      const sy = Math.max(0, Math.floor(t / k) - 2);
+      const sw = Math.min(w - sx, Math.ceil((r + 1) / k) - sx + 4);
+      const sh = Math.min(h - sy, Math.ceil((b + 1) / k) - sy + 4);
+      if (sw * sh > w * h * 0.85) return; // ya estaba recortada
+      const o = document.createElement('canvas');
+      o.width = sw; o.height = sh;
+      o.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      img.src = o.toDataURL('image/webp', 0.92);
+    } catch (e) { /* si no se puede leer la imagen, se deja como está */ }
+  };
+  if (img.complete && img.naturalWidth) run();
+  else img.addEventListener('load', run, { once: true });
+}
+
 /** Plantillas que llevan una imagen sin fondo en la portada. */
 const TPL_CON_FIGURA = ['arco', 'orbita', 'grano'];
 
@@ -2059,6 +2101,7 @@ const TplGrano = {
           ${beans ? '<img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">' : ''}
         </div>
       </section>`;
+    if (propia) tplTrimAlpha(document.querySelector('#grHero .gr-pack'));
     grStop();
     const fit = () => requestAnimationFrame(grFitName);
     fit();
