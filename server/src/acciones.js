@@ -393,6 +393,17 @@ export async function adminGuardarConfig(slug, d) {
     redes.figuras = {};
     for (const id of ['arco', 'orbita', 'grano']) { const u = figuraValida(f[id]); if (u) redes.figuras[id] = u; }
   }
+  // Colores propios de cada plantilla: solo plantillas conocidas y colores #rrggbb
+  if (redes.tplColores !== undefined) {
+    const t = redes.tplColores && typeof redes.tplColores === 'object' && !Array.isArray(redes.tplColores) ? redes.tplColores : {};
+    redes.tplColores = {};
+    for (const id of ['atelier', 'arco', 'orbita', 'grano']) {
+      const c = t[id] && typeof t[id] === 'object' ? t[id] : {};
+      const ok = {};
+      for (const [k, v] of Object.entries(c).slice(0, 8)) if (/^[a-z]{1,20}$/.test(k) && /^#[0-9a-f]{6}$/i.test(String(v))) ok[k] = String(v).toLowerCase();
+      if (Object.keys(ok).length) redes.tplColores[id] = ok;
+    }
+  }
   if (redes.creditos !== undefined) redes.creditos = texto(redes.creditos, 600).replace(/[<>]/g, '').trim();
   if (redes.portada !== undefined) {
     const p = redes.portada && typeof redes.portada === 'object' ? redes.portada : {};

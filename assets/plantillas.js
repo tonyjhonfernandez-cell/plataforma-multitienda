@@ -205,6 +205,7 @@ function applyPlantilla(cfg) {
     document.body.style.backgroundColor = bg;
     document.body.classList.remove('bg-art');
   }
+  applyTplColors(tpl.id, cfg);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', tpl.dark ? (bg || '#0d0d11') : '#ffffff');
   return tpl;
@@ -223,6 +224,7 @@ function clearPlantilla() {
   orStop();
   grStop();
   document.body.style.removeProperty('--or-gold');
+  clearTplColors();
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
 }
 
@@ -2157,6 +2159,68 @@ const TplGrano = {
     }).join('') : tplEmpty();
   }
 };
+
+/* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
+   Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno
+   (redes.tplColores[plantilla][clave] = '#rrggbb'); si no, van los originales. */
+const tplMix = (rgb, target, k) => mixHex(rgbHex(rgb), target, k);
+const TPL_COLORES = {
+  atelier: [
+    { k: 'oscuro', label: 'Barra y portada', def: '#2A1D17', set: (c, s) => { s('--at-ink', c); s('--at-soft', `${rgbCss(c)} / .68`); } },
+    { k: 'fondo', label: 'Fondo', def: AT_GROUND, bg: true, set: (c, s) => { s('--at-bg', c); s('--at-surface', tplMix(c, '#000000', 0.05)); } },
+    { k: 'acento', label: 'Detalles', def: AT_GREEN, set: (c, s) => { s('--at-accent', c); s('--at-on-accent', luminance(c) > 0.45 ? '42 29 23' : '245 241 233'); } }
+  ],
+  arco: [
+    { k: 'principal', label: 'Color principal', def: '#4A2919', set: (c, s) => { s('--ac-brown', c); s('--ac-caramel', tplMix(c, '#ffffff', 0.3)); } },
+    { k: 'nombre', label: 'Nombre de la tienda', def: AC_NAME, set: (c, s) => s('--ac-name', c) },
+    { k: 'fondo', label: 'Fondo', def: '#F8F5EF', bg: true, set: (c, s) => { s('--ac-surface', c); s('--ac-low', tplMix(c, '#000000', 0.025)); } }
+  ],
+  orbita: [
+    { k: 'nombre', label: 'Nombre de la tienda', def: '#B08D4F', set: (c, s) => s('--or-name', c) },
+    { k: 'dorado', label: 'Detalles', def: OR_GOLD, set: (c, s) => s('--or-gold', c) },
+    { k: 'texto', label: 'Texto', def: '#1C1917', set: (c, s) => { s('--or-ink', c); s('--or-line', c); } },
+    { k: 'fondo', label: 'Fondo', def: OR_CREAM, bg: true, set: (c, s) => { s('--or-cream', c); s('--or-cream2', tplMix(c, '#000000', 0.04)); } }
+  ],
+  grano: [
+    { k: 'verde', label: 'Barra y botones', def: '#1F4D3F', set: (c, s) => { s('--gr-green', c); s('--gr-green2', tplMix(c, '#ffffff', 0.1)); } },
+    { k: 'titulo', label: 'Título', def: '#8B5A2B', set: (c, s) => s('--gr-brown', c) },
+    { k: 'dorado', label: 'Detalles', def: '#B8894B', set: (c, s) => s('--gr-gold', c) },
+    { k: 'fondo', label: 'Fondo', def: '#EFEDE8', bg: true, set: (c, s) => s('--gr-paper', c) }
+  ]
+};
+
+/** Colores que la tienda eligió para esa plantilla (solo los válidos). */
+function tplColoresGuardados(cfg, id) {
+  const all = cfg && cfg.redes && cfg.redes.tplColores;
+  const o = all && typeof all === 'object' && all[id] && typeof all[id] === 'object' ? all[id] : {};
+  const out = {};
+  (TPL_COLORES[id] || []).forEach((d) => { if (/^#[0-9a-f]{6}$/i.test(o[d.k] || '')) out[d.k] = o[d.k]; });
+  return out;
+}
+
+let tplColorProps = [];
+function applyTplColors(id, cfg) {
+  const defs = TPL_COLORES[id];
+  if (!defs) return;
+  const saved = tplColoresGuardados(cfg, id);
+  const s = (name, v) => { document.body.style.setProperty(name, Array.isArray(v) ? rgbCss(v) : v); tplColorProps.push(name); };
+  defs.forEach((d) => {
+    const c = hexToRgb(saved[d.k]);
+    if (!c) return;
+    d.set(c, s);
+    if (d.bg) {
+      document.body.style.backgroundColor = saved[d.k];
+      const bd = $('pageBackdrop');
+      bd.style.backgroundColor = saved[d.k];
+      if (id === 'grano') bd.style.backgroundBlendMode = 'multiply'; // la textura de papel toma el color
+    }
+  });
+}
+
+function clearTplColors() {
+  tplColorProps.forEach((p) => document.body.style.removeProperty(p));
+  tplColorProps = [];
+}
 
 const TPL_RENDER = {
   grano: TplGrano,

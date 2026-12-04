@@ -880,7 +880,7 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 .tpl-orbita #heroContainer { max-width: none; padding: 0; }
 .or-hero { position: relative; display: grid; grid-template-columns: minmax(0, 58%) minmax(0, 42%); align-items: center; height: 100svh; min-height: 36rem; max-width: 80rem; margin: 0 auto; padding: 5rem clamp(1.25rem, 4vw, 3rem) 0; overflow: hidden; }
 .or-copy { position: relative; z-index: 2; min-width: 0; }
-.or-name { margin: 0; padding-bottom: .12em; font-family: var(--or-serif); font-weight: 700; line-height: .9; letter-spacing: -.035em; color: #B08D4F; overflow-wrap: normal; text-wrap: balance; opacity: 0; }
+.or-name { margin: 0; padding-bottom: .12em; font-family: var(--or-serif); font-weight: 700; line-height: .9; letter-spacing: -.035em; color: rgb(var(--or-name, 176 141 79)); overflow-wrap: normal; text-wrap: balance; opacity: 0; }
 .or-name.is-fit { opacity: 1; animation: or-rise 1s var(--or-ease) both; }
 .or-slogan { margin-top: .9rem; max-width: 26rem; font-size: 1.05rem; line-height: 1.55; color: rgb(var(--or-soft)); animation: or-rise 1s .15s var(--or-ease) both; }
 .or-figwrap { position: relative; align-self: end; height: 86%; display: flex; justify-content: center; align-items: flex-end; }

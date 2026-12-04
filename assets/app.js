@@ -49,6 +49,7 @@ let currentStoreAdminTab = 'products';
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
 let configPortadas = []; // fotos de portada (la primera es la principal)
+let configTplColores = {}; // colores cambiados de cada plantilla { atelier: { fondo: '#...' } }
 let configFiguras = {}; // imagen sin fondo elegida para cada plantilla { arco, orbita, grano }
 let configTpl = { id: 'clasico', variante: '' }; // plantilla elegida en el panel (sin guardar aún)
 let configLogo = { tamano: 'normal', forma: '' };
@@ -2692,6 +2693,8 @@ function populateStoreConfigForm() {
   $('cfgCredits').value = redes.creditos || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   configPortadas = storePortadas(cfg);
+  configTplColores = {};
+  Object.keys(TPL_COLORES).forEach((id) => { const c = tplColoresGuardados(cfg, id); if (Object.keys(c).length) configTplColores[id] = c; });
   configFiguras = {};
   TPL_CON_FIGURA.forEach((id) => { const u = tplFigura(cfg, id); if (u) configFiguras[id] = u; });
   $('cfgFigBeans').checked = redes.granosFigura === true;
@@ -2865,7 +2868,60 @@ function tplThumb(t, variante, colors) {
   }
 }
 
+/** Colores propios de la plantilla elegida: primero "Originales", luego cada color para cambiarlo. */
+function renderTplColors() {
+  const box = $('cfgTplColors');
+  if (!box) return;
+  const id = configTpl.id;
+  const defs = TPL_COLORES[id];
+  show(box, !!defs);
+  show('cfgColorsGeneral', !!defs);
+  if (!defs) { box.innerHTML = ''; return; }
+  const mine = configTplColores[id] || {};
+  const original = !Object.keys(mine).length;
+  const def = PLANTILLAS.find((t) => t.id === id);
+  box.innerHTML = `
+    <div class="space-y-3 rounded-xl border border-slate-200 p-4">
+      <div>
+        <p class="text-sm font-semibold text-slate-900">Colores de la plantilla ${esc(def ? def.name : id)}</p>
+        <p class="text-xs text-slate-500">Cambia el color que quieras. Cada plantilla guarda los suyos.</p>
+      </div>
+      <button type="button" onclick="resetTplColors()" aria-pressed="${original}" class="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold ${original ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}">
+        <span class="flex">${defs.map((d, i) => `<span class="h-3.5 w-3.5 rounded-full ring-2 ${original ? 'ring-slate-900' : 'ring-white'} ${i ? '-ml-1.5' : ''}" style="background:${d.def}"></span>`).join('')}</span>
+        Originales de la plantilla
+      </button>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        ${defs.map((d) => `
+          <label class="rounded-xl border ${mine[d.k] ? 'border-slate-400' : 'border-slate-200'} bg-slate-50 p-2.5">
+            <span class="mb-1 block text-[11px] font-semibold text-slate-600">${esc(d.label)}</span>
+            <input type="color" value="${esc(mine[d.k] || d.def)}" oninput="setTplColor('${d.k}', this.value)" class="h-9 w-full cursor-pointer rounded border-0 bg-transparent">
+          </label>`).join('')}
+      </div>
+    </div>`;
+}
+
+function setTplColor(k, hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  const id = configTpl.id;
+  configTplColores[id] = { ...(configTplColores[id] || {}), [k]: hex.toLowerCase() };
+  // Deja de estar marcado "Originales" (sin volver a dibujar: el selector de color sigue abierto)
+  const btn = $('cfgTplColors').querySelector('button[aria-pressed="true"]');
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.className = btn.className.replace('border-slate-900 bg-slate-900 text-white', 'border-slate-200 text-slate-700 hover:bg-slate-50');
+    btn.querySelectorAll('.ring-slate-900').forEach((el) => el.classList.replace('ring-slate-900', 'ring-white'));
+  }
+  schedulePreview();
+}
+
+function resetTplColors() {
+  delete configTplColores[configTpl.id];
+  renderTplColors();
+  schedulePreview();
+}
+
 function renderTplOptions() {
+  renderTplColors();
   const box = $('cfgTplOptions');
   if (!box) return;
   const colors = configColors();
@@ -3227,6 +3283,7 @@ function buildConfigPayload() {
       creditos: $('cfgCredits').value.trim().slice(0, 600),
       portadas: configPortadas.slice(1, MAX_PORTADAS),
       figuras: { ...configFiguras },
+      tplColores: JSON.parse(JSON.stringify(configTplColores)),
       figura: configFiguras[configTpl.id] || '',
       granosFigura: $('cfgFigBeans').checked,
       portada: {
