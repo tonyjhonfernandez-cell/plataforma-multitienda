@@ -3761,30 +3761,29 @@ function renderSuperAdminTable(accounts) {
       const isActive = acc.estado === 'ACTIVO';
       const n = Number(acc.totalProductos) || 0;
       return `
-      <article class="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
+      <article class="card p-4">
+        <div class="flex items-start gap-3">
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">${esc(initials(acc.nombreTienda || acc.slug))}</span>
-          <div class="min-w-0">
-            <p class="truncate font-bold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
-            <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span>${acc.enVitrina === false ? ' · <span class="font-semibold text-amber-700">oculta de la portada</span>' : ''}</p>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 class="break-words font-bold leading-snug text-slate-900">${esc(acc.nombreTienda || acc.slug)}</h3>
+              <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
+              <span class="text-xs font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
+              ${acc.enVitrina === false ? '<span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Oculta de la portada</span>' : ''}
+            </div>
+            <p class="mt-0.5 break-all text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
             ${saUsageLine(acc.slug)}
           </div>
         </div>
-        <div class="flex items-center gap-2 text-xs sm:w-44 sm:justify-center">
-          <span class="rounded-full px-2.5 py-1 font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
-          <span class="font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="btn-dark h-9 px-3 text-xs">Administrar</button>
           <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
           <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
           <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
           <button onclick="openSlugModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Cambiar URL</button>
           <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
-          <div class="flex gap-2">
-            <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
-            <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
-          </div>
+          <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
+          <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn ml-auto h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
         </div>
       </article>`;
     }).join('');
