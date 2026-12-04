@@ -311,3 +311,17 @@ test('Google: robots.txt, sitemap, 404 reales, panel fuera del índice y datos e
   const html2 = await (await fetch(`${B}/url-nueva`)).text();
   assert.doesNotMatch(html2, /<script>alert/);
 });
+
+test('cada plantilla guarda su propia imagen sin fondo', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  await post({ action: 'sa_create_store', token: sa, slug: 'figuras', nombreTienda: 'Figuras', usuario: 'figuras', password: 'clave-segura', whatsapp: '987654321' });
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'figura' });
+  const r = await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'grano', figuras: { grano: up.url, arco: 'javascript:alert(1)', otra: up.url } } });
+  assert.ok(r.ok);
+  const redes = (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config.redes;
+  assert.deepEqual(redes.figuras, { grano: up.url }); // solo plantillas conocidas y direcciones válidas
+  // La foto cuenta como usada (no se mueve a eliminadas)
+  assert.equal((await post({ action: 'admin_get_data', token: t })).uso.fotos, 1);
+});

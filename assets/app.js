@@ -49,7 +49,7 @@ let currentStoreAdminTab = 'products';
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
 let configPortadas = []; // fotos de portada (la primera es la principal)
-let configFigura = ''; // figura sin fondo de la plantilla Arco
+let configFiguras = {}; // imagen sin fondo elegida para cada plantilla { arco, orbita, grano }
 let configTpl = { id: 'clasico', variante: '' }; // plantilla elegida en el panel (sin guardar aún)
 let configLogo = { tamano: 'normal', forma: '' };
 let tplUsage = null; // { plantillaId: nº de tiendas que la usan }
@@ -2554,7 +2554,8 @@ function populateStoreConfigForm() {
   $('cfgCredits').value = redes.creditos || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   configPortadas = storePortadas(cfg);
-  configFigura = safeImgUrl(redes.figura) ? redes.figura : '';
+  configFiguras = {};
+  TPL_CON_FIGURA.forEach((id) => { const u = tplFigura(cfg, id); if (u) configFiguras[id] = u; });
   $('cfgFigBeans').checked = redes.granos !== false;
   const portada = redes.portada || {};
   $('cfgCoverTitle').value = portada.titulo || '';
@@ -2865,14 +2866,22 @@ function moveCover(i) {
 function renderFigura() {
   const box = $('cfgFigPreview');
   if (!box) return;
-  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp' }[configTpl.id] || '/assets/img/arco-figura.webp';
-  box.innerHTML = `<img src="${esc(configFigura || ejemplo)}" alt="" class="h-full w-full object-contain ${configFigura ? '' : 'opacity-60'}">`;
-  $('cfgFigBtnLabel').textContent = configFigura ? 'Cambiar figura' : 'Subir figura';
-  show('cfgFigRemove', !!configFigura);
+  const id = configTpl.id;
+  const usa = TPL_CON_FIGURA.includes(id);
+  const propia = usa ? configFiguras[id] || '' : '';
+  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp' }[id] || '/assets/img/arco-figura.webp';
+  box.innerHTML = `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`;
+  const def = PLANTILLAS.find((t) => t.id === id);
+  $('cfgFigFor').textContent = usa
+    ? `Para la plantilla ${def ? def.name : id}. ${propia ? 'Esta es la tuya.' : 'Ahora va la de ejemplo.'} Cada plantilla guarda la suya.`
+    : 'Esta plantilla no usa imagen sin fondo. Elige Arco, Órbita o Grano para subirla.';
+  $('cfgFigBtnLabel').textContent = propia ? 'Cambiar imagen' : 'Subir imagen';
+  show('cfgFigActions', usa);
+  show('cfgFigRemove', !!propia);
 }
 
 function removeFigura() {
-  configFigura = '';
+  delete configFiguras[configTpl.id];
   renderFigura();
   showToast('Figura quitada. Pulsa “Guardar cambios” para confirmar.');
 }
@@ -2886,7 +2895,7 @@ async function uploadFigura(e) {
     const base64 = await compressImageToBase64(file, 1100, 0.9, { alpha: true });
     const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'figura' });
     if (up.ok && up.url) {
-      configFigura = up.url;
+      if (TPL_CON_FIGURA.includes(configTpl.id)) configFiguras[configTpl.id] = up.url;
       renderFigura();
       showToast('Figura subida. Pulsa “Guardar cambios”.', 'success');
     } else showToast(up.error || 'Error al subir la imagen.', 'error');
@@ -3072,7 +3081,8 @@ async function handleSaveStoreConfig(e) {
       fondo: configBackdrop,
       creditos: $('cfgCredits').value.trim().slice(0, 600),
       portadas: configPortadas.slice(1, MAX_PORTADAS),
-      figura: configFigura,
+      figuras: { ...configFiguras },
+      figura: configFiguras[configTpl.id] || '',
       granos: $('cfgFigBeans').checked,
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),

@@ -385,10 +385,13 @@ export async function adminGuardarConfig(slug, d) {
     redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
       .map((u) => urlImagen(u)).filter((u) => /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)).slice(0, 5);
   }
-  // Figura sin fondo de la plantilla Arco: una sola dirección de imagen válida
-  if (redes.figura !== undefined) {
-    const u = urlImagen(redes.figura);
-    redes.figura = /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : '';
+  // Imagen sin fondo de la portada (Arco, Órbita, Grano): una por plantilla, solo direcciones válidas
+  const figuraValida = (v) => { const u = urlImagen(v); return /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
+  if (redes.figura !== undefined) redes.figura = figuraValida(redes.figura);
+  if (redes.figuras !== undefined) {
+    const f = redes.figuras && typeof redes.figuras === 'object' && !Array.isArray(redes.figuras) ? redes.figuras : {};
+    redes.figuras = {};
+    for (const id of ['arco', 'orbita', 'grano']) { const u = figuraValida(f[id]); if (u) redes.figuras[id] = u; }
   }
   if (redes.creditos !== undefined) redes.creditos = texto(redes.creditos, 600).replace(/[<>]/g, '').trim();
   if (redes.portada !== undefined) {

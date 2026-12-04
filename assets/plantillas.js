@@ -1003,6 +1003,21 @@ const TplEditorial = {
    ========================================================================== */
 let prTimer = null;
 const safeImg = (u) => typeof u === 'string' && (/^\/uploads\//.test(u) || /^https:\/\//i.test(u));
+
+/** Plantillas que llevan una imagen sin fondo en la portada. */
+const TPL_CON_FIGURA = ['arco', 'orbita', 'grano'];
+
+/**
+ * Imagen sin fondo que la tienda eligió para ESA plantilla ('' = usar la de ejemplo).
+ * Cada plantilla guarda la suya en redes.figuras; las tiendas de antes tenían una sola
+ * (redes.figura), que se usa solo en la plantilla que tenían guardada.
+ */
+function tplFigura(cfg, id) {
+  const r = (cfg && cfg.redes) || {};
+  if (r.figuras && typeof r.figuras === 'object') return safeImg(r.figuras[id]) ? r.figuras[id] : '';
+  const duena = TPL_CON_FIGURA.includes(r.plantilla) ? r.plantilla : 'arco';
+  return id === duena && safeImg(r.figura) ? r.figura : '';
+}
 let prSortMode = 'recientes';
 const PR_ICON = {
   todo: '<path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z"/>',
@@ -1597,7 +1612,7 @@ function tplBrandInfo(cfg) {
 
 const TplArco = {
   hero(cfg) {
-    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : AC_FIG;
+    const fig = tplFigura(cfg, 'arco') || AC_FIG;
     $('heroContainer').innerHTML = `
       <section id="acHero" class="ac-hero" aria-label="${esc(cfg.nombre)}">
         <div class="ac-wall" aria-hidden="true"></div>
@@ -1885,7 +1900,7 @@ function orOrbitMarkup(cfg) {
 
 const TplOrbita = {
   hero(cfg) {
-    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : OR_FIG;
+    const fig = tplFigura(cfg, 'orbita') || OR_FIG;
     $('heroContainer').innerHTML = `
       <section id="orHero" class="or-hero" aria-label="${esc(cfg.nombre)}">
         <div class="or-copy">
@@ -2018,7 +2033,7 @@ function grFitName() {
 
 const TplGrano = {
   hero(cfg) {
-    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : GR_PACK;
+    const fig = tplFigura(cfg, 'grano') || GR_PACK;
     const p = (cfg.redes && cfg.redes.portada) || {};
     const intro = String(p.texto || '').trim() || cfg.slogan || '';
     const phone = normalizeWhatsapp(cfg.whatsapp);

@@ -22,6 +22,7 @@ async function fotosEnUso(slug) {
     if (Array.isArray(r.portadas)) urls.push(...r.portadas);
     if (r.fondo && r.fondo.url) urls.push(r.fondo.url);
     if (r.figura) urls.push(r.figura);
+    if (r.figuras && typeof r.figuras === 'object') urls.push(...Object.values(r.figuras));
     if (r.pago && r.pago.qr) urls.push(r.pago.qr);
   }
   (await q('SELECT imagen FROM categorias WHERE slug = $1', [slug])).rows.forEach((c) => urls.push(c.imagen));
