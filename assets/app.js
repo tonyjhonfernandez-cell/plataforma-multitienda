@@ -2555,13 +2555,14 @@ function populateStoreConfigForm() {
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
   configPortadas = storePortadas(cfg);
   configFigura = safeImgUrl(redes.figura) ? redes.figura : '';
-  renderFigura();
+  $('cfgFigBeans').checked = redes.granos !== false;
   const portada = redes.portada || {};
   $('cfgCoverTitle').value = portada.titulo || '';
   $('cfgCoverText').value = portada.texto || '';
   $('cfgCoverBtn').value = portada.boton || '';
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
+  renderFigura();
   configLogo = storeLogo(cfg);
   renderTplOptions();
   loadTplUsage();
@@ -2783,6 +2784,7 @@ function selectTpl(id) {
   const keep = def.variantes && def.variantes.some((v) => v.id === configTpl.variante);
   configTpl = { id: def.id, variante: def.variantes ? (keep ? configTpl.variante : def.variantes[0].id) : '' };
   renderTplOptions();
+  renderFigura();
 }
 
 function selectTplVariant(id) {
@@ -2863,7 +2865,8 @@ function moveCover(i) {
 function renderFigura() {
   const box = $('cfgFigPreview');
   if (!box) return;
-  box.innerHTML = `<img src="${esc(configFigura || '/assets/img/arco-figura.webp')}" alt="" class="h-full w-full object-contain ${configFigura ? '' : 'opacity-60'}">`;
+  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp' }[configTpl.id] || '/assets/img/arco-figura.webp';
+  box.innerHTML = `<img src="${esc(configFigura || ejemplo)}" alt="" class="h-full w-full object-contain ${configFigura ? '' : 'opacity-60'}">`;
   $('cfgFigBtnLabel').textContent = configFigura ? 'Cambiar figura' : 'Subir figura';
   show('cfgFigRemove', !!configFigura);
 }
@@ -3070,6 +3073,7 @@ async function handleSaveStoreConfig(e) {
       creditos: $('cfgCredits').value.trim().slice(0, 600),
       portadas: configPortadas.slice(1, MAX_PORTADAS),
       figura: configFigura,
+      granos: $('cfgFigBeans').checked,
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
         texto: $('cfgCoverText').value.trim().slice(0, 140),

@@ -2038,7 +2038,7 @@ const TplGrano = {
         <div class="gr-stage">
           <div class="gr-arch" aria-hidden="true"></div>
           <img class="gr-pack" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.src='${GR_PACK}'">
-          <img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">
+          ${cfg.redes && cfg.redes.granos === false ? '' : '<img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">'}
         </div>
       </section>`;
     grStop();
