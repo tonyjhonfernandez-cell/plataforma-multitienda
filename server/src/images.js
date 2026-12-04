@@ -30,6 +30,10 @@ export async function guardarImagen(slug, buf, { prefijo = 'img', nombre, nitida
   await fs.mkdir(dir, { recursive: true });
   const base = nombre || `${String(prefijo).replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'img'}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
   const webp = nitida ? { lossless: true } : { quality: 82 };
+  // Imagen sin fondo de la portada: se recorta el borde transparente para que se vea grande
+  if (prefijo === 'figura' && meta.hasAlpha) {
+    buf = await sharp(buf, { failOn: 'error' }).rotate().trim({ threshold: 8 }).png().toBuffer().catch(() => buf);
+  }
   const src = sharp(buf, { failOn: 'error' }).rotate(); // respeta la orientación de las fotos del celular
   await src.clone().resize({ width: MAX, withoutEnlargement: true }).webp(webp).toFile(path.join(dir, `${base}.webp`));
   for (const w of ANCHOS) {

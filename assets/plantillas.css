@@ -1066,6 +1066,7 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
     rgb(var(--gr-green));
   box-shadow: inset 0 18px 40px -20px rgb(0 0 0 / .35); animation: gr-arch .9s .1s var(--gr-ease) both; }
 .gr-pack { position: absolute; left: 50%; bottom: 10%; height: 132%; width: auto; max-width: 96%; object-fit: contain; object-position: 50% 100%; transform: translateX(-50%); filter: drop-shadow(0 22px 22px rgb(var(--gr-ink) / .3)); user-select: none; animation: gr-pack 1s .25s var(--gr-ease) both; }
+.gr-stage.is-solo .gr-pack { bottom: 4%; height: 145%; max-width: 82%; }
 .gr-beans { position: absolute; left: 50%; bottom: -9%; width: 104%; max-width: none; transform: translateX(-50%); pointer-events: none; animation: gr-beans .9s .45s var(--gr-ease) both; }
 @keyframes gr-up { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
 @keyframes gr-arch { from { opacity: 0; transform: scale(.94); transform-origin: 50% 100%; } to { opacity: 1; transform: none; } }

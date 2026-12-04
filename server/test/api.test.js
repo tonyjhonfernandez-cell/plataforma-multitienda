@@ -325,3 +325,17 @@ test('cada plantilla guarda su propia imagen sin fondo', async () => {
   // La foto cuenta como usada (no se mueve a eliminadas)
   assert.equal((await post({ action: 'admin_get_data', token: t })).uso.fotos, 1);
 });
+
+test('la imagen sin fondo se recorta: sin borde transparente', async () => {
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const sharp = (await import('sharp')).default;
+  // Un cuadrado rojo de 100 px en el centro de un lienzo transparente de 600 px
+  const rojo = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#ff0000' } }).png().toBuffer();
+  const png = await sharp({ create: { width: 600, height: 600, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: rojo, left: 250, top: 250 }]).png().toBuffer();
+  const up = await post({ action: 'admin_upload_image', token: t, base64: 'data:image/png;base64,' + png.toString('base64'), prefix: 'figura' });
+  assert.ok(up.ok, up.error);
+  const meta = await sharp(path.join(process.env.UPLOADS_DIR, 'figuras', path.basename(up.url))).metadata();
+  assert.equal(meta.width, 100);
+  assert.equal(meta.height, 100);
+});

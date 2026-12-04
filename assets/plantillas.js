@@ -2033,7 +2033,10 @@ function grFitName() {
 
 const TplGrano = {
   hero(cfg) {
-    const fig = tplFigura(cfg, 'grano') || GR_PACK;
+    const propia = tplFigura(cfg, 'grano');
+    const fig = propia || GR_PACK;
+    // Granos de café: siempre con el empaque de ejemplo; con tu imagen, solo si los pides
+    const beans = !propia || !!(cfg.redes && cfg.redes.granosFigura);
     const p = (cfg.redes && cfg.redes.portada) || {};
     const intro = String(p.texto || '').trim() || cfg.slogan || '';
     const phone = normalizeWhatsapp(cfg.whatsapp);
@@ -2050,10 +2053,10 @@ const TplGrano = {
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="gr-link">Escríbenos</a>` : ''}
           </div>
         </div>
-        <div class="gr-stage">
+        <div class="gr-stage${beans ? '' : ' is-solo'}">
           <div class="gr-arch" aria-hidden="true"></div>
           <img class="gr-pack" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.src='${GR_PACK}'">
-          ${cfg.redes && cfg.redes.granos === false ? '' : '<img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">'}
+          ${beans ? '<img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">' : ''}
         </div>
       </section>`;
     grStop();

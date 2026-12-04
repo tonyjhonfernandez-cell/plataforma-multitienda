@@ -2694,7 +2694,7 @@ function populateStoreConfigForm() {
   configPortadas = storePortadas(cfg);
   configFiguras = {};
   TPL_CON_FIGURA.forEach((id) => { const u = tplFigura(cfg, id); if (u) configFiguras[id] = u; });
-  $('cfgFigBeans').checked = redes.granos !== false;
+  $('cfgFigBeans').checked = redes.granosFigura === true;
   const portada = redes.portada || {};
   $('cfgCoverTitle').value = portada.titulo || '';
   $('cfgCoverText').value = portada.texto || '';
@@ -3015,6 +3015,7 @@ function renderFigura() {
     : 'Esta plantilla no usa imagen sin fondo. Elige Arco, Órbita o Grano para subirla.';
   $('cfgFigBtnLabel').textContent = propia ? 'Cambiar imagen' : 'Subir imagen';
   show('cfgFigActions', usa);
+  show('cfgFigBeansRow', id === 'grano' && !!propia);
   show('cfgFigRemove', !!propia);
 }
 
@@ -3227,7 +3228,7 @@ function buildConfigPayload() {
       portadas: configPortadas.slice(1, MAX_PORTADAS),
       figuras: { ...configFiguras },
       figura: configFiguras[configTpl.id] || '',
-      granos: $('cfgFigBeans').checked,
+      granosFigura: $('cfgFigBeans').checked,
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
         texto: $('cfgCoverText').value.trim().slice(0, 140),
