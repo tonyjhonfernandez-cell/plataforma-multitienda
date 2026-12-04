@@ -1,10 +1,9 @@
 /**
  * CONFIGURACIÓN GENERAL — único lugar que necesitas tocar.
- * Si vuelves a desplegar Apps Script como NUEVA implementación, cambia API_URL.
- * Si cambias API_URL, cámbiala también en functions/api/tienda.js (caché de Cloudflare).
+ * La API vive en el mismo servidor (Oracle): /api. No hace falta cambiarla al cambiar de dominio.
  */
 window.APP_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycby5Vn06djaK1OnuJSK7YOD2wed-DbfgPLKGzgDk3JlnWAARdzjykADVuExbK205bwtm/exec',
+  API_URL: '/api',
   MARCA: 'Cataloko',
   DOMINIO: 'cataloko.net.pe',
   CODIGO_PAIS: '51',
@@ -14,7 +13,6 @@ window.APP_CONFIG = {
   // Con código de país, solo números. Vacío = esos botones llevan a la sección de contacto.
   WHATSAPP_VENTAS: '51940798299',
 
-  // Respaldo de la vitrina: se usa solo si el backend aún no tiene la acción "listStores".
-  // Con el backend actualizado, la vitrina muestra sola todas las tiendas activas.
-  VITRINA: ['guisela', 'paola']
+  // Respaldo de la vitrina: se usa solo si la API de la vitrina no responde.
+  VITRINA: []
 };

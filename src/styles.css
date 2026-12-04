@@ -81,3 +81,87 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Koko: mascota y asistente para crear tiendas ---------- */
+.koko-root { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; pointer-events: none; }
+.koko-root > * { pointer-events: auto; }
+.koko-figure { width: 8rem; height: 8.75rem; border: 0; background: none; padding: 0; cursor: pointer; animation: koko-bob 2.6s ease-in-out infinite; filter: drop-shadow(0 10px 14px rgb(30 37 71 / .22)); transform-origin: 50% 100%; }
+.koko-figure:hover { animation-play-state: paused; transform: scale(1.06); }
+.koko-figure:focus-visible { outline: 3px solid #E3263B; outline-offset: 4px; border-radius: 1rem; }
+.koko-pop { animation: koko-pop .45s cubic-bezier(.34,1.56,.64,1), koko-bob 2.6s ease-in-out .45s infinite; }
+.koko-wave { transform-origin: 154px 120px; animation: koko-wave 1s ease-in-out infinite; }
+.koko-eye { transform-box: fill-box; transform-origin: center; animation: koko-blink 4.5s infinite; }
+@keyframes koko-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+@keyframes koko-pop { 0% { transform: scale(.85) rotate(-4deg) } 60% { transform: scale(1.05) rotate(2deg) } 100% { transform: scale(1) } }
+@keyframes koko-wave { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-16deg) } }
+@keyframes koko-blink { 0%, 92%, 100% { transform: scaleY(1) } 95% { transform: scaleY(.1) } }
+.koko-bubble { position: relative; max-width: 14rem; border-radius: 1.1rem 1.1rem .3rem 1.1rem; background: #fff; padding: .7rem 1.6rem .75rem .9rem; font-size: .875rem; font-weight: 600; color: #1E2547; box-shadow: 0 14px 30px -12px rgb(30 37 71 / .35); border: 1px solid #F1F2F6; animation: koko-pop .4s ease-out; }
+.koko-bubble-x { position: absolute; top: .2rem; right: .35rem; width: 1.5rem; height: 1.5rem; border: 0; background: none; color: #94A3B8; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.koko-bubble-cta { display: block; margin-top: .5rem; border: 0; border-radius: 999px; background: #E3263B; color: #fff; padding: .4rem .9rem; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.koko-bubble-cta:hover { background: #C91F32; }
+.koko-open .koko-figure, .koko-open .koko-bubble { display: none; }
+.koko-chat { display: flex; flex-direction: column; width: min(23rem, calc(100vw - 2rem)); height: min(36rem, calc(100dvh - 2rem)); overflow: hidden; border-radius: 1.5rem; background: #fff; box-shadow: 0 30px 60px -20px rgb(30 37 71 / .45); border: 1px solid #EEF0F5; animation: koko-pop .35s ease-out; }
+.koko-chat-head { display: flex; align-items: center; gap: .75rem; background: #1E2547; color: #fff; padding: .75rem 1rem; }
+.koko-mini { width: 2.6rem; height: 2.85rem; flex-shrink: 0; overflow: visible; }
+.koko-close { width: 2.25rem; height: 2.25rem; border: 0; border-radius: 999px; background: rgb(255 255 255 / .12); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.koko-log { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; background: #F7F8FB; }
+.koko-msg { max-width: 85%; border-radius: 1rem; padding: .6rem .85rem; font-size: .9rem; line-height: 1.4; animation: koko-in .25s ease-out; overflow-wrap: anywhere; }
+.koko-msg-bot { align-self: flex-start; background: #fff; color: #1E2547; border: 1px solid #ECEEF3; border-bottom-left-radius: .3rem; }
+.koko-msg-me { align-self: flex-end; background: #E3263B; color: #fff; border-bottom-right-radius: .3rem; }
+.koko-url { color: #E3263B; }
+@keyframes koko-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.koko-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 1rem; background: #F7F8FB; }
+.koko-chips:not(:empty) { padding-bottom: .75rem; }
+.koko-chip { border: 1.5px solid #1E2547; border-radius: 999px; background: #fff; color: #1E2547; padding: .45rem .9rem; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.koko-chip-main { border-color: #E3263B; background: #E3263B; color: #fff; }
+.koko-form { display: flex; align-items: center; gap: .4rem; border-top: 1px solid #EEF0F5; padding: .6rem; }
+.koko-input { flex: 1; min-width: 0; border: 1.5px solid #E2E5EC; border-radius: 999px; padding: .65rem 1rem; font-size: 16px; color: #1E2547; outline: none; }
+.koko-input:focus { border-color: #E3263B; box-shadow: 0 0 0 4px rgb(227 38 59 / .12); }
+.koko-send, .koko-eye { width: 2.6rem; height: 2.6rem; flex-shrink: 0; border: 0; border-radius: 999px; cursor: pointer; }
+.koko-send { background: #E3263B; color: #fff; font-size: 1rem; }
+.koko-eye { background: #F1F2F6; font-size: 1rem; }
+.koko-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.koko-foot { padding: 0 1rem .7rem; font-size: .72rem; color: #64748B; text-align: center; }
+.koko-foot button { border: 0; background: none; padding: 0; color: #E3263B; font-weight: 700; cursor: pointer; }
+@media (max-width: 640px) {
+  .koko-root { right: .5rem; bottom: .5rem; }
+  .koko-figure { width: 6.5rem; height: 7.1rem; }
+  .koko-bubble { max-width: 9.5rem; padding: .5rem 1.4rem .5rem .75rem; font-size: .78rem; }
+  .koko-bubble-cta { display: none; }
+  .koko-chat { width: calc(100vw - 1rem); height: calc(100dvh - 1rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .koko-figure, .koko-pop, .koko-wave, .koko-eye, .koko-bubble, .koko-chat, .koko-msg { animation: none !important; }
+}
+
+/* Textos de ejemplo de los campos con contraste suficiente (Impeccable: low-contrast) */
+input::placeholder, textarea::placeholder { color: rgb(100 116 139); opacity: 1; }
+
+/* Celulares angostos: en la portada caben el logo, "Ingresar" y "Crear tienda" */
+@media (max-width: 374px) {
+  header:has(#headerHomeActions:not(.is-hidden)) .cl-wordmark { display: none; }
+  #headerHomeActions button svg, #headerHomeActions button i { display: none; }
+}
+
+/* ---------- Panel de la tienda: vista en vivo a la derecha ---------- */
+:root { --pv-w: clamp(24rem, 31vw, 34rem); }
+.panel-main { max-width: 72rem; margin-inline: auto; }
+.panel-preview { display: none; flex-direction: column; background: #fff; }
+.pv-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #e8edf3; }
+#panelPreviewFrame { position: absolute; top: 0; left: 0; border: 0; background: #fff; transform-origin: 0 0; }
+#panelPreviewFrame.is-phone { border-radius: 1.75rem; box-shadow: 0 0 0 7px #0f172a, 0 24px 50px -20px rgb(15 23 42 / .55); }
+.pv-mode { display: grid; place-items: center; height: 2rem; width: 2.25rem; border-radius: .6rem; color: #64748b; }
+.pv-mode[aria-pressed="true"] { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / .12); }
+.pv-dot { height: .5rem; width: .5rem; border-radius: 9999px; background: #10b981; box-shadow: 0 0 0 3px rgb(16 185 129 / .2); }
+.pv-fab { position: fixed; right: 1rem; bottom: 5.25rem; z-index: 45; border-radius: 9999px; }
+@media (min-width: 1280px) {
+  .panel-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--pv-w); }
+  .panel-preview { display: flex; position: sticky; top: 4rem; height: calc(100vh - 4rem); border-left: 1px solid #e2e8f0; }
+  .pv-close, .pv-fab { display: none !important; }
+  .pv-savebar { right: var(--pv-w); }
+}
+@media (max-width: 1279.98px) {
+  .panel-preview.is-open { display: flex; position: fixed; inset: 0; z-index: 70; }
+}
+/* La tienda dentro de la vista en vivo: sin botón de panel ni Koko */
+.is-panel-preview #headerPanelBtn, .is-panel-preview #koko { display: none !important; }

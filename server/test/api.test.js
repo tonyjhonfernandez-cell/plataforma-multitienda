@@ -1,0 +1,356 @@
+// Pruebas de la API contra una base de datos real (vacía).
+// Uso: DATABASE_URL=postgres://... npm test   (¡borra los datos de esa base!)
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import pg from 'pg';
+
+const PORT = 3990 + Math.floor(Math.random() * 9);
+process.env.PORT = String(PORT);
+process.env.UPLOADS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cataloko-test-'));
+const B = `http://127.0.0.1:${PORT}`;
+const post = (body) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+let db;
+
+before(async () => {
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  const { migrate } = await import('../scripts/migrate.js');
+  await migrate(db, () => {});
+  const { hashPassword } = await import('../src/auth.js');
+  await db.query("INSERT INTO usuarios (id, slug, rol, usuario, password_hash) VALUES ('USR-SUPER-01','MASTER','SUPER_ADMIN','admin',$1)", [await hashPassword('clave-admin')]);
+  // Usuario traído de Google Sheets (hash SHA-256 + salt)
+  await db.query("INSERT INTO tiendas (slug, nombre) VALUES ('vieja', 'Tienda vieja')");
+  await db.query("INSERT INTO usuarios (id, slug, rol, usuario, password_hash, password_algo, legacy_salt) VALUES ('USR-1','vieja','TIENDA','vieja',encode(sha256(convert_to('sal::1234','UTF8')),'hex'),'sha256-salt','sal')");
+  await import('../src/server.js');
+  for (let i = 0; i < 50; i++) { try { await fetch(`${B}/api/health`); break; } catch (e) { await new Promise((r) => setTimeout(r, 100)); } }
+});
+after(async () => { await db.end(); setTimeout(() => process.exit(0), 50); });
+
+test('salud y tienda inexistente', async () => {
+  assert.equal((await (await fetch(`${B}/api/health`)).json()).ok, true);
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=nada`)).json()).notFound, true);
+});
+
+test('clave antigua de Google funciona y pasa a argon2', async () => {
+  const r = await post({ action: 'login', usuario: 'Vieja', password: '1234' });
+  assert.equal(r.ok, true);
+  const u = (await db.query("SELECT password_algo FROM usuarios WHERE id = 'USR-1'")).rows[0];
+  assert.equal(u.password_algo, 'argon2');
+  assert.equal((await post({ action: 'login', usuario: 'vieja', password: '1234' })).ok, true);
+});
+
+test('flujo completo: crear tienda, producto, foto y verla en público', async () => {
+  const sa = await post({ action: 'login', usuario: 'admin', password: 'clave-admin' });
+  assert.equal(sa.user.rol, 'SUPER_ADMIN');
+  const c = await post({ action: 'sa_create_store', token: sa.token, slug: 'Mi Tienda', nombreTienda: 'Mi Tienda', usuario: 'ana', password: 'abcd1234', whatsapp: '987654321' });
+  assert.equal(c.slug, 'mi-tienda');
+  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).token;
+  // Foto PNG de 1x1 generada aquí mismo
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'prod' });
+  assert.match(up.url, /^\/uploads\/mi-tienda\/prod_.+\.webp$/);
+  assert.ok(fs.existsSync(path.join(process.env.UPLOADS_DIR, 'mi-tienda', path.basename(up.url).replace('.webp', '-w500.webp'))));
+  const p = await post({ action: 'admin_save_product', token: t, nombre: 'Torta', precio: '12,5', descripcion: 'x', imagenes: [up.url] });
+  assert.equal(p.ok, true);
+  const pub = await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json();
+  assert.equal(pub.productos[0].precio, 12.5);
+  assert.equal(pub.config.whatsapp, '51987654321');
+  // Agotado: desaparece del público pero sigue en el panel
+  await post({ action: 'admin_toggle_product', token: t, idProd: p.id, estado: 'AGOTADO' });
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json()).productos.length, 0);
+  assert.equal((await post({ action: 'admin_get_data', token: t })).productos[0].estado, 'AGOTADO');
+  // Plantilla guardada
+  await post({ action: 'admin_save_config', token: t, nombre: 'Mi Tienda', redes: { plantilla: 'neon' } });
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json()).config.redes.plantilla, 'neon');
+  // Vista previa para WhatsApp en la página de la tienda
+  const html = await (await fetch(`${B}/mi-tienda`)).text();
+  assert.match(html, /<title>Mi Tienda · Catálogo online<\/title>/);
+});
+
+test('cada tienda solo toca lo suyo y sin sesión no hay acceso', async () => {
+  const t = (await post({ action: 'login', usuario: 'vieja', password: '1234' })).token;
+  assert.equal((await post({ action: 'sa_list_stores', token: t })).ok, false);
+  const otro = await post({ action: 'admin_save_product', token: t, slug: 'mi-tienda', nombre: 'Intruso', precio: 1 });
+  const mia = await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json();
+  assert.ok(!mia.productos.some((x) => x.nombre === 'Intruso'));
+  assert.ok(otro.ok); // se guardó, pero en SU tienda ("vieja")
+  assert.equal((await post({ action: 'admin_get_data' })).authError, true);
+});
+
+test('suspender una tienda corta su sesión y la oculta', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const t = (await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).token;
+  const cuentas = (await post({ action: 'sa_list_stores', token: sa })).cuentas;
+  const ana = cuentas.find((x) => x.usuario === 'ana');
+  await post({ action: 'sa_toggle_status', token: sa, idUsuario: ana.idUsuario, estado: 'SUSPENDIDO' });
+  assert.equal((await post({ action: 'admin_get_data', token: t })).authError, true);
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=mi-tienda`)).json()).suspended, true);
+  assert.equal((await post({ action: 'login', usuario: 'ana', password: 'abcd1234' })).ok, false);
+});
+
+test('registro propio con Koko: crea tienda, inicia sesión y frena abusos', async () => {
+  const d1 = await post({ action: 'registro_disponible', slug: 'Dulces Ana', usuario: 'ana' });
+  assert.equal(d1.slug, 'dulces-ana');
+  assert.equal(d1.slugLibre, true);
+  assert.equal(d1.usuarioLibre, false);            // "ana" ya existe (prueba anterior)
+  assert.equal(d1.usuarioSugerido, 'ana-2');
+  const malo = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '12345', usuario: 'dulcesana', password: 'clave-segura' });
+  assert.match(malo.error, /WhatsApp/);
+  const corta = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '987 654 321', usuario: 'dulcesana', password: '123' });
+  assert.match(corta.error, /8 caracteres/);
+  const robot = await post({ action: 'registro_tienda', sitioWeb: 'http://spam', nombreTienda: 'X', slug: 'xx-spam', whatsapp: '987654321', usuario: 'spam1', password: 'clave-segura' });
+  assert.equal(robot.ok, false);
+  const r = await post({ action: 'registro_tienda', nombreTienda: 'Dulces Ana', slug: 'dulces-ana', whatsapp: '987 654 321', usuario: 'DulcesAna', password: 'clave-segura' });
+  assert.equal(r.ok, true);
+  assert.equal(r.user.rol, 'TIENDA');
+  assert.equal(r.user.slug, 'dulces-ana');
+  const datos = await post({ action: 'admin_get_data', token: r.token });
+  assert.equal(datos.ok, true);
+  assert.equal(datos.config.whatsapp, '51987654321');
+  assert.equal((await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).ok, true);
+  // El enlace y el usuario ya no están libres
+  const d2 = await post({ action: 'registro_disponible', slug: 'dulces-ana' });
+  assert.equal(d2.slugLibre, false);
+  assert.equal(d2.slugSugerido, 'dulces-ana-2');
+  assert.match((await post({ action: 'registro_tienda', nombreTienda: 'Otra', slug: 'dulces-ana', whatsapp: '987654321', usuario: 'otra1', password: 'clave-segura' })).error, /enlace/);
+  // Reservados
+  assert.equal((await post({ action: 'registro_disponible', slug: 'admin' })).slugLibre, false);
+  // Máximo 3 tiendas por día desde la misma conexión
+  await post({ action: 'registro_tienda', nombreTienda: 'T2', slug: 'tienda-dos', whatsapp: '987654321', usuario: 'tiendados', password: 'clave-segura' });
+  await post({ action: 'registro_tienda', nombreTienda: 'T3', slug: 'tienda-tres', whatsapp: '987654321', usuario: 'tiendatres', password: 'clave-segura' });
+  assert.match((await post({ action: 'registro_tienda', nombreTienda: 'T4', slug: 'tienda-cuatro', whatsapp: '987654321', usuario: 'tiendacuatro', password: 'clave-segura' })).error, /varias tiendas/);
+});
+
+test('portadas de la plantilla Principal: se guardan limpias', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', bannerUrl: '/uploads/dulces-ana/a.webp',
+    redes: { plantilla: 'principal', portadas: ['/uploads/dulces-ana/b.webp', 'javascript:alert(1)', 'https://x.com/c.webp', '"><img>', 5, '/uploads/x/d.webp', '/uploads/x/e.webp', '/uploads/x/f.webp', '/uploads/x/g.webp'],
+      portada: { titulo: 'Hola'.repeat(40), texto: 'Rico', boton: 'Pedir', extra: 'x' } } });
+  assert.equal(r.ok, true);
+  const pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.deepEqual(pub.config.redes.portadas, ['/uploads/dulces-ana/b.webp', 'https://x.com/c.webp', '/uploads/x/d.webp', '/uploads/x/e.webp', '/uploads/x/f.webp']);
+  assert.equal(pub.config.redes.portada.titulo.length, 60);
+  assert.equal(pub.config.redes.portada.extra, undefined);
+  assert.equal(pub.config.bannerUrl, '/uploads/dulces-ana/a.webp');
+});
+
+test('visitas: cuenta personas por día, ignora robots y solo la ve el super admin', async () => {
+  const visita = (slug, ua) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ action: 'visita', slug }) });
+  const chrome = 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile';
+  await visita('dulces-ana', chrome);
+  await visita('dulces-ana', chrome);                          // misma persona: 2 vistas, 1 visitante
+  await visita('dulces-ana', 'Mozilla/5.0 (iPhone) Safari/605');  // otra persona
+  await visita('dulces-ana', 'WhatsApp/2.23 A');               // vista previa de WhatsApp: no cuenta
+  await visita('no-existe-esta', chrome);                       // tienda inexistente: no se guarda
+  await visita('_portada', chrome);
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  assert.match((await post({ action: 'sa_stats', token: t })).error, /Super Administrador/);
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const r = await post({ action: 'sa_stats', token: sa });
+  assert.equal(r.ok, true);
+  const fila = r.visitas.porTienda.find((f) => f.slug === 'dulces-ana');
+  assert.equal(fila.hoy, 2);
+  assert.equal(fila.vistas_total, 3);
+  assert.equal(r.visitas.porTienda.some((f) => f.slug === 'no-existe-esta'), false);
+  assert.equal(r.visitas.portada.hoy, 1);
+  assert.equal(r.visitas.dias.length, 30);
+  assert.equal(r.visitas.dias[29].visitantes, 2);
+  // Lo que ocupa Cataloko, separado de lo del resto del servidor
+  assert.equal(typeof r.servidor.fotos.enUso, 'number');
+  assert.equal(typeof r.servidor.fotos.eliminadas, 'number');
+  assert.ok(r.servidor.fotos.enUso + r.servidor.fotos.eliminadas + r.servidor.fotos.sinUso <= r.servidor.fotos.bytes);
+  assert.ok(r.servidor.programa > 0);
+  assert.ok(r.servidor.memoria.total > 0 && r.servidor.baseDatos > 0 && r.servidor.disco.total > 0);
+});
+
+test('conectados ahora: cuenta pestañas abiertas y quién está en su panel', async () => {
+  const pulso = (body, ua) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ action: 'pulso', ...body }) });
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  await pulso({ slug: 'dulces-ana', pestana: 'a1' }, 'Mozilla/5.0 Chrome/130');
+  await pulso({ slug: 'dulces-ana', pestana: 'a1' }, 'Mozilla/5.0 Chrome/130');      // la misma pestaña otra vez
+  await pulso({ slug: 'dulces-ana', pestana: 'b2' }, 'Mozilla/5.0 Safari/605');
+  await pulso({ slug: '_portada', pestana: 'c3' }, 'Mozilla/5.0 Firefox/130');
+  await pulso({ slug: '_panel', pestana: 'd4', token: t }, 'Mozilla/5.0 Chrome/130');
+  await pulso({ slug: '_panel', pestana: 'e5', token: 'falso' }, 'Mozilla/5.0 Chrome/130'); // sin sesión válida: cuenta como portada
+  await pulso({ slug: 'dulces-ana', pestana: 'f6' }, 'Googlebot/2.1');                // robot: no cuenta
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const r = await post({ action: 'sa_online', token: sa });
+  assert.equal(r.enLinea.total, 5);
+  assert.equal(r.enLinea.portada, 2);
+  assert.deepEqual(r.enLinea.porTienda, [{ slug: 'dulces-ana', nombre: 'Dulces Ana', n: 2 }]);
+  assert.deepEqual(r.enLinea.enPanel, [{ usuario: 'dulcesana', rol: 'TIENDA', slug: 'dulces-ana' }]);
+  assert.match((await post({ action: 'sa_online', token: t })).error, /Super Administrador/);
+});
+
+test('límites por tienda: productos y espacio; solo el super admin los cambia', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  assert.match((await post({ action: 'sa_set_limits', token: t, slug: 'dulces-ana', limiteMb: 999, limiteProductos: 999 })).error, /Super Administrador/);
+  const datos = await post({ action: 'admin_get_data', token: t });
+  assert.equal(datos.uso.limiteMb, 100);
+  assert.equal(datos.uso.limiteProductos, 100);
+  // Límite de productos = los que ya tiene: no deja crear otro, pero sí editar
+  const primero = await post({ action: 'admin_save_product', token: t, nombre: 'Primero', precio: 1 });
+  assert.equal(primero.ok, true);
+  assert.equal(primero.uso.productos, datos.productos.length + 1);
+  const n = datos.productos.length + 1;
+  assert.equal((await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 1, limiteProductos: n })).ok, true);
+  const nuevo = await post({ action: 'admin_save_product', token: t, nombre: 'Uno más', precio: 1 });
+  assert.equal(nuevo.ok, false);
+  assert.equal(nuevo.limite, 'productos');
+  assert.match(nuevo.error, /WhatsApp/);
+  assert.equal((await post({ action: 'admin_save_product', token: t, idProd: primero.id, nombre: 'Editado', precio: 2 })).ok, true);
+  // Límite de espacio: 1 MB; una foto grande no entra
+  const sharp = (await import('sharp')).default;
+  const big = await sharp({ create: { width: 3000, height: 3000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 60 } } }).jpeg({ quality: 95 }).toBuffer();
+  const up = await post({ action: 'admin_upload_image', token: t, base64: 'data:image/jpeg;base64,' + big.toString('base64'), prefix: 'prod' });
+  assert.equal(up.ok, false);
+  assert.equal(up.limite, 'espacio');
+  // Uso por tienda para el super admin
+  const u = await post({ action: 'sa_usage', token: sa });
+  assert.equal(u.uso['dulces-ana'].limiteMb, 1);
+  assert.equal((await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 0, limiteProductos: 5 })).ok, false);
+  await post({ action: 'sa_set_limits', token: sa, slug: 'dulces-ana', limiteMb: 100, limiteProductos: 100 });
+  assert.equal((await post({ action: 'admin_save_product', token: t, nombre: 'Ya puedo', precio: 1 })).ok, true);
+});
+
+test('seguridad: claves cortas, acciones raras del super admin y dirección del sitio', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  // Claves de menos de 8 caracteres: no
+  assert.match((await post({ action: 'sa_create_store', token: sa, slug: 'corta', nombreTienda: 'Corta', usuario: 'corta1', password: '1234', whatsapp: '987654321' })).error, /8 caracteres/);
+  assert.match((await post({ action: 'sa_update_password', token: sa, idUsuario: 'USR-1', nuevaPassword: '12345' })).error, /8 caracteres/);
+  // Nombres de propiedades internas de JavaScript no se ejecutan como acciones
+  for (const a of ['sa___proto__', 'sa_constructor', 'sa_toString', 'sa_hasOwnProperty']) {
+    assert.match((await post({ action: a, token: sa })).error, /desconocida/);
+  }
+  // Una tienda no puede actuar sobre otra aunque envíe su slug
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const ajeno = await post({ action: 'admin_save_config', token: t, slug: 'mi-tienda', nombre: 'HACK' });
+  assert.equal(ajeno.ok, true); // se guarda… pero en SU tienda, nunca en la ajena
+  assert.notEqual((await db.query("SELECT nombre FROM tiendas WHERE slug = 'mi-tienda'")).rows[0].nombre, 'HACK');
+  assert.equal((await db.query("SELECT nombre FROM tiendas WHERE slug = 'dulces-ana'")).rows[0].nombre, 'HACK');
+  // Usuario inexistente y clave mala: mismo mensaje
+  const a = await post({ action: 'login', usuario: 'no-existe-nadie', password: 'x' });
+  const b = await post({ action: 'login', usuario: 'dulcesana', password: 'mala-clave' });
+  assert.equal(a.error, b.error);
+  // Dirección del sitio: un Host malicioso no se copia en la vista previa
+  const html = await (await fetch(`${B}/dulces-ana`, { headers: { host: 'evil.com"><script>x</script>' } })).text();
+  assert.equal(html.includes('<script>x</script>'), false);
+  assert.equal(html.includes('evil.com"'), false);
+});
+
+test('ocultar una tienda de la portada: sigue abriendo por su enlace', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const enVitrina = async () => (await (await fetch(`${B}/api/vitrina`)).json()).tiendas.some((t) => t.config.slug === 'dulces-ana');
+  assert.equal(await enVitrina(), true);
+  assert.equal((await post({ action: 'sa_set_vitrina', token: sa, slug: 'dulces-ana', visible: false })).ok, true);
+  assert.equal(await enVitrina(), false);
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json()).ok, true);
+  const lista = await post({ action: 'sa_list_stores', token: sa });
+  assert.equal(lista.cuentas.find((c) => c.slug === 'dulces-ana').enVitrina, false);
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  assert.match((await post({ action: 'sa_set_vitrina', token: t, slug: 'dulces-ana', visible: true })).error, /Super Administrador/);
+  await post({ action: 'sa_set_vitrina', token: sa, slug: 'dulces-ana', visible: true });
+  // Créditos de fotos: texto plano
+  await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { creditos: 'Fotos: <b>Ana</b> / CC BY 4.0' } });
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json()).config.redes.creditos, 'Fotos: bAna/b / CC BY 4.0');
+});
+
+test('cambiar la URL de una tienda: datos, fotos, sesión y enlace viejo', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  await post({ action: 'sa_create_store', token: sa, slug: 'url-vieja', nombreTienda: 'Url Vieja', usuario: 'urlvieja', password: 'clave-segura', whatsapp: '987654321' });
+  const t = (await post({ action: 'login', usuario: 'urlvieja', password: 'clave-segura' })).token;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'prod' });
+  await post({ action: 'admin_save_product', token: t, nombre: 'Gorra', precio: 20, imagenes: [up.url] });
+  await post({ action: 'admin_save_config', token: t, nombre: 'Url Vieja', logoUrl: up.url, redes: { figura: up.url } });
+  // Solo el super admin; no se puede usar una URL ocupada ni reservada
+  assert.match((await post({ action: 'sa_change_slug', token: t, slug: 'url-vieja', nuevoSlug: 'otra' })).error, /Super Administrador/);
+  assert.match((await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'mi-tienda' })).error, /Ya existe/);
+  assert.match((await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'admin' })).error, /reservada/);
+  const r = await post({ action: 'sa_change_slug', token: sa, slug: 'url-vieja', nuevoSlug: 'Url Nueva' });
+  assert.equal(r.slug, 'url-nueva');
+  const pub = await (await fetch(`${B}/api/tienda?slug=url-nueva`)).json();
+  const foto = up.url.replace('/url-vieja/', '/url-nueva/');
+  assert.equal(pub.productos[0].imagenes[0], foto);
+  assert.equal(pub.config.logoUrl, foto);
+  assert.equal(pub.config.redes.figura, foto);
+  assert.ok(fs.existsSync(path.join(process.env.UPLOADS_DIR, 'url-nueva', path.basename(foto))));
+  // La dueña sigue con su sesión y ve su tienda en la nueva URL
+  assert.equal((await post({ action: 'admin_get_data', token: t })).config.slug, 'url-nueva');
+  // El enlace viejo lleva a la nueva dirección
+  assert.equal((await (await fetch(`${B}/api/tienda?slug=url-vieja`)).json()).movedTo, 'url-nueva');
+  const res = await fetch(`${B}/url-vieja?x=1`, { redirect: 'manual' });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), '/url-nueva?x=1');
+});
+
+test('Google: robots.txt, sitemap, 404 reales, panel fuera del índice y datos estructurados', async () => {
+  const robots = await fetch(`${B}/robots.txt`);
+  assert.match(robots.headers.get('content-type'), /text\/plain/);
+  assert.match(await robots.text(), /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);
+  const sm = await (await fetch(`${B}/sitemap.xml`)).text();
+  assert.match(sm, /<loc>http:\/\/127\.0\.0\.1:\d+\/mi-tienda<\/loc>|<loc>http:\/\/127\.0\.0\.1:\d+\/url-nueva<\/loc>/);
+  assert.doesNotMatch(sm, /\/url-vieja/);
+  const no = await fetch(`${B}/tienda-que-no-existe`);
+  assert.equal(no.status, 404);
+  assert.match(await no.text(), /<meta name="robots" content="noindex">/);
+  assert.equal((await fetch(`${B}/algo/raro`)).status, 404);
+  const admin = await fetch(`${B}/admin`);
+  assert.equal(admin.status, 200);
+  assert.equal(admin.headers.get('x-robots-tag'), 'noindex');
+  const html = await (await fetch(`${B}/url-nueva`)).text();
+  assert.doesNotMatch(html, /noindex/);
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">(.+?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.equal(ld[0]['@type'], 'Store');
+  assert.equal(ld[1].itemListElement[0].item.name, 'Gorra');
+  assert.equal(ld[1].itemListElement[0].item.offers.price, '20.00');
+  assert.match(html, /<article><a href="\/url-nueva\?producto=[^"]+"><h3>Gorra<\/h3><\/a><p>S\/ 20\.00<\/p>/);
+  // Un texto de la tienda no puede romper la etiqueta <script>
+  const t = (await post({ action: 'login', usuario: 'urlvieja', password: 'clave-segura' })).token;
+  await post({ action: 'admin_save_config', token: t, nombre: 'Url Nueva', slogan: '</script><script>alert(1)</script>' });
+  const html2 = await (await fetch(`${B}/url-nueva`)).text();
+  assert.doesNotMatch(html2, /<script>alert/);
+});
+
+test('cada plantilla guarda su propia imagen sin fondo', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  await post({ action: 'sa_create_store', token: sa, slug: 'figuras', nombreTienda: 'Figuras', usuario: 'figuras', password: 'clave-segura', whatsapp: '987654321' });
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await post({ action: 'admin_upload_image', token: t, base64: png, prefix: 'figura' });
+  const r = await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'grano', figuras: { grano: up.url, arco: 'javascript:alert(1)', otra: up.url } } });
+  assert.ok(r.ok);
+  const redes = (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config.redes;
+  assert.deepEqual(redes.figuras, { grano: up.url }); // solo plantillas conocidas y direcciones válidas
+  // La foto cuenta como usada (no se mueve a eliminadas)
+  assert.equal((await post({ action: 'admin_get_data', token: t })).uso.fotos, 1);
+});
+
+test('la imagen sin fondo se recorta: sin borde transparente', async () => {
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const sharp = (await import('sharp')).default;
+  // Un cuadrado rojo de 100 px en el centro de un lienzo transparente de 600 px
+  const rojo = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#ff0000' } }).png().toBuffer();
+  const png = await sharp({ create: { width: 600, height: 600, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: rojo, left: 250, top: 250 }]).png().toBuffer();
+  const up = await post({ action: 'admin_upload_image', token: t, base64: 'data:image/png;base64,' + png.toString('base64'), prefix: 'figura' });
+  assert.ok(up.ok, up.error);
+  const meta = await sharp(path.join(process.env.UPLOADS_DIR, 'figuras', path.basename(up.url))).metadata();
+  assert.equal(meta.width, 100);
+  assert.equal(meta.height, 100);
+});
+
+test('colores propios de cada plantilla: solo plantillas conocidas y colores válidos', async () => {
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const r = await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'atelier', tplColores: {
+    atelier: { fondo: '#AABBCC', oscuro: 'red', 'mal-clave': '#000000' }, inventada: { fondo: '#000000' }, grano: 'x', foco: { verde: '#123456' }
+  } } });
+  assert.ok(r.ok);
+  const redes = (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config.redes;
+  assert.deepEqual(redes.tplColores, { atelier: { fondo: '#aabbcc' }, foco: { verde: '#123456' } });
+});

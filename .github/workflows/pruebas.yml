@@ -1,0 +1,40 @@
+# Pruebas del backend con PostgreSQL en cada cambio.
+# El servidor solo publica un cambio cuando esta prueba ("Pruebas del backend") sale bien
+# (lo revisa solo cada 2 minutos: deploy/auto-update.sh). No hace falta ningún secreto.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+# Solo lectura del código: las pruebas no necesitan escribir nada en el repositorio
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Pruebas del backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cataloko
+          POSTGRES_PASSWORD: prueba
+          POSTGRES_DB: cataloko_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cataloko" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://cataloko:prueba@localhost:5432/cataloko_test

@@ -3,13 +3,25 @@
   "private": true,
   "description": "Cataloko: catálogos online multi-tienda (Cloudflare Pages + Google Apps Script)",
   "scripts": {
-    "build": "npm run build:css && npm run build:vendor",
+    "build": "npm run build:css && npm run build:fonts && npm run build:vendor",
     "build:css": "tailwindcss -i ./src/styles.css -o ./assets/app.css --minify",
+    "build:fonts": "node scripts/gen-fonts.js",
     "build:vendor": "node scripts/gen-icons.js && esbuild src/icons.js --bundle --minify --format=iife --outfile=assets/vendor/icons.js",
     "dev:css": "tailwindcss -i ./src/styles.css -o ./assets/app.css --watch"
   },
   "devDependencies": {
-    "@google/clasp": "3.4.1",
+    "@fontsource/bodoni-moda": "^5.3.0",
+    "@fontsource/cormorant": "^5.3.0",
+    "@fontsource/eb-garamond": "^5.3.0",
+    "@fontsource/fraunces": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jost": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/pt-sans": "^5.3.0",
+    "@fontsource/roboto-slab": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@fontsource/space-mono": "^5.3.0",
     "esbuild": "0.28.2",
     "lucide": "1.76.0",
     "tailwindcss": "3.4.19"

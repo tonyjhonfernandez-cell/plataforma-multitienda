@@ -2,7 +2,7 @@
 const themed = (v) => `rgb(var(--${v}) / <alpha-value>)`;
 
 module.exports = {
-  content: ['./index.html', './assets/app.js', './assets/plantillas.js'],
+  content: ['./index.html', './assets/app.js', './assets/plantillas.js', './assets/koko.js'],
   theme: {
     extend: {
       fontFamily: {

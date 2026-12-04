@@ -14,11 +14,7 @@
   <link rel="apple-touch-icon" href="/assets/brand/logo-180.png">
   <meta property="og:image" content="/assets/brand/logo-512.png">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://lh3.googleusercontent.com">
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
 
   <link rel="stylesheet" href="/assets/app.css">
   <link rel="stylesheet" href="/assets/plantillas.css">
@@ -44,7 +40,17 @@
     <header id="storeHeader" class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-lg">
       <div class="mx-auto max-w-6xl px-4 sm:px-6">
         <div class="flex h-16 items-center justify-between gap-3">
-          <a href="#" onclick="scrollToTop(event)" id="navBrandContainer" class="flex min-w-0 items-center gap-2.5" aria-label="Inicio"></a>
+          <div class="flex min-w-0 items-center gap-4">
+            <a href="#" onclick="scrollToTop(event)" id="navBrandContainer" class="flex min-w-0 items-center gap-2.5" aria-label="Inicio"></a>
+            <p id="homeTagline" class="is-hidden hidden border-l border-slate-200 pl-4 text-[13px] font-medium leading-tight text-slate-600 xl:block">Catálogos de<br>emprendedoras del Perú</p>
+          </div>
+
+          <nav id="homeNav" class="is-hidden mx-auto hidden items-center gap-1 text-[15px] font-semibold text-slate-700 lg:flex" aria-label="Secciones">
+            <a href="#" onclick="scrollToTop(event)" class="rounded-full bg-rose-50 px-4 py-2 text-[#E3263B]">Inicio</a>
+            <a href="#vitrina" class="rounded-full px-4 py-2 hover:bg-slate-100">Tiendas</a>
+            <a href="#como-funciona" class="rounded-full px-4 py-2 hover:bg-slate-100">Cómo funciona</a>
+            <a href="#crear-tienda" class="rounded-full px-4 py-2 hover:bg-slate-100">Contacto</a>
+          </nav>
 
           <div id="searchDesktopWrap" class="mx-4 hidden max-w-md flex-1 md:block">
             <label class="relative block">
@@ -55,13 +61,17 @@
           </div>
 
           <div id="headerHomeActions" class="is-hidden flex shrink-0 items-center gap-2">
-            <button onclick="openLoginModal()" class="btn-soft hidden h-10 rounded-full px-4 text-sm sm:inline-flex">Ingresar</button>
-            <a href="#crear-tienda" class="btn h-10 rounded-full bg-[#F2513F] px-4 text-sm text-white hover:brightness-110">Crear mi tienda</a>
+            <button onclick="openLoginModal()" class="btn-soft h-10 rounded-full px-3 text-sm sm:px-4"><i data-lucide="user" class="h-4 w-4"></i>Ingresar</button>
+            <a href="#crear-tienda" onclick="if (window.kokoOpen) { event.preventDefault(); kokoOpen(); }" class="btn h-10 rounded-full bg-[#E3263B] px-3 text-sm text-white shadow-[0_8px_20px_-8px_rgb(227_38_59/.7)] hover:bg-[#C91F32] sm:px-4"><i data-lucide="store" class="hidden h-4 w-4 sm:block"></i><span class="sm:hidden">Crear tienda</span><span class="hidden sm:inline">Crear mi tienda</span></a>
           </div>
 
           <button id="headerPanelBtn" onclick="goToPanel()" class="is-hidden btn-soft h-10 shrink-0 rounded-full px-3 text-sm" title="Volver a mi panel">
             <i data-lucide="layout-dashboard" class="h-4 w-4"></i><span class="hidden sm:inline">Mi panel</span>
           </button>
+
+          <a id="headerWaBtn" href="#" target="_blank" rel="noopener" class="is-hidden btn h-10 shrink-0 rounded-full px-3 text-sm" aria-label="Escríbenos por WhatsApp">
+            <i data-lucide="message-circle" class="h-5 w-5"></i><span class="hidden sm:inline">Escríbenos</span>
+          </a>
 
           <button id="headerCartBtn" onclick="openCartDrawer()" class="btn-primary relative h-10 shrink-0 rounded-full px-4 text-sm" aria-label="Ver mi pedido">
             <span>Mi pedido</span>
@@ -130,7 +140,7 @@
   <!-- ==================== INTRANET DE TIENDA ==================== -->
   <div id="storeAdminMode" class="is-hidden flex min-h-screen flex-1 flex-col bg-slate-50">
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div class="mx-auto flex h-16 max-w-6xl xl:max-w-none xl:px-8 items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="h-9 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
           <div class="min-w-0">
@@ -152,7 +162,8 @@
       </div>
     </header>
 
-    <div class="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-6 sm:px-6">
+    <div class="panel-split w-full flex-1">
+    <div class="panel-main w-full min-w-0 px-4 pb-32 pt-6 sm:px-6">
       <!-- Resumen: enlace + cifras -->
       <section class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <div id="adminShareCard" class="card flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
@@ -167,6 +178,7 @@
           </div>
         </div>
         <dl id="adminStats" class="grid grid-cols-3 gap-3"></dl>
+        <div id="adminUsage"></div>
       </section>
 
       <!-- Pestañas -->
@@ -249,7 +261,7 @@
               </div>
               <button type="button" onclick="previewTpl()" class="btn-soft h-9 px-3 text-xs"><i data-lucide="external-link" class="h-4 w-4"></i> Probar sin guardar</button>
             </div>
-            <div id="cfgTplOptions" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"></div>
+            <div id="cfgTplOptions" class="grid grid-cols-2 gap-3 sm:grid-cols-3"></div>
             <div id="cfgTplMore"></div>
             <div id="cfgTplVariants"></div>
           </div>
@@ -270,13 +282,29 @@
                   </div>
                 </div>
               </div>
-              <div class="flex items-center gap-4">
-                <div id="cfgBannerPreviewBox" class="flex h-20 w-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"></div>
-                <div class="min-w-0 flex-1 space-y-2">
-                  <p class="text-sm font-semibold text-slate-900">Portada</p>
-                  <div class="flex flex-wrap gap-2">
-                    <label class="btn-soft h-9 cursor-pointer px-3 text-xs"><i data-lucide="upload" class="h-4 w-4"></i> Subir portada<input type="file" accept="image/*" onchange="uploadBrandAsset(event, 'banner')" class="hidden"></label>
-                    <button type="button" onclick="clearBrandAsset('banner')" class="btn h-9 px-3 text-xs text-rose-600 hover:bg-rose-50">Quitar</button>
+              <div class="space-y-3 border-t border-slate-100 pt-4">
+                <div>
+                  <p class="text-sm font-semibold text-slate-900">Fotos de portada <span class="font-normal text-slate-500">(hasta 6)</span></p>
+                  <p class="text-xs text-slate-500">Se muestran una tras otra. La primera es la principal (también sale al compartir tu tienda).</p>
+                </div>
+                <div id="cfgCoversBox" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="block"><span class="label">Título de la portada</span><input id="cfgCoverTitle" maxlength="60" class="input" placeholder="Si lo dejas vacío, va el nombre"></label>
+                  <label class="block"><span class="label">Texto del botón</span><input id="cfgCoverBtn" maxlength="24" class="input" placeholder="Comprar ahora"></label>
+                  <label class="block sm:col-span-2"><span class="label">Texto de la portada</span><input id="cfgCoverText" maxlength="140" class="input" placeholder="Si lo dejas vacío, va tu frase (slogan)"></label>
+                </div>
+                <p class="text-xs text-slate-500">Las fotos y los textos de portada se ven en la plantilla <b>Principal</b>. Las demás plantillas usan la primera foto.</p>
+                <div class="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
+                  <div id="cfgFigPreview" style="background:linear-gradient(#fbe9dc,#ecc7ad)" class="grid h-28 w-20 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200"></div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm font-semibold text-slate-900">Imagen sin fondo de la portada <span class="font-normal text-slate-500">(plantillas Arco, Órbita y Grano)</span></p>
+                    <p class="mt-0.5 text-xs text-slate-500">Una persona o producto <b>sin fondo</b> (PNG o WebP transparente). En Arco va dentro del arco, en Órbita al lado de tu nombre y en Grano sobre el medio círculo (ahí luce tu empaque sin fondo). Si no subes una, va la de ejemplo.</p>
+                    <p id="cfgFigFor" class="mt-1 text-xs font-medium text-slate-700"></p>
+                    <div id="cfgFigActions" class="mt-2 flex flex-wrap gap-2">
+                      <label class="btn-soft h-9 cursor-pointer px-3 text-xs"><i data-lucide="upload" class="h-4 w-4"></i> <span id="cfgFigBtnLabel">Subir figura</span><input type="file" accept="image/png,image/webp" onchange="uploadFigura(event)" class="hidden"></label>
+                      <button type="button" id="cfgFigRemove" onclick="removeFigura()" class="is-hidden rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50">Quitar</button>
+                    </div>
+                    <label id="cfgFigBeansRow" class="is-hidden mt-2 flex items-center gap-2 text-xs text-slate-600"><input id="cfgFigBeans" type="checkbox" class="h-4 w-4 rounded border-slate-300"> Poner granos de café delante de tu imagen</label>
                   </div>
                 </div>
               </div>
@@ -297,6 +325,8 @@
                 <h3 class="font-bold text-slate-900">Colores</h3>
                 <p class="text-xs text-slate-500">Se usan en botones, etiquetas y portadas.</p>
               </div>
+              <div id="cfgTplColors" class="is-hidden"></div>
+              <p id="cfgColorsGeneral" class="is-hidden text-xs font-semibold text-slate-700">Colores de los botones del pedido</p>
               <div id="palettePresets" class="flex flex-wrap gap-2"></div>
               <div class="grid grid-cols-3 gap-3">
                 <label class="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -366,6 +396,10 @@
             <div>
               <label for="cfgSocialTt" class="label">TikTok</label>
               <input id="cfgSocialTt" type="text" inputmode="url" autocapitalize="none" placeholder="@mitienda o tiktok.com/@mitienda" class="input">
+            </div>
+            <div>
+              <label for="cfgCredits" class="label">Créditos de las fotos <span class="font-normal text-slate-500">(opcional)</span></label>
+              <textarea id="cfgCredits" rows="2" maxlength="600" placeholder="Si usas fotos de otros autores, escribe aquí quién las tomó y su licencia" class="input"></textarea>
             </div>
           </div>
 
@@ -498,14 +532,35 @@
           </div>
         </div>
 
-        <div id="cfgSaveBar" class="is-hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-safe pt-3 backdrop-blur">
+        <div id="cfgSaveBar" class="pv-savebar is-hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-safe pt-3 backdrop-blur">
           <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
-            <p class="hidden text-xs text-slate-500 sm:block">Tus clientes verán los cambios al guardar.</p>
+            <p class="hidden text-xs text-slate-500 sm:block">Los cambios ya se ven en la vista en vivo. Tus clientes los verán al guardar.</p>
             <button type="submit" class="btn-primary w-full px-6 py-3 text-sm sm:w-auto"><i data-lucide="save" class="h-4 w-4"></i> Guardar cambios</button>
           </div>
         </div>
       </form>
     </div>
+
+    <!-- Vista en vivo: la tienda con los cambios sin guardar (a la derecha en PC, a pantalla completa en celular) -->
+    <aside id="panelPreview" class="panel-preview" aria-label="Vista en vivo de tu tienda">
+      <div class="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-1.5 text-sm font-bold text-slate-900"><span class="pv-dot" aria-hidden="true"></span> Vista en vivo</p>
+          <p class="truncate text-[11px] text-slate-500">Así se ve tu tienda con tus cambios, aunque no los guardes todavía.</p>
+        </div>
+        <div class="flex shrink-0 rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Tamaño de la vista">
+          <button type="button" data-pv="cel" aria-pressed="true" onclick="setPreviewMode('cel')" class="pv-mode" title="Como en celular"><i data-lucide="smartphone" class="h-4 w-4"></i><span class="sr-only">Celular</span></button>
+          <button type="button" data-pv="pc" aria-pressed="false" onclick="setPreviewMode('pc')" class="pv-mode" title="Como en computadora"><i data-lucide="monitor" class="h-4 w-4"></i><span class="sr-only">Computadora</span></button>
+        </div>
+        <button type="button" onclick="loadPanelPreview(true)" class="pv-mode" title="Recargar la vista"><i data-lucide="rotate-cw" class="h-4 w-4"></i><span class="sr-only">Recargar</span></button>
+        <button type="button" onclick="togglePreview(false)" class="pv-close btn h-9 bg-slate-900 px-3 text-xs text-white">Cerrar</button>
+      </div>
+      <div id="panelPreviewStage" class="pv-stage">
+        <iframe id="panelPreviewFrame" title="Vista en vivo de tu tienda" tabindex="-1"></iframe>
+      </div>
+    </aside>
+    </div>
+    <button type="button" id="panelPreviewOpen" onclick="togglePreview(true)" class="pv-fab btn-primary h-11 px-4 text-sm shadow-lg"><i data-lucide="eye" class="h-4 w-4"></i> Ver en vivo</button>
   </div>
 
   <!-- ==================== SUPER ADMINISTRADOR ==================== -->
@@ -516,7 +571,7 @@
           <img src="/assets/brand/logo-256.webp" alt="Cataloko" class="h-9 w-9 rounded-full bg-white">
           <div>
             <h1 class="text-sm font-bold leading-tight sm:text-base">Super Administrador</h1>
-            <p class="text-[11px] text-slate-400">Tiendas, usuarios y contraseñas</p>
+            <p class="text-[11px] text-slate-400">Tablero, tiendas y usuarios</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -527,8 +582,21 @@
     </header>
 
     <div class="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
-      <!-- Cifras -->
-      <dl id="saStats" class="grid grid-cols-3 gap-3"></dl>
+      <!-- Pestañas -->
+      <div class="flex gap-1 rounded-2xl bg-slate-200/70 p-1 sm:inline-flex" role="tablist" aria-label="Secciones del panel">
+        <button type="button" id="saTabBtnDash" role="tab" aria-controls="saPaneDash" onclick="switchSaTab('dash')" class="tab flex-1 sm:flex-none"><i data-lucide="bar-chart-3" class="h-4 w-4"></i><span>Tablero</span></button>
+        <button type="button" id="saTabBtnUsers" role="tab" aria-controls="saPaneUsers" onclick="switchSaTab('users')" class="tab flex-1 sm:flex-none"><i data-lucide="users" class="h-4 w-4"></i><span>Tiendas y usuarios</span></button>
+      </div>
+
+      <!-- ===== Pestaña: Tablero ===== -->
+      <div id="saPaneDash" role="tabpanel" aria-labelledby="saTabBtnDash" class="space-y-5">
+        <section id="saOnline" aria-label="Conectados ahora" aria-live="polite"></section>
+        <dl id="saStats" class="grid grid-cols-3 gap-3"></dl>
+        <section id="saDash" class="space-y-5" aria-label="Visitas y servidor"></section>
+      </div>
+
+      <!-- ===== Pestaña: Tiendas y usuarios ===== -->
+      <div id="saPaneUsers" role="tabpanel" aria-labelledby="saTabBtnUsers" class="is-hidden space-y-5">
 
       <!-- Herramientas -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -559,7 +627,7 @@
           <div><label for="saSlugInput" class="label">Enlace (slug) *</label><input id="saSlugInput" type="text" required placeholder="perfumes-ana" class="input font-mono"></div>
           <div><label for="saStoreNameInput" class="label">Nombre de tienda *</label><input id="saStoreNameInput" type="text" required placeholder="Perfumes Ana" class="input"></div>
           <div><label for="saUserInput" class="label">Usuario *</label><input id="saUserInput" type="text" required placeholder="ana" autocomplete="off" class="input"></div>
-          <div><label for="saPassInput" class="label">Contraseña *</label><input id="saPassInput" type="password" required minlength="4" placeholder="Mín. 4 caracteres" autocomplete="new-password" class="input"></div>
+          <div><label for="saPassInput" class="label">Contraseña *</label><input id="saPassInput" type="password" required minlength="8" placeholder="Mín. 8 caracteres" autocomplete="new-password" class="input"></div>
           <div>
             <label for="saWhatsappInput" class="label">WhatsApp</label>
             <div class="flex gap-2">
@@ -575,6 +643,7 @@
 
       <!-- Tu cuenta -->
       <div id="saOwnAccount" class="card flex flex-wrap items-center justify-between gap-3 p-4"></div>
+      </div>
     </div>
   </div>
 
@@ -718,7 +787,7 @@
       <p id="passwordModalUserLabel" class="mt-0.5 text-xs text-slate-500"></p>
       <form onsubmit="handleUpdatePasswordSubmit(event)" class="mt-4 space-y-3">
         <input type="hidden" id="passwordTargetUserId">
-        <div><label for="newPasswordInput" class="label">Nueva contraseña (mín. 4 caracteres)</label><input id="newPasswordInput" type="password" required minlength="4" autocomplete="new-password" class="input"></div>
+        <div><label for="newPasswordInput" class="label">Nueva contraseña (mín. 8 caracteres)</label><input id="newPasswordInput" type="password" required minlength="8" autocomplete="new-password" class="input"></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closePasswordModal()" class="btn-soft px-4 py-2 text-xs">Cancelar</button>
           <button type="submit" class="btn-dark px-4 py-2 text-xs">Actualizar</button>
@@ -743,5 +812,6 @@
   <script src="/assets/config.js"></script>
   <script src="/assets/plantillas.js"></script>
   <script src="/assets/app.js"></script>
+  <script src="/assets/koko.js"></script>
 </body>
 </html>
