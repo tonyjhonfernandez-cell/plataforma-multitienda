@@ -42,6 +42,17 @@ ids de las plantillas (las tiendas guardadas los usan).
   GitHub al hacer push. Si fallan, el servidor no publica y la web sigue como estaba.
 - Si cambias el servidor, agrega o ajusta una prueba en `server/test/api.test.js`.
 
+## Material creado por Antigravity (imágenes, ideas, borradores)
+
+Todo lo que generes para que luego lo revise Claude va en **`material/<tema>/`**
+(ejemplo: `material/orbita/`), nunca en `assets/`, `server/` ni otra carpeta.
+
+- Dentro de cada tema, un `LEEME.md` que liste cada archivo: nombre, qué es y para qué sirve.
+- Imágenes: WebP o PNG (PNG solo si lleva fondo transparente), máximo ~600 KB cada una,
+  nombres en minúsculas, sin espacios ni tildes (`producto-1-caramelo.webp`).
+- No modifiques ningún otro archivo del proyecto en ese commit.
+- Commit en español: `Antigravity: <tema> — <qué agregaste>`, y push a `migracion-oracle`.
+
 ## Reglas
 
 1. **Seguridad**: nunca escribas contraseñas, claves de API ni tokens en el código ni en los commits.
