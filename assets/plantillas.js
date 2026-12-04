@@ -15,6 +15,7 @@ const PLANTILLAS = [
   { id: 'arco', name: 'Arco', desc: 'Portada con tu nombre en grande y una figura en un arco', font: 'Cormorant' },
   { id: 'grano', name: 'Grano', desc: 'Para café y productos en empaque: cápsula verde, arco con zigzag y granos', font: 'Roboto Slab' },
   { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
+  { id: 'foco', name: 'Foco', desc: 'Para pocos productos: el que eliges se pone verde y más grande', font: 'Plus Jakarta Sans' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
     variantes: [
@@ -187,6 +188,9 @@ function applyPlantilla(cfg) {
   } else if (tpl.id === 'grano') {
     bg = '#EFEDE8';
     bd.style.cssText = "background:#EFEDE8 url('/assets/img/grano-papel.webp') repeat";
+  } else if (tpl.id === 'foco') {
+    bg = '#D5EAE1';
+    bd.style.cssText = 'background:#D5EAE1';
   } else if (tpl.id === 'orbita') {
     bg = '#F7F3EB';
     bd.style.cssText = 'background:#F7F3EB';
@@ -218,11 +222,12 @@ function clearPlantilla() {
   document.body.style.backgroundColor = '';
   document.body.style.removeProperty('--neon');
   document.body.style.removeProperty('--neon-hex');
-  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav', 'orNav', 'grNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav', 'orNav', 'grNav', 'fcNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
   atStop();
   acStop();
   orStop();
   grStop();
+  fcStop();
   document.body.style.removeProperty('--or-gold');
   clearTplColors();
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
@@ -2160,6 +2165,145 @@ const TplGrano = {
   }
 };
 
+/* ==================== FOCO ====================
+   Para tiendas con pocos productos, en una sola pantalla: un tablero blanco sobre fondo menta,
+   el nombre en grande a la derecha y una fila de tarjetas. La elegida se pone verde y más grande,
+   con su descripción, precio y "Agregar al pedido". No hay más secciones abajo. */
+let fcActive = '';
+let fcKeys = null;
+
+function fcStop() {
+  if (fcKeys) document.removeEventListener('keydown', fcKeys);
+  fcKeys = null;
+}
+
+/** Lleva la tarjeta elegida al centro de la fila. */
+function fcCenter(smooth = true) {
+  const track = $('fcTrack');
+  const el = track && track.querySelector('.fc-card.is-on');
+  if (!el) return;
+  const left = el.offsetLeft - (track.clientWidth - el.offsetWidth) / 2;
+  track.scrollTo({ left: Math.max(0, left), behavior: smooth && !atReduced() ? 'smooth' : 'auto' });
+}
+
+function fcGo(id) {
+  if (!id || id === fcActive) return;
+  fcActive = id;
+  TplFoco.products();
+  setTimeout(() => fcCenter(true), 60);
+}
+
+function fcMove(d) {
+  const list = tplFilteredProducts();
+  if (list.length < 2) return;
+  const i = Math.max(0, list.findIndex((p) => p.id === fcActive));
+  fcGo(list[(i + d + list.length) % list.length].id);
+}
+
+const FC_PREV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const FC_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const TplFoco = {
+  hero(cfg) {
+    const p = (cfg.redes && cfg.redes.portada) || {};
+    const title = String(p.titulo || '').trim() || cfg.nombre;
+    const intro = String(p.texto || '').trim() || cfg.slogan || '';
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const count = (storeData.productos || []).length;
+    const place = locationLabel(cfg);
+    $('heroContainer').innerHTML = `
+      <section id="fcHero" class="fc-board" aria-label="${esc(cfg.nombre)}">
+        <span class="fc-circle" aria-hidden="true"></span>
+        <div class="fc-top">
+          <div class="fc-side">
+            <p class="fc-kicker">${count} producto${count === 1 ? '' : 's'}${place ? ` · ${esc(place)}` : ''}</p>
+            <div id="fcCats" class="fc-cats" role="group" aria-label="Categorías"></div>
+          </div>
+          <div class="fc-head">
+            <h1 class="fc-name">${esc(title)}</h1>
+            ${intro ? `<p class="fc-intro">${esc(intro)}</p>` : ''}
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="fc-link">Escríbenos por WhatsApp</a>` : ''}
+          </div>
+        </div>
+        <div id="fcTrack" class="fc-track" role="list" aria-label="Productos"></div>
+      </section>`;
+    fcStop();
+    fcKeys = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); fcMove(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); fcMove(-1); }
+    };
+    document.addEventListener('keydown', fcKeys);
+    this.nav(cfg);
+  },
+  nav(cfg) {
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const nav = document.createElement('nav');
+    nav.id = 'fcNav';
+    nav.className = 'fc-nav';
+    nav.setAttribute('aria-label', 'Secciones');
+    nav.innerHTML = `<a href="#fcHero" class="is-on">Productos</a>${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener">Contacto</a>` : ''}`;
+    $('navBrandContainer').after(nav);
+  },
+  categories() {
+    show('categorySection', false);
+    const box = $('fcCats');
+    if (!box) return;
+    const items = tplCategoryItems();
+    box.innerHTML = items.map((c) => `<button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="fc-cat">${esc(c.name)}</button>`).join('');
+  },
+  products() {
+    const track = $('fcTrack');
+    if (!track) return;
+    const list = tplFilteredProducts();
+    // Al inicio la elegida va al medio, para que se vean tarjetas a ambos lados (como en una vitrina)
+    if (!list.some((p) => p.id === fcActive)) fcActive = (list[Math.floor((list.length - 1) / 2)] || {}).id || '';
+    const many = list.length > 1;
+    track.innerHTML = list.length ? list.map((p, i) => {
+      const on = p.id === fcActive;
+      const name = esc(prodName(p));
+      if (!on) {
+        return `
+        <article class="fc-card" role="listitem" tabindex="0" aria-label="Ver ${name}" onclick="fcGo(${jsArg(p.id)})" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fcGo(${jsArg(p.id)}); }">
+          <div class="fc-media">${imgTag(p, 500, 'fc-img', i)}</div>
+          <div class="fc-body">
+            <h3 class="fc-pname">${name}</h3>
+            <p class="fc-price">${formatPEN(p.precio)}</p>
+          </div>
+        </article>`;
+      }
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const desc = String(p.descripcion || '').trim();
+      return `
+      <article class="fc-card is-on" role="listitem" aria-current="true">
+        <div class="fc-media" onclick="openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 900, 'fc-img', 0)}
+          ${pct ? `<span class="fc-tag">−${pct}%</span>` : ''}
+        </div>
+        ${many ? `<button type="button" class="fc-arrow is-prev" onclick="fcMove(-1)" aria-label="Producto anterior">${FC_PREV}</button>
+        <button type="button" class="fc-arrow is-next" onclick="fcMove(1)" aria-label="Producto siguiente">${FC_NEXT}</button>` : ''}
+        <div class="fc-body">
+          <h3 class="fc-pname">${name}</h3>
+          ${desc ? `<p class="fc-pdesc">${esc(desc)}</p>` : ''}
+          <div class="fc-meta">
+            <p class="fc-price">${formatPEN(p.precio)} ${oldPrice(p, 'fc-old')}</p>
+            <button type="button" class="fc-more" onclick="openTplDetail(${jsArg(p.id)})">Ver detalle</button>
+          </div>
+          ${qty ? `
+          <div class="fc-step" role="group" aria-label="Cantidad de ${name}">
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+            <span>${qty} en tu pedido</span>
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+          </div>` : `<button type="button" class="fc-add" onclick="tplStep(${jsArg(p.id)}, 1)">Agregar al pedido</button>`}
+        </div>
+      </article>`;
+    }).join('') : `<div class="fc-empty">${tplEmpty()}</div>`;
+    requestAnimationFrame(() => fcCenter(false));
+  }
+};
+
 /* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
    Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno
    (redes.tplColores[plantilla][clave] = '#rrggbb'); si no, van los originales. */
@@ -2180,6 +2324,11 @@ const TPL_COLORES = {
     { k: 'dorado', label: 'Detalles', def: OR_GOLD, set: (c, s) => s('--or-gold', c) },
     { k: 'texto', label: 'Texto', def: '#1C1917', set: (c, s) => { s('--or-ink', c); s('--or-line', c); } },
     { k: 'fondo', label: 'Fondo', def: OR_CREAM, bg: true, set: (c, s) => { s('--or-cream', c); s('--or-cream2', tplMix(c, '#000000', 0.04)); } }
+  ],
+  foco: [
+    { k: 'verde', label: 'Tarjeta elegida y nombre', def: '#0F7A55', set: (c, s) => { s('--fc-green', c); s('--fc-ring', tplMix(c, '#ffffff', 0.86)); s('--fc-on', luminance(c) > 0.45 ? '17 24 22' : '255 255 255'); } },
+    { k: 'tarjetas', label: 'Otras tarjetas', def: '#EFEDE9', set: (c, s) => s('--fc-card', c) },
+    { k: 'fondo', label: 'Fondo', def: '#D5EAE1', bg: true, set: (c, s) => s('--fc-bg', c) }
   ],
   grano: [
     { k: 'verde', label: 'Barra y botones', def: '#1F4D3F', set: (c, s) => { s('--gr-green', c); s('--gr-green2', tplMix(c, '#ffffff', 0.1)); } },
@@ -2224,6 +2373,7 @@ function clearTplColors() {
 
 const TPL_RENDER = {
   grano: TplGrano,
+  foco: TplFoco,
   orbita: TplOrbita,
   arco: TplArco,
   atelier: TplAtelier,

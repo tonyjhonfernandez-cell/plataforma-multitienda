@@ -397,7 +397,7 @@ export async function adminGuardarConfig(slug, d) {
   if (redes.tplColores !== undefined) {
     const t = redes.tplColores && typeof redes.tplColores === 'object' && !Array.isArray(redes.tplColores) ? redes.tplColores : {};
     redes.tplColores = {};
-    for (const id of ['atelier', 'arco', 'orbita', 'grano']) {
+    for (const id of ['atelier', 'arco', 'orbita', 'grano', 'foco']) {
       const c = t[id] && typeof t[id] === 'object' ? t[id] : {};
       const ok = {};
       for (const [k, v] of Object.entries(c).slice(0, 8)) if (/^[a-z]{1,20}$/.test(k) && /^#[0-9a-f]{6}$/i.test(String(v))) ok[k] = String(v).toLowerCase();

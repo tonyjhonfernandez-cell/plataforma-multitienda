@@ -2782,19 +2782,11 @@ async function loadTplUsage() {
   } catch (e) {}
 }
 
-/** Orden: 1) la plantilla de la tienda (o Clásico), 2) la más usada por todos, 3) el resto por uso. */
-function orderedPlantillas() {
-  const saved = adminStoreData ? savedPlantilla(adminStoreData.config).id : 'clasico';
-  const first = PLANTILLAS.find((t) => t.id === saved) || PLANTILLAS[0];
-  const uses = (t) => (tplUsage && tplUsage[t.id]) || 0;
-  const rest = PLANTILLAS.filter((t) => t !== first)
-    .map((t, i) => ({ t, i }))
-    .sort((a, b) => uses(b.t) - uses(a.t) || a.i - b.i)
-    .map((x) => x.t);
-  return [first, ...rest];
-}
-
-const TPL_VISIBLE = 6;
+/** Plantillas nuevas: siempre a la vista, en este orden. */
+const TPL_NUEVAS = ['principal', 'atelier', 'arco', 'orbita', 'grano', 'foco'];
+let tplOtrasAbiertas = false;
+let tplOtrasManual = false;
+function toggleTplOtras() { tplOtrasAbiertas = !tplOtrasAbiertas; tplOtrasManual = true; renderTplOptions(); }
 
 /** Miniatura dibujada con CSS (sin imágenes) para cada plantilla. */
 function tplThumb(t, variante, colors) {
@@ -2808,6 +2800,13 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
         <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
         <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'foco':
+      return `<span class="absolute inset-0 bg-[#D5EAE1]"></span>${sq('inset-x-2 top-2 bottom-0 rounded-t-xl bg-white')}
+        ${sq('left-1/2 -top-8 h-20 w-20 rounded-full bg-[#DEF0E9]')}
+        <span class="absolute right-3.5 top-4 text-[15px] font-extrabold leading-none tracking-tight text-[#0F7A55]" style="font-family:'Plus Jakarta Sans',sans-serif">Marca</span>
+        ${sq('bottom-2 left-3.5 h-9 w-[22%] rounded-lg bg-[#EFEDE9]')}${sq('bottom-2 right-3.5 h-9 w-[22%] rounded-lg bg-[#EFEDE9]')}
+        ${sq('bottom-1 left-1/2 h-[3.4rem] w-[32%] -translate-x-1/2 rounded-lg bg-[#0F7A55] shadow-md')}
+        ${sq('bottom-[2.1rem] left-1/2 h-6 w-[22%] -translate-x-1/2 rounded-md bg-[#f3e6d4] shadow')}${sq('bottom-2.5 left-1/2 h-2 w-[20%] -translate-x-1/2 rounded-full bg-white')}`;
     case 'grano':
       return `<span class="absolute inset-0 bg-[#EFEDE8]"></span>
         ${sq('left-2 right-2 top-1.5 h-2.5 rounded-full bg-[#1F4D3F]')}
@@ -2927,20 +2926,17 @@ function renderTplOptions() {
   const colors = configColors();
   const vars = themeStyle(colors);
   const saved = adminStoreData ? savedPlantilla(adminStoreData.config).id : 'clasico';
-  const list = orderedPlantillas();
   const uses = (t) => (tplUsage && tplUsage[t.id]) || 0;
-  const mostUsed = list.slice(1).find((t) => uses(t) > 0 && uses(t) === Math.max(...list.slice(1).map(uses)));
-  const visible = list.slice(0, TPL_VISIBLE);
-  const hidden = list.slice(TPL_VISIBLE);
-  // Si eligieron una de la lista desplegable, se muestra en lugar de la última visible
-  const pickedHidden = hidden.find((t) => t.id === configTpl.id);
-  if (pickedHidden) visible[visible.length - 1] = pickedHidden;
-
-  box.innerHTML = visible.map((t) => {
+  // Las 6 nuevas siempre a la vista y en este orden; las antiguas, detrás de un botón
+  const nuevas = TPL_NUEVAS.map((id) => PLANTILLAS.find((t) => t.id === id)).filter(Boolean);
+  const antiguas = PLANTILLAS.filter((t) => !TPL_NUEVAS.includes(t.id))
+    .map((t, i) => ({ t, i })).sort((a, b) => uses(b.t) - uses(a.t) || a.i - b.i).map((x) => x.t);
+  if (!tplOtrasManual && antiguas.some((t) => t.id === configTpl.id)) tplOtrasAbiertas = true;
+  const card = (t) => {
     const sel = configTpl.id === t.id;
-    const tag = t.id === saved ? 'Tu plantilla' : t === mostUsed ? 'Más usada' : '';
+    const tag = t.id === saved ? 'Tu plantilla' : '';
     return `
-      <button type="button" onclick="selectTpl('${t.id}')" aria-pressed="${sel}" class="group text-left">
+      <button type="button" onclick="selectTpl('${t.id}')" aria-pressed="${sel}" class="group self-start text-left">
         <span class="relative block h-28 overflow-hidden rounded-2xl border-2 transition ${sel ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-200 group-hover:border-slate-300'}" style="${vars}">
           ${tplThumb(t, sel ? configTpl.variante : '', colors)}
           ${tag ? `<span class="absolute left-1.5 top-1.5 rounded-md bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">${tag}</span>` : ''}
@@ -2948,17 +2944,14 @@ function renderTplOptions() {
         <span class="mt-2 block text-sm font-semibold text-slate-900">${t.name}</span>
         <span class="block text-xs leading-snug text-slate-500">${t.desc}</span>
       </button>`;
-  }).join('');
-
-  const rest = hidden.filter((t) => t !== pickedHidden).concat(pickedHidden ? [list[TPL_VISIBLE - 1]] : []);
-  $('cfgTplMore').innerHTML = rest.length ? `
-    <label class="flex max-w-sm items-center gap-2 text-sm">
-      <span class="shrink-0 font-semibold text-slate-700">Ver más plantillas (${rest.length})</span>
-      <select onchange="if (this.value) selectTpl(this.value)" class="input py-2">
-        <option value="">Elegir…</option>
-        ${rest.map((t) => `<option value="${t.id}">${t.name} · ${t.desc}</option>`).join('')}
-      </select>
-    </label>` : '';
+  };
+  box.innerHTML = nuevas.map(card).join('');
+  $('cfgTplMore').innerHTML = antiguas.length ? `
+    <button type="button" onclick="toggleTplOtras()" aria-expanded="${tplOtrasAbiertas}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+      ${tplOtrasAbiertas ? 'Ocultar otras plantillas' : `Ver otras plantillas (${antiguas.length})`}
+      <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition ${tplOtrasAbiertas ? 'rotate-180' : ''}" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>
+    </button>
+    ${tplOtrasAbiertas ? `<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">${antiguas.map(card).join('')}</div>` : ''}` : '';
 
   const def = PLANTILLAS.find((t) => t.id === configTpl.id) || PLANTILLAS[0];
   $('cfgTplVariants').innerHTML = def.variantes ? `

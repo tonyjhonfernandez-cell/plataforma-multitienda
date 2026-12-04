@@ -343,9 +343,9 @@ test('la imagen sin fondo se recorta: sin borde transparente', async () => {
 test('colores propios de cada plantilla: solo plantillas conocidas y colores válidos', async () => {
   const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
   const r = await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'atelier', tplColores: {
-    atelier: { fondo: '#AABBCC', oscuro: 'red', 'mal-clave': '#000000' }, inventada: { fondo: '#000000' }, grano: 'x'
+    atelier: { fondo: '#AABBCC', oscuro: 'red', 'mal-clave': '#000000' }, inventada: { fondo: '#000000' }, grano: 'x', foco: { verde: '#123456' }
   } } });
   assert.ok(r.ok);
   const redes = (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config.redes;
-  assert.deepEqual(redes.tplColores, { atelier: { fondo: '#aabbcc' } });
+  assert.deepEqual(redes.tplColores, { atelier: { fondo: '#aabbcc' }, foco: { verde: '#123456' } });
 });
