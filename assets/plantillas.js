@@ -13,6 +13,7 @@ const PLANTILLAS = [
   { id: 'principal', name: 'Principal', desc: 'Portada con varias fotos y categorías al lado' },
   { id: 'atelier', name: 'Textil', desc: 'Moda editorial: portada a pantalla completa y fotos que se revelan', font: 'EB Garamond' },
   { id: 'arco', name: 'Arco', desc: 'Portada con tu nombre en grande y una figura en un arco', font: 'Cormorant' },
+  { id: 'grano', name: 'Grano', desc: 'Para café y productos en empaque: cápsula verde, arco con zigzag y granos', font: 'Roboto Slab' },
   { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
@@ -183,6 +184,9 @@ function applyPlantilla(cfg) {
     bg = '#f8f5ef';
     bd.style.cssText = 'background:#f8f5ef';
     acColor(cfg);
+  } else if (tpl.id === 'grano') {
+    bg = '#EFEDE8';
+    bd.style.cssText = "background:#EFEDE8 url('/assets/img/grano-papel.webp') repeat";
   } else if (tpl.id === 'orbita') {
     bg = '#F7F3EB';
     bd.style.cssText = 'background:#F7F3EB';
@@ -213,10 +217,11 @@ function clearPlantilla() {
   document.body.style.backgroundColor = '';
   document.body.style.removeProperty('--neon');
   document.body.style.removeProperty('--neon-hex');
-  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav', 'orNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  ['tplDock', 'tplTopbar', 'arDetail', 'prSide', 'prSort', 'atClose', 'acBrand', 'acNav', 'orNav', 'grNav'].forEach((id) => { const el = $(id); if (el) el.remove(); });
   atStop();
   acStop();
   orStop();
+  grStop();
   document.body.style.removeProperty('--or-gold');
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
 }
@@ -1976,7 +1981,124 @@ const TplOrbita = {
   }
 };
 
+
+/* =============================================================================
+   GRANO · cafetería / café en empaques (referencia de diseño de tienda de café)
+   Papel claro con ramas de cafeto dibujadas, cabecera en cápsula verde, el nombre al
+   centro y debajo un medio círculo verde con zigzag y aro dorado: encima el empaque
+   (la "figura" de la tienda) y a sus pies granos de café. Tarjetas con la parte de
+   arriba en arco.
+   ========================================================================== */
+const GR_PACK = '/assets/img/grano-empaque.webp';
+let grSize = null;
+let grResize = null;
+
+function grStop() {
+  if (grSize) grSize.disconnect();
+  if (grResize) window.removeEventListener('resize', grResize);
+  grSize = grResize = null;
+}
+
+/** El nombre en 1 o 2 líneas, lo más grande posible sin cortar palabras. */
+function grFitName() {
+  const name = document.querySelector('#grHero .gr-name');
+  if (!name) return;
+  const W = name.parentElement.clientWidth;
+  if (W < 40) return; // portada oculta: se mide cuando aparezca
+  const max = Math.min(W * 0.16, 96);
+  let size = max;
+  for (; size > 26; size *= 0.94) {
+    name.style.fontSize = `${size.toFixed(1)}px`;
+    if (name.scrollWidth <= name.clientWidth + 1 && name.offsetHeight <= size * 1.12 * 2 + 4) break;
+  }
+  name.style.fontSize = `${Math.max(size, 26).toFixed(1)}px`;
+  name.classList.add('is-fit');
+}
+
+
+const TplGrano = {
+  hero(cfg) {
+    const fig = safeImg(cfg.redes && cfg.redes.figura) ? cfg.redes.figura : GR_PACK;
+    const p = (cfg.redes && cfg.redes.portada) || {};
+    const intro = String(p.texto || '').trim() || cfg.slogan || '';
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const count = (storeData.productos || []).length;
+    $('heroContainer').innerHTML = `
+      <section id="grHero" class="gr-hero" aria-label="${esc(cfg.nombre)}">
+        <img class="gr-rama is-l" src="/assets/img/grano-rama-1.webp" alt="" aria-hidden="true">
+        <img class="gr-rama is-r" src="/assets/img/grano-rama-2.webp" alt="" aria-hidden="true">
+        <div class="gr-copy">
+          <h1 class="gr-name">${esc(cfg.nombre)}</h1>
+          ${intro ? `<p class="gr-intro">${esc(intro)}</p>` : ''}
+          <div class="gr-cta">
+            ${count ? `<a href="#catalogGridSection" class="gr-btn">Ver productos ${ARROW_SVG}</a>` : ''}
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="gr-link">Escríbenos</a>` : ''}
+          </div>
+        </div>
+        <div class="gr-stage">
+          <div class="gr-arch" aria-hidden="true"></div>
+          <img class="gr-pack" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.src='${GR_PACK}'">
+          <img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">
+        </div>
+      </section>`;
+    grStop();
+    const fit = () => requestAnimationFrame(grFitName);
+    fit();
+    if (document.fonts && document.fonts.load) document.fonts.load("700 60px 'Roboto Slab'").then(fit).catch(() => {});
+    if ('ResizeObserver' in window) { grSize = new ResizeObserver(fit); grSize.observe($('grHero')); }
+    grResize = fit;
+    window.addEventListener('resize', grResize, { passive: true });
+    this.nav(cfg);
+  },
+  /** Menú dentro de la cápsula (en computadora). */
+  nav(cfg) {
+    if ($('grNav')) return;
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const nav = document.createElement('nav');
+    nav.id = 'grNav';
+    nav.className = 'gr-nav';
+    nav.setAttribute('aria-label', 'Secciones');
+    nav.innerHTML = `<a href="#" onclick="scrollToTop(event)" class="is-on">Inicio</a><a href="#catalogGridSection">Productos</a>${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener">Contacto</a>` : ''}`;
+    $('navBrandContainer').after(nav);
+  },
+  categories() {
+    tplTextTabs('gr-tab', 'is-on', false);
+  },
+  products() {
+    const list = tplFilteredProducts();
+    tplSetHeading(list.length);
+    if (!searchTerm && selectedCatId === 'all') $('catalogTitle').textContent = 'Productos';
+    const grid = $('storeProductGrid');
+    grid.className = 'gr-grid';
+    grid.innerHTML = list.length ? list.map((p, i) => {
+      const qty = cartQtyOf(p.id);
+      const pct = discountPct(p);
+      const desc = String(p.descripcion || '').split('\n')[0].trim();
+      return `
+      <article class="gr-card">
+        <div class="gr-media" onclick="openTplDetail(${jsArg(p.id)})">
+          ${imgTag(p, 500, 'gr-img', i)}
+          ${pct ? `<span class="gr-tag">−${pct}%</span>` : ''}
+          ${heartButton(p, 'gr-heart')}
+        </div>
+        <div class="gr-body">
+          <h3 class="gr-pname" onclick="openTplDetail(${jsArg(p.id)})">${esc(prodName(p))}</h3>
+          ${desc ? `<p class="gr-pdesc">${esc(desc)}</p>` : ''}
+          <p class="gr-price">${formatPEN(p.precio)} ${oldPrice(p, 'gr-old')}</p>
+          ${qty ? `
+          <div class="gr-step" role="group" aria-label="Cantidad de ${esc(prodName(p))}">
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+            <span>${qty} en tu pedido</span>
+            <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+          </div>` : `<button type="button" class="gr-add" onclick="tplStep(${jsArg(p.id)}, 1)">Agregar al pedido</button>`}
+        </div>
+      </article>`;
+    }).join('') : tplEmpty();
+  }
+};
+
 const TPL_RENDER = {
+  grano: TplGrano,
   orbita: TplOrbita,
   arco: TplArco,
   atelier: TplAtelier,

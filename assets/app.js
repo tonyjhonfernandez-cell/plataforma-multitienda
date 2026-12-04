@@ -2665,6 +2665,12 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
         <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
         <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'grano':
+      return `<span class="absolute inset-0 bg-[#EFEDE8]"></span>
+        ${sq('left-2 right-2 top-1.5 h-2.5 rounded-full bg-[#1F4D3F]')}
+        <span class="absolute inset-x-0 top-[22%] text-center text-[13px] font-bold leading-none text-[#8B5A2B]" style="font-family:'Roboto Slab',Georgia,serif">Café</span>
+        ${sq('bottom-0 left-1/2 h-[2.4rem] w-[4.8rem] -translate-x-1/2 rounded-t-full border-[3px] border-b-0 border-[#B8894B] bg-[#1F4D3F]')}
+        <img src="/assets/img/grano-empaque.webp" alt="" class="absolute bottom-1 left-1/2 h-[3.4rem] w-auto -translate-x-1/2" loading="lazy">`;
     case 'orbita':
       return `<span class="absolute inset-0 bg-[#F7F3EB]"></span>
         <span class="absolute left-2.5 top-[30%] text-[21px] font-bold leading-none tracking-tight" style="font-family:'Fraunces',Georgia,serif;color:#9A7A3F">Marca</span>

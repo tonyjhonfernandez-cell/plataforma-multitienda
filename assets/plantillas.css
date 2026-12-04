@@ -1005,3 +1005,115 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
   .or-name.is-fit, .or-slogan, .or-fig { animation: none; }
   .or-bag, .or-amb, .or-text, .or-thumb, .or-thumb-meta, .or-reveal { transition: none; }
 }
+
+/* =============================================================================
+   GRANO · café y productos en empaque
+   Papel #EFEDE8, verde #1F4D3F, dorado #B8894B, café #8B5A2B. Títulos: Roboto Slab.
+   ========================================================================== */
+.tpl-grano {
+  --gr-green: 31 77 63; --gr-green2: 38 92 76; --gr-gold: 184 137 75; --gr-brown: 139 90 43; --gr-ink: 33 30 27; --gr-soft: 105 98 90; --gr-paper: 239 237 232; --gr-beige: 232 217 194;
+  --gr-slab: 'Roboto Slab', Georgia, serif; --gr-ease: cubic-bezier(.22, 1, .36, 1);
+  color: rgb(var(--gr-ink));
+}
+.tpl-grano ::selection { background: rgb(var(--gr-gold) / .3); }
+.tpl-grano :focus-visible { outline: 2px solid rgb(var(--gr-gold)); outline-offset: 3px; }
+
+/* Cabecera: cápsula verde flotante */
+.tpl-grano #storeHeader { top: .75rem; width: calc(100% - 1.5rem); max-width: 72rem; margin: .75rem auto 0; border: 0; border-radius: 1.75rem; background: rgb(var(--gr-green)); backdrop-filter: none; box-shadow: 0 18px 40px -22px rgb(var(--gr-green) / .8); color: rgb(var(--gr-paper)); }
+@media (min-width: 768px) { .tpl-grano #storeHeader { border-radius: 9999px; } }
+.tpl-grano #storeHeader > div { padding-inline: 1rem 1.25rem; }
+.tpl-grano #navBrandContainer span { color: rgb(var(--gr-paper)); font-family: var(--gr-slab); font-weight: 700; }
+.tpl-grano #searchDesktopWrap { max-width: 15rem; margin-inline: 0; }
+.tpl-grano #searchDesktop, .tpl-grano #searchMobile { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .18); color: #fff; }
+.tpl-grano #searchDesktop::placeholder, .tpl-grano #searchMobile::placeholder { color: rgb(255 255 255 / .6); }
+.tpl-grano #searchDesktop:focus, .tpl-grano #searchMobile:focus { background: rgb(255 255 255 / .16); }
+.tpl-grano #searchDesktopWrap i, .tpl-grano #searchMobileWrap i, .tpl-grano #searchDesktopWrap svg, .tpl-grano #searchMobileWrap svg { color: rgb(255 255 255 / .7); }
+.tpl-grano #headerCartBtn { background: rgb(var(--gr-gold)); color: #fff; box-shadow: none; }
+.tpl-grano #headerCartBtn #cartBadge { background: rgb(var(--gr-green)); color: #fff; }
+.tpl-grano #headerWaBtn { display: none !important; }
+.gr-nav { display: none; gap: 2.25rem; margin-inline: auto; font-size: .88rem; color: rgb(var(--gr-paper) / .75); }
+@media (min-width: 900px) { .gr-nav { display: flex; } }
+.gr-nav a { position: relative; padding: .35rem 0; transition: color .2s ease; }
+.gr-nav a.is-on { color: rgb(var(--gr-gold)); font-weight: 600; }
+.gr-nav a.is-on::after { content: ''; position: absolute; left: 15%; right: 15%; bottom: -.15rem; height: 2px; border-radius: 2px; background: rgb(var(--gr-gold)); }
+@media (hover: hover) and (pointer: fine) { .gr-nav a:hover { color: #fff; } }
+
+/* Portada */
+.tpl-grano #heroContainer { max-width: 72rem; padding: 0 1rem; }
+.gr-hero { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: clamp(2.5rem, 6vw, 4.5rem); text-align: center; }
+.gr-rama { position: absolute; width: clamp(9rem, 22vw, 17rem); opacity: .32; pointer-events: none; user-select: none; }
+.gr-rama.is-l { left: -2rem; top: 46%; transform: rotate(-12deg); }
+.gr-rama.is-r { right: -2rem; top: 58%; transform: rotate(8deg); }
+@media (max-width: 640px) { .gr-rama { opacity: .2; } .gr-rama.is-l { top: 52%; left: -3.5rem; } .gr-rama.is-r { top: 64%; right: -3.5rem; } }
+.gr-copy { position: relative; z-index: 2; width: 100%; max-width: 46rem; }
+.gr-name { margin: 0; font-family: var(--gr-slab); font-weight: 700; line-height: 1.12; letter-spacing: -.01em; color: rgb(var(--gr-brown)); overflow-wrap: normal; text-wrap: balance; opacity: 0; }
+.gr-name.is-fit { opacity: 1; animation: gr-up .8s var(--gr-ease) both; }
+.gr-intro { margin: 1.1rem auto 0; max-width: 40rem; font-size: clamp(.92rem, 1.6vw, 1.02rem); line-height: 1.75; color: rgb(var(--gr-ink) / .78); animation: gr-up .8s .1s var(--gr-ease) both; }
+.gr-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1.25rem; margin-top: 1.6rem; animation: gr-up .8s .18s var(--gr-ease) both; }
+.gr-btn { display: inline-flex; min-height: 2.9rem; align-items: center; gap: .6rem; border-radius: 9999px; padding: .7rem 1.5rem; background: rgb(var(--gr-green)); color: #fff; font-size: .9rem; font-weight: 500; transition: background-color .2s ease, transform .16s var(--gr-ease); }
+.gr-btn:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .gr-btn:hover { background: rgb(var(--gr-green2)); } .gr-btn:hover svg { transform: translateX(3px); } }
+.gr-btn svg { transition: transform .2s ease; }
+.gr-link { display: inline-flex; min-height: 2.9rem; align-items: center; padding: 0 .5rem; font-size: .9rem; color: rgb(var(--gr-ink)); text-decoration: underline; text-decoration-color: rgb(var(--gr-gold)); text-underline-offset: 6px; }
+/* El arco con zigzag, el empaque y los granos */
+.gr-stage { position: relative; width: min(34rem, 88vw); aspect-ratio: 2 / 1; margin-top: clamp(6rem, 14vw, 8.5rem); margin-bottom: clamp(1.5rem, 4vw, 3rem); }
+.gr-arch { position: absolute; inset: 0; border-radius: 9999px 9999px 0 0; border: clamp(7px, 1.6vw, 12px) solid rgb(var(--gr-gold)); border-bottom: 0;
+  background:
+    linear-gradient(135deg, rgb(var(--gr-green2)) 25%, transparent 25%) -18px 0 / 36px 36px,
+    linear-gradient(225deg, rgb(var(--gr-green2)) 25%, transparent 25%) -18px 0 / 36px 36px,
+    linear-gradient(315deg, rgb(var(--gr-green2)) 25%, transparent 25%) 0 0 / 36px 36px,
+    linear-gradient(45deg, rgb(var(--gr-green2)) 25%, transparent 25%) 0 0 / 36px 36px,
+    rgb(var(--gr-green));
+  box-shadow: inset 0 18px 40px -20px rgb(0 0 0 / .35); animation: gr-arch .9s .1s var(--gr-ease) both; }
+.gr-pack { position: absolute; left: 50%; bottom: 10%; height: 132%; width: auto; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 22px 22px rgb(var(--gr-ink) / .3)); user-select: none; animation: gr-pack 1s .25s var(--gr-ease) both; }
+.gr-beans { position: absolute; left: 50%; bottom: -9%; width: 104%; max-width: none; transform: translateX(-50%); pointer-events: none; animation: gr-beans .9s .45s var(--gr-ease) both; }
+@keyframes gr-up { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
+@keyframes gr-arch { from { opacity: 0; transform: scale(.94); transform-origin: 50% 100%; } to { opacity: 1; transform: none; } }
+@keyframes gr-pack { from { opacity: 0; transform: translate3d(-50%, 30px, 0); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes gr-beans { from { opacity: 0; transform: translate3d(-50%, 10px, 0); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* Productos: título con grano, pestañas subrayadas en dorado, tarjetas con arco */
+.tpl-grano #categorySection, .tpl-grano #catalogGridSection { max-width: 72rem; }
+.tpl-grano #categorySection { position: static; padding-top: 3rem; }
+.tpl-grano #categorySection > div { background: transparent; backdrop-filter: none; }
+.tpl-grano #categoryChips { gap: 1.6rem; border-bottom: 1px solid rgb(var(--gr-ink) / .1); }
+.gr-tab { position: relative; flex-shrink: 0; padding: .6rem 0; font-size: .9rem; color: rgb(var(--gr-soft)); transition: color .2s ease; }
+.gr-tab.is-on { color: rgb(var(--gr-brown)); font-weight: 600; }
+.gr-tab.is-on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: rgb(var(--gr-gold)); }
+@media (hover: hover) and (pointer: fine) { .gr-tab:hover { color: rgb(var(--gr-brown)); } }
+.tpl-grano #catalogGridSection { padding-top: 2.25rem; }
+.tpl-grano #categorySection.is-hidden + #catalogGridSection { padding-top: 3.5rem; }
+.tpl-grano #catalogGridSection > .mb-4 { align-items: center; margin-bottom: 1.75rem; }
+.tpl-grano #catalogTitle { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--gr-slab); font-weight: 700; font-size: clamp(1.6rem, 3vw, 2.1rem); color: rgb(var(--gr-brown)); }
+.tpl-grano #catalogTitle::after { content: ''; width: 1.5rem; height: 1.5rem; background: rgb(var(--gr-gold) / .7); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(30 12 12)' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cellipse cx='12' cy='12' rx='6.5' ry='9'/%3E%3Cpath d='M9.2 4.6c2.8 3.4-1.2 7.4 1.6 14.8'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(30 12 12)' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cellipse cx='12' cy='12' rx='6.5' ry='9'/%3E%3Cpath d='M9.2 4.6c2.8 3.4-1.2 7.4 1.6 14.8'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+.tpl-grano #storeProductCount { font-size: .82rem; color: rgb(var(--gr-soft)); }
+.gr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem .75rem; }
+@media (min-width: 768px) { .gr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem 1.25rem; } }
+@media (min-width: 1100px) { .gr-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gr-card { display: flex; min-width: 0; flex-direction: column; padding: .55rem .55rem .8rem; border-radius: 999px 999px 1.25rem 1.25rem; background: #fff; box-shadow: 0 1px 0 rgb(var(--gr-ink) / .04), 0 14px 30px -22px rgb(var(--gr-ink) / .35); transition: transform .3s var(--gr-ease), box-shadow .3s var(--gr-ease); }
+@media (min-width: 768px) { .gr-card { padding: .7rem .7rem 1rem; border-radius: 999px 999px 1.5rem 1.5rem; } }
+@media (hover: hover) and (pointer: fine) { .gr-card:hover { transform: translateY(-4px); box-shadow: 0 1px 0 rgb(var(--gr-ink) / .04), 0 24px 40px -24px rgb(var(--gr-ink) / .45); } }
+.gr-media { position: relative; aspect-ratio: 5 / 6; overflow: hidden; cursor: pointer; border-radius: 999px 999px .9rem .9rem; background: rgb(var(--gr-beige)); }
+.gr-img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--gr-ease); }
+@media (hover: hover) and (pointer: fine) { .gr-card:hover .gr-img { transform: scale(1.04); } }
+.gr-tag { position: absolute; left: 50%; bottom: .6rem; transform: translateX(-50%); border-radius: 9999px; background: rgb(var(--gr-gold)); color: #fff; padding: .15rem .6rem; font-size: .72rem; font-weight: 700; }
+.gr-heart { position: absolute; right: 12%; top: 16%; }
+.gr-body { display: flex; flex: 1; flex-direction: column; padding: .85rem .35rem 0; }
+.gr-pname { cursor: pointer; text-wrap: balance; font-family: var(--gr-slab); font-weight: 700; font-size: clamp(.95rem, 1.4vw, 1.05rem); line-height: 1.25; color: rgb(var(--gr-ink)); overflow-wrap: anywhere; }
+.gr-pdesc { margin-top: .25rem; font-size: .78rem; line-height: 1.45; color: rgb(var(--gr-soft)); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gr-price { margin-top: auto; padding-top: .55rem; font-weight: 700; color: rgb(var(--gr-brown)); font-variant-numeric: tabular-nums; }
+.gr-old { margin-left: .3rem; font-size: .8rem; font-weight: 400; color: rgb(var(--gr-soft)); }
+.gr-add, .gr-step { display: flex; min-height: 2.6rem; width: 100%; margin-top: .7rem; align-items: center; justify-content: center; border-radius: 9999px; font-size: .8rem; font-weight: 500; white-space: nowrap; transition: background-color .2s ease, transform .16s var(--gr-ease); }
+.gr-add { background: rgb(var(--gr-green)); color: #fff; }
+.gr-add:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .gr-add:hover { background: rgb(var(--gr-green2)); } }
+.gr-step { justify-content: space-between; border: 1.5px solid rgb(var(--gr-green)); color: rgb(var(--gr-green)); font-size: .74rem; }
+.gr-step button { display: flex; height: 2.5rem; width: 2.5rem; align-items: center; justify-content: center; }
+.gr-step button:active { transform: scale(.92); }
+.tpl-grano footer { background: transparent; border-top: 2px solid rgb(var(--gr-gold) / .5); }
+.tpl-grano #footerBrandContainer span { font-family: var(--gr-slab); font-weight: 700; color: rgb(var(--gr-brown)); }
+.tpl-grano #floatingCartBar button { background: rgb(var(--gr-green)); color: #fff; border-radius: 9999px; }
+@media (prefers-reduced-motion: reduce) {
+  .gr-name.is-fit, .gr-intro, .gr-cta, .gr-arch, .gr-pack, .gr-beans { animation: none; }
+  .gr-card, .gr-img { transition: none; }
+}
