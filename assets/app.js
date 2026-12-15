@@ -658,6 +658,12 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
     const logo = cfg.logoUrl ? logoMarkup(cfg, 'header', { defaultForma: 'circulo', px: { normal: 52, grande: 60, xl: 68 }[storeLogo(cfg).tamano] }) : '';
     return `${logo}<span class="pr-brand min-w-0"><span class="pr-brand-name">${esc(cfg.nombre)}</span>${cfg.slogan ? `<span class="pr-brand-sub">${esc(cfg.slogan)}</span>` : ''}</span>`;
   }
+  // Plantilla Giro: debajo del nombre, el distrito y la provincia en letra pequeña
+  if (size !== 'sm' && typeof activeTpl !== 'undefined' && activeTpl.id === 'giro') {
+    const place = locationLabel(cfg);
+    const logo = cfg.logoUrl ? logoMarkup(cfg, 'header') : '';
+    return `${logo}<span class="gi-brand min-w-0"><span class="gi-brand-name">${esc(cfg.nombre)}</span>${place ? `<span class="gi-brand-place">${esc(place)}</span>` : ''}</span>`;
+  }
   if (cfg.logoUrl) return logoMarkup(cfg, size === 'sm' ? 'footer' : 'header');
   // Sin logo: el nombre de la tienda como marca, sin íconos de relleno
   const text = size === 'sm' ? 'text-base' : 'text-lg sm:text-xl';
@@ -2425,7 +2431,9 @@ async function handleUploadProductPhotos(e) {
     while (next < files.length) {
       const i = next++;
       try {
-        const base64 = await compressImageToBase64(files[i], 900, 0.78);
+        // PNG o WebP: se guarda la transparencia (fotos de producto sin fondo)
+        const alpha = /image\/(png|webp)/.test(files[i].type || '');
+        const base64 = await compressImageToBase64(files[i], 900, 0.78, { alpha });
         const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'prod' });
         results[i] = up.ok && up.url ? up.url : null;
         if (!results[i]) showToast(up.error || 'No se pudo subir una foto.', 'error');

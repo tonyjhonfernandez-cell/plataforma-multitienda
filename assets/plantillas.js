@@ -2468,9 +2468,57 @@ let giDrag = null;
 function giStop() {
   if (giKeys) document.removeEventListener('keydown', giKeys);
   giKeys = null;
+  const b = $('giHero');
+  if (giWheel && b) b.removeEventListener('wheel', giWheel);
+  giWheel = null;
 }
 
 const giPad = (n) => String(n).padStart(2, '0');
+let giWheel = null;
+let giWheelAt = 0;
+
+/** ¿Se puede pasar al producto siguiente (1) o anterior (-1)? */
+function giCanMove(d) {
+  const photos = [...document.querySelectorAll('#giHero .gi-photo')];
+  if (photos.length < 2) return false;
+  const i = photos.findIndex((x) => x.dataset.id === giActive);
+  return d > 0 ? i < photos.length - 1 : i > 0;
+}
+
+function giInView() {
+  const b = $('giHero');
+  if (!b) return false;
+  const r = b.getBoundingClientRect();
+  const vh = window.innerHeight;
+  return r.top < vh * 0.5 && r.bottom > vh * 0.5;
+}
+
+/** Foto con fondo transparente (PNG/WebP recortado): se muestra sin tarjeta blanca. */
+function giCheckCut(img) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 24; c.height = 24;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 24, 24);
+    const d = g.getImageData(0, 0, 24, 24).data;
+    let clear = 0;
+    let white = 0;
+    let edge = 0;
+    // Bordes: si varios píxeles son transparentes, la foto está recortada;
+    // si casi todo el borde es blanco, el blanco se funde con el color de atrás
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+      if (x > 1 && x < 22 && y > 1 && y < 22) continue;
+      const k = (y * 24 + x) * 4;
+      edge++;
+      if (d[k + 3] < 200) clear++;
+      else if (d[k] > 242 && d[k + 1] > 242 && d[k + 2] > 242) white++;
+    }
+    const fig = img.closest('.gi-photo');
+    if (!fig) return;
+    fig.classList.toggle('is-cut', clear >= 12);
+    fig.classList.toggle('is-white', clear < 12 && white >= edge * 0.85);
+  } catch (e) { /* imagen de otro sitio: se deja la tarjeta normal */ }
+}
 
 /** Muestra el producto `id`. dir: 1 = siguiente (entra desde abajo), -1 = anterior (desde arriba). */
 function giGo(id, dir) {
@@ -2560,7 +2608,11 @@ const TplGiro = {
           <div id="giPhotos" class="gi-photos"></div>
           <span class="gi-mark" aria-hidden="true">${esc(cfg.nombre)}</span>
         </div>
-        <div id="giRail" class="gi-rail" role="group" aria-label="Elegir producto"></div>
+        <div id="giNav" class="gi-nav">
+          <button type="button" class="gi-arrow gi-prev" onclick="giMove(-1)" aria-label="Producto anterior">${GI_UP}</button>
+          <div id="giRail" class="gi-rail" role="group" aria-label="Elegir producto"></div>
+          <button type="button" class="gi-arrow gi-next" onclick="giMove(1)" aria-label="Producto siguiente">${GI_DOWN}</button>
+        </div>
         <div class="gi-panel">
           <header class="gi-head">
             <h1 class="gi-store">${esc(title)}</h1>
@@ -2570,10 +2622,6 @@ const TplGiro = {
           <div id="giTexts" class="gi-texts" aria-live="polite"></div>
           <footer class="gi-foot">
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="gi-wa">Escríbenos por WhatsApp</a>` : '<span></span>'}
-            <div id="giArrows" class="gi-arrows">
-              <button type="button" class="gi-arrow" onclick="giMove(-1)" aria-label="Producto anterior">${GI_UP}</button>
-              <button type="button" class="gi-arrow" onclick="giMove(1)" aria-label="Producto siguiente">${GI_DOWN}</button>
-            </div>
           </footer>
         </div>
       </section>`;
@@ -2582,10 +2630,24 @@ const TplGiro = {
       if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
       if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
       const inside = e.target && e.target.closest && e.target.closest('#giHero');
-      if (e.key === 'ArrowRight' || (inside && e.key === 'ArrowDown')) { e.preventDefault(); giMove(1); }
-      if (e.key === 'ArrowLeft' || (inside && e.key === 'ArrowUp')) { e.preventDefault(); giMove(-1); }
+      const down = e.key === 'ArrowDown' || e.key === 'PageDown';
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp';
+      // ↑ ↓ también cambian de producto cuando el tablero está a la vista (en el primero/último dejan bajar la página)
+      if (e.key === 'ArrowRight' || (down && (inside || giInView()) && giCanMove(1))) { e.preventDefault(); giMove(1); }
+      else if (e.key === 'ArrowLeft' || (up && (inside || giInView()) && giCanMove(-1))) { e.preventDefault(); giMove(-1); }
     };
     document.addEventListener('keydown', giKeys);
+    giWheel = (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX) || Math.abs(e.deltaY) < 4) return;
+      const d = e.deltaY > 0 ? 1 : -1;
+      if (!giCanMove(d)) return; // en el primero o el último producto la página sigue normal
+      e.preventDefault();
+      const now = Date.now();
+      if (now - giWheelAt < 750) { giWheelAt = now; return; }
+      giWheelAt = now;
+      giMove(d);
+    };
+    $('giHero').addEventListener('wheel', giWheel, { passive: false });
     giSwipeInit($('giStage'));
     giSwipeInit($('giTexts'));
   },
@@ -2634,13 +2696,17 @@ const TplGiro = {
         </div>
       </article>`;
     }).join('') : `<div class="gi-empty">${tplEmpty()}</div>`;
+    $('giPhotos').querySelectorAll('.gi-img').forEach((img) => {
+      if (img.complete && img.naturalWidth) giCheckCut(img);
+      else img.addEventListener('load', () => giCheckCut(img), { once: true });
+    });
     const rail = $('giRail');
     rail.innerHTML = n > 1 ? list.map((p, i) => `
       <button type="button" class="gi-thumb" data-id="${esc(p.id)}" onclick="giGo(${jsArg(p.id)})" aria-label="${esc(prodName(p))} (${i + 1} de ${n})">
         ${p.imagenes && p.imagenes[0] ? `<img src="${firstImg(p, 120)}" alt="" loading="lazy" decoding="async" onerror="fallbackImg(this)">` : `<span>${i + 1}</span>`}
       </button>`).join('') : '';
     rail.hidden = n < 2;
-    $('giArrows').hidden = n < 2;
+    $('giNav').hidden = n < 2;
     board.classList.toggle('is-empty', !n);
     if (!n) return;
     if (!list.some((p) => p.id === giActive)) giActive = list[0].id;

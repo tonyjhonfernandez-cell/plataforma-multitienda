@@ -1312,12 +1312,25 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 .gi-mark { position: absolute; left: 1.1rem; bottom: 1.4rem; max-height: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; writing-mode: vertical-rl; transform: rotate(180deg); font-size: .66rem; font-weight: 500; letter-spacing: .32em; text-transform: uppercase; color: rgb(var(--gi-ink) / .5); }
 
 /* Miniaturas en la unión de los dos lados */
-.gi-rail { position: relative; z-index: 2; display: flex; gap: .6rem; margin-top: -1.85rem; padding: .35rem 1rem; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
+/* Flecha arriba encima de las miniaturas y flecha abajo debajo de ellas */
+.gi-nav { position: relative; z-index: 2; display: flex; align-items: center; gap: .35rem; min-width: 0; margin-top: -1.85rem; padding: 0 .75rem; }
+.gi-nav[hidden] { display: none; }
+.gi-rail { display: flex; flex: 1; min-width: 0; gap: .6rem; padding: .35rem .25rem; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
 .gi-rail::-webkit-scrollbar { display: none; }
 .gi-rail[hidden] { display: none; }
+.gi-nav .gi-arrow { flex: none; height: 2.25rem; width: 2.25rem; border: 0; background: rgb(var(--gi-panel)); box-shadow: 0 8px 18px -10px rgb(0 0 0 / .5); }
 @media (min-width: 900px) {
-  .gi-rail { position: absolute; left: 50%; top: 50%; flex-direction: column; max-height: calc(100% - 7rem); margin: 0; padding: .6rem; overflow: hidden auto; transform: translate(-50%, -50%); justify-content: safe center; }
+  .gi-nav { position: absolute; left: 50%; top: 50%; flex-direction: column; gap: .5rem; max-height: calc(100% - 3rem); margin: 0; padding: 0; transform: translate(-50%, -50%); }
+  .gi-rail { flex-direction: column; flex: 0 1 auto; min-height: 0; padding: .6rem; overflow: hidden auto; }
+  .gi-nav .gi-arrow { height: 2.5rem; width: 2.5rem; }
 }
+.gi-photo.is-cut { overflow: visible; border-radius: 0; background: transparent; box-shadow: none; }
+.gi-photo.is-cut .gi-img { object-fit: contain; filter: drop-shadow(0 26px 22px rgb(0 0 0 / .28)); }
+.gi-photo.is-cut .gi-tag { left: 0; top: 0; }
+/* Nombre de la tienda arriba con el distrito y la provincia debajo */
+.gi-brand { display: flex; flex-direction: column; line-height: 1.1; }
+.gi-brand-name { font-family: var(--gi-serif); font-style: italic; font-weight: 600; font-size: clamp(1.1rem, 2vw, 1.35rem); color: rgb(var(--gi-ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gi-brand-place { margin-top: .3rem; font-size: .64rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: rgb(var(--gi-ink) / .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gi-thumb { flex: none; display: grid; place-items: center; height: 3rem; width: 3rem; overflow: hidden; border-radius: 9999px; border: 3px solid rgb(var(--gi-panel)); background: #fff; color: rgb(var(--gi-ink) / .6); font-size: .8rem; font-weight: 600;
   box-shadow: 0 8px 18px -10px rgb(0 0 0 / .5); opacity: .72; transition: transform .45s var(--gi-ease), box-shadow .3s ease, opacity .3s ease; }
 .gi-thumb img { height: 100%; width: 100%; object-fit: cover; }
@@ -1570,3 +1583,8 @@ html.ds-noscroll { overflow: hidden; }
   .ds-right { padding-bottom: 6.75rem; }
   .ds-bottle { height: min(36svh, 21rem); }
 }
+.tpl-giro #navBrandContainer .gi-brand-place { font-family: 'Jost', system-ui, sans-serif; font-style: normal; font-weight: 500; letter-spacing: .2em; }
+/* Foto con fondo blanco: el blanco se funde con el color de atrás (sin tarjeta) */
+.gi-photo.is-white { overflow: visible; border-radius: 0; background: transparent; box-shadow: none; mix-blend-mode: multiply; }
+.gi-photo.is-white .gi-img { object-fit: contain; }
+.gi-photo.is-white .gi-tag { left: 0; top: 0; mix-blend-mode: normal; }
