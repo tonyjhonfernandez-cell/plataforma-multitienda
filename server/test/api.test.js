@@ -364,6 +364,8 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.ok((await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'giro' } })).ok);
   assert.equal((await config()).premium, false);
   assert.equal((await config()).redes.plantilla, 'arco');
+  await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'desfile' } });
+  assert.equal((await config()).redes.plantilla, 'arco');
   // La tienda no puede darse premium a sí misma
   assert.match((await post({ action: 'sa_set_premium', token: t, slug: 'figuras', premium: true })).error, /Super Administrador/);
   // El super administrador la habilita

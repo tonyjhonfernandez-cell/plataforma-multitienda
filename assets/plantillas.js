@@ -16,6 +16,7 @@ const PLANTILLAS = [
   { id: 'grano', name: 'Grano', desc: 'Para café y productos en empaque: cápsula verde, arco con zigzag y granos', font: 'Roboto Slab' },
   { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
   { id: 'foco', name: 'Foco', desc: 'Para pocos productos: el que eliges se pone verde y más grande', font: 'Plus Jakarta Sans' },
+  { id: 'desfile', name: 'Desfile', desc: 'Premium: un producto por pantalla con un color vivo; la rueda del mouse pasa al siguiente', font: 'Montserrat', premium: true },
   { id: 'giro', name: 'Giro', desc: 'Premium: foto grande que gira al cambiar de producto, con miniaturas al centro', font: 'Playfair Display', premium: true },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
@@ -194,6 +195,9 @@ function applyPlantilla(cfg) {
   } else if (tpl.id === 'foco') {
     bg = '#D5EAE1';
     bd.style.cssText = 'background:#D5EAE1';
+  } else if (tpl.id === 'desfile') {
+    bg = '#ffffff';
+    bd.style.cssText = 'background:#ffffff';
   } else if (tpl.id === 'giro') {
     bg = '#E4DFD8';
     bd.style.cssText = 'background:#E4DFD8';
@@ -235,6 +239,8 @@ function clearPlantilla() {
   grStop();
   fcStop();
   giStop();
+  dsStop();
+  document.documentElement.classList.remove('ds-noscroll');
   document.body.style.removeProperty('--or-gold');
   clearTplColors();
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
@@ -2645,6 +2651,304 @@ const TplGiro = {
   }
 };
 
+/* ==================== DESFILE (premium) ====================
+   Un producto por pantalla. Izquierda blanca: nombre del producto (con la foto 3 detrás), qué es y sus
+   características, y abajo el nombre de la tienda casi transparente (con la foto 4 detrás).
+   Derecha de un color vivo distinto por producto: la foto 1 (el producto completo) sobre la foto 2,
+   tamaños del mismo producto arriba (100 ml, 200 ml…) y botones de precio, pedido, ubicación y WhatsApp.
+   La rueda del mouse o las flechas ↑ ↓ pasan una pantalla completa. */
+const DS_COLORS = ['#1D4FD8', '#F2A900', '#0EA5E9', '#E11D74', '#10B26C', '#7C3AED', '#FF5A1F', '#DC2626', '#0D9488', '#C026D3', '#65A30D', '#2563EB'];
+let dsWheel = null;
+let dsKeys = null;
+let dsObs = null;
+let dsLock = 0;
+let dsGroups = [];
+
+function dsStop() {
+  if (dsWheel) window.removeEventListener('wheel', dsWheel);
+  if (dsKeys) document.removeEventListener('keydown', dsKeys);
+  if (dsObs) dsObs.disconnect();
+  dsWheel = dsKeys = dsObs = null;
+  document.documentElement.classList.remove('ds-snap');
+  const m = $('dsMenu');
+  if (m) m.remove();
+}
+
+/** Color vivo de cada producto: nunca se repite (después de la lista, se reparte el círculo de colores). */
+function dsColor(i) {
+  if (i < DS_COLORS.length) return DS_COLORS[i];
+  const h = Math.round((i * 137.508 + 20) % 360);
+  return `hsl(${h} 78% 46%)`;
+}
+
+const DS_QTY = /\s*[-–·,(]?\s*(\d+(?:[.,]\d+)?\s*(?:ml|cl|l|lt|lts|litros?|g|gr|grs|gramos?|kg|kilos?|oz|onzas?|unid(?:ades)?|und|uds|u|piezas?|pzas?)\.?)\)?\s*$/i;
+/** "Perfume Azul 100 ml" → { base: "Perfume Azul", qty: "100 ml" } */
+function dsSplitQty(name) {
+  const m = String(name || '').match(DS_QTY);
+  if (!m || m.index < 2) return { base: String(name || '').trim(), qty: '' };
+  return { base: name.slice(0, m.index).trim(), qty: m[1].replace(/\s+/g, ' ').trim() };
+}
+
+/** Junta en una pantalla el mismo producto en distintas cantidades. */
+function dsGroup(list) {
+  const groups = [];
+  const by = {};
+  list.forEach((p) => {
+    const s = dsSplitQty(prodName(p));
+    const k = s.qty ? s.base.toLowerCase() : `#${p.id}`;
+    if (!by[k]) { by[k] = { base: s.qty ? s.base : prodName(p), items: [], v: 0 }; groups.push(by[k]); }
+    by[k].items.push({ p, qty: s.qty });
+  });
+  return groups;
+}
+
+/** Nombre en dos tonos: la primera palabra en color y fuerte, el resto fino. */
+function dsTitle(name) {
+  const s = String(name || '').trim();
+  const i = s.indexOf(' ');
+  return i < 0 ? `<b>${esc(s)}</b>` : `<b>${esc(s.slice(0, i))}</b> <span>${esc(s.slice(i + 1))}</span>`;
+}
+
+/** Qué es (primera línea de la descripción o la categoría) y características (lo demás). */
+function dsAbout(p) {
+  const lines = String(p.descripcion || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const cat = (storeData && (storeData.categorias || []).find((c) => c.id === p.idCat)) || null;
+  if (lines.length > 1) return { what: lines[0], feats: lines.slice(1).join('\n') };
+  return { what: cat ? cat.nombre : '', feats: lines[0] || '' };
+}
+
+const DS_ICON = {
+  price: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8Z M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="9.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8.3 19L4 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.6l1-1.1 1.8.8-.4 1.6c-3.6.2-7.4-3.6-7.2-7.2l1.6-.4.8 1.8-1.1.9Z" fill="currentColor"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="17" cy="6" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="17" cy="18" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 11 7-4M8 13l7 4" stroke="currentColor" stroke-width="1.7"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+};
+
+function dsMapsUrl(cfg) {
+  const u = storeLocation(cfg);
+  const q = [u.direccion, locationLabel(cfg, { full: true })].filter(Boolean).join(', ');
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '';
+}
+
+/** Botones de la derecha: precio, pedido, ubicación, WhatsApp y compartir. */
+function dsSide(cfg, p) {
+  const phone = normalizeWhatsapp(cfg.whatsapp);
+  const maps = dsMapsUrl(cfg);
+  const qty = cartQtyOf(p.id);
+  const wa = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, me interesa: ${prodName(p)} (${formatPEN(p.precio)})`)}` : '';
+  const item = (tag, attrs, icon, label, cls = '') => `<${tag} ${attrs} class="ds-btn ${cls}"><span class="ds-btn-l">${label}</span><span class="ds-btn-i">${icon}</span></${tag}>`;
+  return [
+    item('div', 'role="note"', DS_ICON.price, `<b>${formatPEN(p.precio)}</b>${discountPct(p) ? ` <s>${formatPEN(p.precioAnterior)}</s>` : ''}`, 'is-price'),
+    item('button', `type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar ${esc(prodName(p))} al pedido"`, DS_ICON.bag, qty ? `${qty} en tu pedido` : 'Agregar', qty ? 'is-on' : ''),
+    maps ? item('a', `href="${esc(maps)}" target="_blank" rel="noopener"`, DS_ICON.pin, esc(locationLabel(cfg) || 'Ubicación')) : '',
+    wa ? item('a', `href="${esc(wa)}" target="_blank" rel="noopener"`, DS_ICON.wa, 'WhatsApp') : '',
+    item('button', `type="button" onclick="dsShare(${jsArg(p.id)})"`, DS_ICON.share, 'Compartir')
+  ].join('');
+}
+
+function dsShare(id) {
+  const p = (storeData.productos || []).find((x) => x.id === id);
+  const url = window.location.href.split('#')[0];
+  const data = { title: p ? prodName(p) : document.title, url };
+  if (navigator.share) { navigator.share(data).catch(() => {}); return; }
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => showToast('Enlace copiado.'), () => {});
+}
+
+/** Lo que cambia al elegir otra cantidad: se dibuja por partes para no mover la pantalla. */
+function dsFill(slide) {
+  const g = dsGroups[Number(slide.dataset.g)];
+  if (!g) return;
+  const cfg = storeData.config;
+  const { p } = g.items[g.v];
+  const imgs = p.imagenes || [];
+  const about = dsAbout(p);
+  const set = (sel, html) => { const el = slide.querySelector(sel); if (el) el.innerHTML = html; };
+  set('.ds-bottle', imgTag(p, 900, 'ds-bimg', 0));
+  set('.ds-what', about.what ? esc(about.what) : '');
+  set('.ds-feats', esc(about.feats));
+  set('.ds-side', dsSide(cfg, p));
+  const bg = (n) => (imgs[n] ? `url("${esc(imgUrl(imgs[n], n === 1 ? 1400 : 900))}")` : 'none');
+  slide.style.setProperty('--ds-img2', bg(1));
+  slide.style.setProperty('--ds-img3', bg(2));
+  slide.style.setProperty('--ds-img4', bg(3));
+  slide.querySelectorAll('.ds-size').forEach((b, i) => b.setAttribute('aria-pressed', String(i === g.v)));
+  const tag = slide.querySelector('.ds-off');
+  if (tag) { const pct = discountPct(p); tag.hidden = !pct; tag.textContent = pct ? `−${pct}%` : ''; }
+  slide.dataset.id = p.id;
+}
+
+function dsPick(gi, v) {
+  const g = dsGroups[gi];
+  const slide = document.querySelector(`.ds-slide[data-g="${gi}"]`);
+  if (!g || !slide || g.v === v) return;
+  g.v = v;
+  slide.classList.remove('is-swap');
+  void slide.offsetWidth;
+  slide.classList.add('is-swap');
+  dsFill(slide);
+}
+
+function dsSlides() { return [...document.querySelectorAll('.ds-slide')]; }
+
+/** Índice de la pantalla que se ve ahora. */
+function dsCurrent() {
+  const s = dsSlides();
+  const mid = window.innerHeight / 2;
+  let best = 0;
+  s.forEach((el, i) => { const r = el.getBoundingClientRect(); if (r.top <= mid) best = i; });
+  return best;
+}
+
+function dsGoTo(i) {
+  const s = dsSlides();
+  if (!s.length) return;
+  if (i >= s.length) { const f = document.querySelector('#storeContent ~ footer'); window.scrollTo({ top: f ? f.offsetTop : document.body.scrollHeight, behavior: 'smooth' }); return; }
+  const k = Math.max(0, i);
+  window.scrollTo({ top: s[k].getBoundingClientRect().top + window.scrollY, behavior: atReduced() ? 'auto' : 'smooth' });
+}
+
+/** Una vuelta de rueda o una flecha = una pantalla. Solo dentro de los productos. */
+function dsStep(d) {
+  const s = dsSlides();
+  if (!s.length) return false;
+  const first = s[0].getBoundingClientRect();
+  const last = s[s.length - 1].getBoundingClientRect();
+  if (last.bottom < window.innerHeight * 0.5 && d > 0) return false; // ya en el pie
+  if (first.top > 2 && d < 0) return false;
+  if (last.top < -2 && d > 0) return false; // ya bajó del último: sigue normal hasta el pie
+  const now = Date.now();
+  if (now < dsLock) return true;
+  dsLock = now + 850;
+  dsGoTo(dsCurrent() + d);
+  return true;
+}
+
+function dsMenuToggle(open) {
+  const m = $('dsMenu');
+  if (!m) return;
+  m.hidden = !open;
+  document.documentElement.classList.toggle('ds-noscroll', open);
+  if (open) { const b = m.querySelector('button'); if (b) b.focus(); }
+}
+
+const TplDesfile = {
+  hero(cfg) {
+    const socials = socialLinks(cfg);
+    const logo = cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="${esc(cfg.nombre)}" onerror="fallbackImg(this)">` : `<span>${esc(String(cfg.nombre || '').trim().charAt(0).toUpperCase())}</span>`;
+    $('heroContainer').innerHTML = `
+      <section id="dsShow" class="ds-show" aria-label="${esc(cfg.nombre)}">
+        <div class="ds-rail">
+          <a href="#dsShow" class="ds-logo" aria-label="${esc(cfg.nombre)}">${logo}</a>
+          <button type="button" class="ds-menu-btn" onclick="dsMenuToggle(true)" aria-label="Ver categorías y productos">${DS_ICON.menu}</button>
+          <div class="ds-social">${socials.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.label)}">${esc(s.label.slice(0, 2))}</a>`).join('')}</div>
+        </div>
+        <button type="button" class="ds-cart" onclick="openCartDrawer()"><span>Mi pedido</span><b id="dsCartN">0</b></button>
+        <div id="dsSlides" class="ds-slides"></div>
+      </section>`;
+    dsStop();
+    const menu = document.createElement('div');
+    menu.id = 'dsMenu';
+    menu.className = 'ds-menu';
+    menu.hidden = true;
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Categorías y productos');
+    menu.innerHTML = `<div class="ds-menu-in"><button type="button" class="ds-menu-x" onclick="dsMenuToggle(false)" aria-label="Cerrar">${DS_ICON.close}</button><p class="ds-menu-store">${esc(cfg.nombre)}</p><div id="dsMenuCats" class="ds-menu-cats"></div><ol id="dsMenuList" class="ds-menu-list"></ol></div>`;
+    menu.addEventListener('click', (e) => { if (e.target === menu) dsMenuToggle(false); });
+    document.body.appendChild(menu);
+    dsWheel = (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < 4 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (!$('dsMenu') || !$('dsMenu').hidden) return;
+      if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
+      if (e.target && e.target.closest && e.target.closest('#cartDrawer, .modal-backdrop')) return;
+      if (dsStep(e.deltaY > 0 ? 1 : -1)) e.preventDefault();
+    };
+    window.addEventListener('wheel', dsWheel, { passive: false });
+    dsKeys = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
+      if (e.key === 'Escape') { dsMenuToggle(false); return; }
+      const d = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+      if (d && dsStep(d)) e.preventDefault();
+    };
+    document.addEventListener('keydown', dsKeys);
+  },
+  categories() {
+    show('categorySection', false);
+    const box = $('dsMenuCats');
+    if (!box) return;
+    const items = tplCategoryItems();
+    box.innerHTML = items.length > 1 ? items.map((c) => `<button type="button" onclick="filterByCategory(${jsArg(c.id)}); dsMenuToggle(false); dsGoTo(0)" aria-pressed="${selectedCatId === c.id}">${esc(c.name)}</button>`).join('') : '';
+  },
+  products() {
+    const box = $('dsSlides');
+    if (!box) return;
+    const cfg = storeData.config;
+    const list = tplFilteredProducts();
+    const n = $('dsCartN');
+    if (n) n.textContent = String(cartTotals().qty);
+    const sig = list.map((p) => p.id).join('|');
+    // Solo cambió el pedido: se actualizan los botones, sin mover nada
+    if (list.length && box.dataset.sig === sig) {
+      dsSlides().forEach((s) => { const g = dsGroups[Number(s.dataset.g)]; if (g) s.querySelector('.ds-side').innerHTML = dsSide(cfg, g.items[g.v].p); });
+      return;
+    }
+    box.dataset.sig = sig;
+    dsGroups = dsGroup(list);
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const place = locationLabel(cfg);
+    const ent = storeEntrega(cfg);
+    const top = [phone ? `WhatsApp ${phone.replace(/^51/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : '', place].filter(Boolean).map(esc).join('<i>|</i>');
+    const bottom = [ent && ent.delivery ? 'Delivery' : '', ent && ent.recojo ? 'Recojo en tienda' : '', 'Pedidos por WhatsApp'].filter(Boolean).join('<i>|</i>');
+    const total = dsGroups.length;
+    box.innerHTML = total ? dsGroups.map((g, gi) => {
+      const next = dsGroups[gi + 1];
+      return `
+      <article class="ds-slide" data-g="${gi}" style="--ds-c:${dsColor(gi)}" aria-label="${esc(g.base)} (${gi + 1} de ${total})">
+        <div class="ds-left">
+          <p class="ds-top">${top}</p>
+          <div class="ds-a"><h2 class="ds-name">${dsTitle(g.base)}</h2></div>
+          <div class="ds-b">
+            <p class="ds-what"></p>
+            <p class="ds-feats"></p>
+            <button type="button" class="ds-more" onclick="openTplDetail(document.querySelector('.ds-slide[data-g=&quot;${gi}&quot;]').dataset.id)">Ver detalle</button>
+          </div>
+          <div class="ds-c"><p class="ds-store">${dsTitle(cfg.nombre)}</p></div>
+          <p class="ds-foot"><span>© ${new Date().getFullYear()} ${esc(cfg.nombre)}</span><span class="ds-count"><b>${giPad(gi + 1)}</b> / ${giPad(total)}</span></p>
+        </div>
+        <span class="ds-badge" aria-hidden="true">${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" onerror="this.remove()">` : `<b>${esc(String(cfg.nombre || '').trim().charAt(0).toUpperCase())}</b>`}</span>
+        ${next ? `<button type="button" class="ds-next" onclick="dsGoTo(${gi + 1})" aria-label="Siguiente: ${esc(next.base)}"><span>${esc(next.base)}</span></button>` : ''}
+        <button type="button" class="ds-scroll" onclick="dsGoTo(${gi + 1})" aria-label="${next ? 'Ver el siguiente producto' : 'Ir al final'}"><span>${next ? 'Siguiente' : 'Final'}</span><i>${DS_ICON.down}</i></button>
+        <div class="ds-right">
+          <span class="ds-off" hidden></span>
+          ${g.items.length > 1 ? `<div class="ds-sizes" role="group" aria-label="Cantidad">${g.items.map((it, v) => `<button type="button" class="ds-size" onclick="dsPick(${gi}, ${v})" aria-pressed="${v === 0}">${esc(it.qty)}</button>`).join('')}</div>` : ''}
+          <div class="ds-stage">
+            <div class="ds-bottle"></div>
+            <button type="button" class="ds-detail" onclick="openTplDetail(document.querySelector('.ds-slide[data-g=&quot;${gi}&quot;]').dataset.id)">Ver detalle</button>
+          </div>
+          <nav class="ds-side" aria-label="Acciones"></nav>
+          <p class="ds-legal">${bottom}</p>
+        </div>
+      </article>`;
+    }).join('') : `<div class="ds-empty">${tplEmpty()}</div>`;
+    dsSlides().forEach(dsFill);
+    // Lista para saltar a un producto desde el menú
+    const ml = $('dsMenuList');
+    if (ml) ml.innerHTML = dsGroups.map((g, gi) => `<li><button type="button" onclick="dsMenuToggle(false); dsGoTo(${gi})"><span style="background:${dsColor(gi)}"></span>${esc(g.base)}</button></li>`).join('');
+    // Animación al llegar a cada pantalla
+    if (dsObs) dsObs.disconnect();
+    if ('IntersectionObserver' in window) {
+      dsObs = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) en.target.classList.add('is-in'); }), { threshold: 0.35 });
+      dsSlides().forEach((s) => dsObs.observe(s));
+    } else dsSlides().forEach((s) => s.classList.add('is-in'));
+    // El imán de pantallas (celular) se activa recién con los productos dibujados
+    requestAnimationFrame(() => document.documentElement.classList.toggle('ds-snap', dsGroups.length > 0));
+  }
+};
+
 /* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
    Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno
    (redes.tplColores[plantilla][clave] = '#rrggbb'); si no, van los originales. */
@@ -2719,6 +3023,7 @@ function clearTplColors() {
 }
 
 const TPL_RENDER = {
+  desfile: TplDesfile,
   giro: TplGiro,
   grano: TplGrano,
   foco: TplFoco,
@@ -2831,5 +3136,7 @@ function tplChrome() {
   }
   const dock = $('tplDock');
   if (dock) show(dock, false);
+  // Desfile tiene su propio botón "Mi pedido" arriba
+  if (activeTpl.id === 'desfile') { const n = $('dsCartN'); if (n && storeData) n.textContent = String(qty); return true; }
   return false;
 }

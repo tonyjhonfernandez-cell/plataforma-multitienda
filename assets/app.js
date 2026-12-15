@@ -2446,8 +2446,20 @@ async function handleUploadProductPhotos(e) {
   }
 }
 
+/** Qué va en cada foto cuando la tienda usa Desfile (1 producto, 2 detrás, 3 detrás del nombre, 4 abajo). */
+const DS_FOTO = ['Producto completo', 'Detrás del producto', 'Detrás del nombre', 'Abajo, tras la tienda'];
+function editorUsaDesfile() {
+  const cfg = adminStoreData && adminStoreData.config;
+  return !!(cfg && cfg.premium && savedPlantilla(cfg).id === 'desfile');
+}
+
 function renderEditorPhotosGrid() {
   const grid = $('prodEditorPhotosGrid');
+  const ds = editorUsaDesfile();
+  let hint = $('prodEditorDsHint');
+  if (!hint) { hint = document.createElement('p'); hint.id = 'prodEditorDsHint'; hint.className = 'col-span-full mb-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600'; grid.before(hint); }
+  hint.hidden = !ds;
+  hint.innerHTML = ds ? '<b class="text-slate-800">Plantilla Desfile:</b> 1) el producto completo (mejor sin fondo), 2) la que va detrás del producto, 3) la que va detrás del nombre y 4) la que va abajo, detrás del nombre de tu tienda. Para que salgan cantidades (100 ml, 200 ml), crea un producto por cantidad con el mismo nombre y la cantidad al final.' : '';
   if (editorPhotos.length === 0) {
     grid.innerHTML = `<p class="col-span-full py-4 text-center text-xs text-slate-400">Agrega al menos 1 foto.</p>`;
     return;
@@ -2455,6 +2467,7 @@ function renderEditorPhotosGrid() {
   grid.innerHTML = editorPhotos.map((url, idx) => `
     <div class="relative aspect-square overflow-hidden rounded-xl border-2 ${idx === 0 ? 'border-primary' : 'border-slate-200'} bg-white">
       <img src="${esc(imgUrl(url, 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      ${ds && DS_FOTO[idx] ? `<span class="absolute inset-x-1 bottom-1 rounded bg-slate-900/80 px-1 py-0.5 text-center text-[10px] font-semibold leading-tight text-white">${idx + 1}. ${DS_FOTO[idx]}</span>` : ''}
       ${idx === 0
         ? `<span class="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary">Portada</span>`
         : `<button type="button" onclick="promoteEditorPhoto(${idx})" title="Usar como portada" class="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-amber-400 hover:text-white"><i data-lucide="star" class="h-3.5 w-3.5"></i></button>`}
@@ -2800,6 +2813,14 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
         <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
         <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'desfile':
+      return `<span class="absolute inset-0 bg-white"></span>${sq('inset-y-0 right-0 w-1/2 bg-[#1D4FD8]')}${sq('left-0 top-0 h-[38%] w-1/2 bg-[#F5F5F7]')}
+        <span class="absolute left-2.5 top-[18%] text-[13px] leading-[1.05] text-[#181a21]" style="font-family:'Montserrat',sans-serif"><b class="block font-extrabold text-[#1D4FD8]">Mi</b>Producto</span>
+        ${sq('left-2.5 top-[58%] h-1.5 w-12 rounded bg-slate-200')}${sq('left-2.5 top-[66%] h-1.5 w-9 rounded bg-slate-200')}
+        ${sq('left-1/2 top-[46%] h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1D4FD8] ring-4 ring-white')}
+        ${sq('right-[22%] top-[16%] h-[70%] w-6 rounded-t-lg rounded-b-md bg-white/90 shadow-lg')}${sq('right-[25.5%] top-[8%] h-3 w-2.5 rounded-sm bg-white/90')}
+        ${[0, 1, 2, 3].map((k) => sq('right-1.5 h-2.5 w-2.5 rounded-full border border-white/70', `top:${30 + k * 16}px`)).join('')}
+        <span class="absolute left-1.5 bottom-1.5 rounded-md bg-[#181a21] px-1.5 py-0.5 text-[9px] font-semibold text-[#E9D6B8]">✦ Premium</span>`;
     case 'giro':
       return `<span class="absolute inset-0 bg-[#F6F1E9]"></span>${sq('inset-y-0 left-0 w-1/2 bg-[#E9DCCB]')}
         ${sq('left-[25%] top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40')}
@@ -3879,7 +3900,7 @@ function renderSuperAdminTable(accounts) {
           <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
           <button onclick="openSlugModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Cambiar URL</button>
           <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
-          <button onclick="togglePremium(${jsArg(acc.slug)}, ${acc.premium ? 'false' : 'true'})" class="btn-soft h-9 px-3 text-xs" title="${acc.premium ? 'Hoy puede usar la plantilla premium Giro' : 'Permite que esta tienda use la plantilla premium Giro'}">${acc.premium ? 'Quitar premium' : 'Dar premium'}</button>
+          <button onclick="togglePremium(${jsArg(acc.slug)}, ${acc.premium ? 'false' : 'true'})" class="btn-soft h-9 px-3 text-xs" title="${acc.premium ? 'Hoy puede usar las plantillas premium (Giro y Desfile)' : 'Permite que esta tienda use las plantillas premium (Giro y Desfile)'}">${acc.premium ? 'Quitar premium' : 'Dar premium'}</button>
           <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
           <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn ml-auto h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
         </div>

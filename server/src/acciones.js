@@ -10,7 +10,7 @@ import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSes
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
 
 /** Plantillas que solo puede usar una tienda premium. */
-export const PLANTILLAS_PREMIUM = ['giro'];
+export const PLANTILLAS_PREMIUM = ['giro', 'desfile'];
 
 const ok = (obj = {}) => ({ ok: true, ...obj });
 const err = (error, extra = {}) => ({ ok: false, error, ...extra });
