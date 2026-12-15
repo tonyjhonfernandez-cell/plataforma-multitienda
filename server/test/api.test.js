@@ -354,3 +354,30 @@ test('colores propios de cada plantilla: solo plantillas conocidas y colores vá
   const redes = (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config.redes;
   assert.deepEqual(redes.tplColores, { atelier: { fondo: '#aabbcc' }, foco: { verde: '#123456' } });
 });
+
+test('plantilla premium: solo si el super administrador la habilita para la tienda', async () => {
+  const sa = (await post({ action: 'login', usuario: 'admin', password: 'clave-admin' })).token;
+  const t = (await post({ action: 'login', usuario: 'figuras', password: 'clave-segura' })).token;
+  const config = async () => (await (await fetch(`${B}/api/tienda?slug=figuras`)).json()).config;
+  await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'arco' } });
+  // Sin premium: no se puede guardar, se queda con la que tenía
+  assert.ok((await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'giro' } })).ok);
+  assert.equal((await config()).premium, false);
+  assert.equal((await config()).redes.plantilla, 'arco');
+  // La tienda no puede darse premium a sí misma
+  assert.match((await post({ action: 'sa_set_premium', token: t, slug: 'figuras', premium: true })).error, /Super Administrador/);
+  // El super administrador la habilita
+  assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'figuras', premium: true })).ok, true);
+  assert.equal((await post({ action: 'sa_list_stores', token: sa })).cuentas.find((c) => c.slug === 'figuras').premium, true);
+  await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'giro', tplColores: { giro: { boton: '#AA7744' } } } });
+  const c = await config();
+  assert.equal(c.premium, true);
+  assert.equal(c.redes.plantilla, 'giro');
+  assert.deepEqual(c.redes.tplColores, { giro: { boton: '#aa7744' } });
+  // Se le quita: la página vuelve a otra plantilla (lo decide la web), y ya no puede volver a guardarla
+  await post({ action: 'sa_set_premium', token: sa, slug: 'figuras', premium: false });
+  assert.equal((await config()).premium, false);
+  await post({ action: 'admin_save_config', token: t, nombre: 'Figuras', redes: { plantilla: 'giro' } });
+  assert.equal((await config()).redes.plantilla, 'principal');
+  assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
+});

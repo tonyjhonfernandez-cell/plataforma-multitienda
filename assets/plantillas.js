@@ -16,6 +16,7 @@ const PLANTILLAS = [
   { id: 'grano', name: 'Grano', desc: 'Para café y productos en empaque: cápsula verde, arco con zigzag y granos', font: 'Roboto Slab' },
   { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
   { id: 'foco', name: 'Foco', desc: 'Para pocos productos: el que eliges se pone verde y más grande', font: 'Plus Jakarta Sans' },
+  { id: 'giro', name: 'Giro', desc: 'Premium: foto grande que gira al cambiar de producto, con miniaturas al centro', font: 'Playfair Display', premium: true },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
     variantes: [
@@ -84,7 +85,9 @@ function savedPlantilla(cfg) {
 
 function storePlantilla(cfg, { preview = true } = {}) {
   const o = (preview && plantillaOverride()) || savedPlantilla(cfg);
-  return resolvePlantilla(o.id, o.variante);
+  const tpl = resolvePlantilla(o.id, o.variante);
+  // Las plantillas premium solo se ven si el administrador de Cataloko las habilitó para la tienda
+  return tpl.def.premium && !(cfg && cfg.premium) ? resolvePlantilla('principal') : tpl;
 }
 
 function storeLogo(cfg) {
@@ -191,6 +194,9 @@ function applyPlantilla(cfg) {
   } else if (tpl.id === 'foco') {
     bg = '#D5EAE1';
     bd.style.cssText = 'background:#D5EAE1';
+  } else if (tpl.id === 'giro') {
+    bg = '#E4DFD8';
+    bd.style.cssText = 'background:#E4DFD8';
   } else if (tpl.id === 'orbita') {
     bg = '#F7F3EB';
     bd.style.cssText = 'background:#F7F3EB';
@@ -228,6 +234,7 @@ function clearPlantilla() {
   orStop();
   grStop();
   fcStop();
+  giStop();
   document.body.style.removeProperty('--or-gold');
   clearTplColors();
   if (prTimer) { clearInterval(prTimer); prTimer = null; }
@@ -2443,6 +2450,201 @@ const TplFoco = {
   }
 };
 
+/* ==================== GIRO (premium) ====================
+   Un producto a la vez, en grande: a la izquierda la foto sobre un color suave que cambia,
+   a la derecha el nombre, precio y "Agregar al pedido". En la unión, miniaturas redondas.
+   Al cambiar, la foto sale girando hacia arriba (o abajo) y entra la siguiente girando. */
+const GI_TINTS = ['#E9DCCB', '#D3DBE0', '#DECAB8', '#D7DDCD', '#E7D5D2', '#D8D3E2', '#E6DEC4'];
+let giActive = '';
+let giKeys = null;
+let giDrag = null;
+
+function giStop() {
+  if (giKeys) document.removeEventListener('keydown', giKeys);
+  giKeys = null;
+}
+
+const giPad = (n) => String(n).padStart(2, '0');
+
+/** Muestra el producto `id`. dir: 1 = siguiente (entra desde abajo), -1 = anterior (desde arriba). */
+function giGo(id, dir) {
+  const board = $('giHero');
+  if (!board) return;
+  const photos = [...board.querySelectorAll('.gi-photo')];
+  const texts = [...board.querySelectorAll('.gi-text')];
+  const thumbs = [...board.querySelectorAll('.gi-thumb')];
+  const n = photos.length;
+  if (!n) return;
+  const to = Math.max(0, photos.findIndex((x) => x.dataset.id === String(id)));
+  const from = photos.findIndex((x) => x.classList.contains('is-on'));
+  if (to === from) return;
+  giActive = photos[to].dataset.id;
+  const d = dir || (from < 0 || to > from ? 1 : -1);
+  board.style.setProperty('--gi-out', String(-d));
+  // La que entra empieza del lado contrario, sin animación; luego se suelta
+  const enter = [photos[to], texts[to]];
+  enter.forEach((el) => { el.classList.add('is-pre'); el.style.setProperty('--gi-p', String(d)); });
+  void board.offsetWidth;
+  enter.forEach((el) => { el.classList.remove('is-pre'); el.style.removeProperty('--gi-p'); });
+  photos.forEach((el, i) => { const on = i === to; el.classList.toggle('is-on', on); el.setAttribute('aria-hidden', String(!on)); });
+  texts.forEach((el, i) => {
+    const on = i === to;
+    el.classList.toggle('is-on', on);
+    el.setAttribute('aria-hidden', String(!on));
+    el.inert = !on;
+  });
+  thumbs.forEach((el, i) => { const on = i === to; el.classList.toggle('is-on', on); if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  const stage = $('giStage');
+  if (stage) stage.style.setProperty('--gi-tint', GI_TINTS[to % GI_TINTS.length]);
+  // La miniatura elegida siempre a la vista dentro de su columna (sin mover la página)
+  const rail = $('giRail');
+  const t = thumbs[to];
+  if (rail && t) {
+    if (rail.scrollHeight > rail.clientHeight + 2) rail.scrollTo({ top: t.offsetTop - (rail.clientHeight - t.offsetHeight) / 2, behavior: from < 0 ? 'auto' : 'smooth' });
+    if (rail.scrollWidth > rail.clientWidth + 2) rail.scrollTo({ left: t.offsetLeft - (rail.clientWidth - t.offsetWidth) / 2, behavior: from < 0 ? 'auto' : 'smooth' });
+  }
+}
+
+function giMove(k) {
+  const photos = [...document.querySelectorAll('#giHero .gi-photo')];
+  if (photos.length < 2) return;
+  const i = photos.findIndex((x) => x.classList.contains('is-on'));
+  giGo(photos[(i + k + photos.length) % photos.length].dataset.id, k);
+}
+
+/** Deslizar con el dedo (o arrastrar con el mouse) para cambiar de producto. */
+function giSwipeInit(el) {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => { if (e.button === 0) giDrag = { x: e.clientX, y: e.clientY, moved: false }; });
+  el.addEventListener('pointerup', (e) => {
+    if (!giDrag) return;
+    const dx = e.clientX - giDrag.x;
+    const dy = e.clientY - giDrag.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { giDrag.moved = true; giMove(dx < 0 ? 1 : -1); }
+    setTimeout(() => { giDrag = null; }, 0);
+  });
+  el.addEventListener('pointercancel', () => { giDrag = null; });
+  el.addEventListener('click', (e) => { if (giDrag && giDrag.moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+
+function giCta(p) {
+  const qty = cartQtyOf(p.id);
+  const name = esc(prodName(p));
+  return qty ? `
+    <div class="gi-step" role="group" aria-label="Cantidad de ${name}">
+      <button type="button" onclick="tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${MINUS_SVG}</button>
+      <span>${qty} en tu pedido</span>
+      <button type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${PLUS_SVG}</button>
+    </div>` : `<button type="button" class="gi-add" onclick="tplStep(${jsArg(p.id)}, 1)">Agregar al pedido</button>`;
+}
+
+const GI_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const GI_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const TplGiro = {
+  hero(cfg) {
+    const p = (cfg.redes && cfg.redes.portada) || {};
+    const title = String(p.titulo || '').trim() || cfg.nombre;
+    const intro = String(p.texto || '').trim() || cfg.slogan || '';
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    $('heroContainer').innerHTML = `
+      <section id="giHero" class="gi-board" aria-label="${esc(cfg.nombre)}" aria-roledescription="carrusel">
+        <div id="giStage" class="gi-stage">
+          <span class="gi-plate" aria-hidden="true"></span>
+          <div id="giPhotos" class="gi-photos"></div>
+          <span class="gi-mark" aria-hidden="true">${esc(cfg.nombre)}</span>
+        </div>
+        <div id="giRail" class="gi-rail" role="group" aria-label="Elegir producto"></div>
+        <div class="gi-panel">
+          <header class="gi-head">
+            <h1 class="gi-store">${esc(title)}</h1>
+            ${intro ? `<p class="gi-intro">${esc(intro)}</p>` : ''}
+            <div id="giCats" class="gi-cats" role="group" aria-label="Categorías"></div>
+          </header>
+          <div id="giTexts" class="gi-texts" aria-live="polite"></div>
+          <footer class="gi-foot">
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="gi-wa">Escríbenos por WhatsApp</a>` : '<span></span>'}
+            <div id="giArrows" class="gi-arrows">
+              <button type="button" class="gi-arrow" onclick="giMove(-1)" aria-label="Producto anterior">${GI_UP}</button>
+              <button type="button" class="gi-arrow" onclick="giMove(1)" aria-label="Producto siguiente">${GI_DOWN}</button>
+            </div>
+          </footer>
+        </div>
+      </section>`;
+    giStop();
+    giKeys = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
+      const inside = e.target && e.target.closest && e.target.closest('#giHero');
+      if (e.key === 'ArrowRight' || (inside && e.key === 'ArrowDown')) { e.preventDefault(); giMove(1); }
+      if (e.key === 'ArrowLeft' || (inside && e.key === 'ArrowUp')) { e.preventDefault(); giMove(-1); }
+    };
+    document.addEventListener('keydown', giKeys);
+    giSwipeInit($('giStage'));
+    giSwipeInit($('giTexts'));
+  },
+  categories() {
+    show('categorySection', false);
+    const box = $('giCats');
+    if (!box) return;
+    const items = tplCategoryItems();
+    box.innerHTML = items.length > 1 ? items.map((c) => `<button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="gi-cat">${esc(c.name)}</button>`).join('') : '';
+  },
+  products() {
+    const board = $('giHero');
+    if (!board) return;
+    const list = tplFilteredProducts();
+    const sig = list.map((p) => p.id).join('|');
+    // Solo cambió el pedido: se actualiza el botón, sin volver a dibujar
+    if (list.length && board.dataset.sig === sig) {
+      list.forEach((p) => {
+        const box = board.querySelector(`.gi-text[data-id="${CSS.escape(String(p.id))}"] .gi-cta`);
+        if (box) box.innerHTML = giCta(p);
+      });
+      return;
+    }
+    board.dataset.sig = sig;
+    const n = list.length;
+    const total = giPad(n);
+    $('giPhotos').innerHTML = list.map((p, i) => {
+      const pct = discountPct(p);
+      return `
+      <figure class="gi-photo" data-id="${esc(p.id)}" aria-hidden="true" onclick="if (this.classList.contains('is-on')) openTplDetail(${jsArg(p.id)})">
+        ${imgTag(p, 900, 'gi-img', i < 2 ? i : 9)}
+        ${pct ? `<span class="gi-tag">−${pct}%</span>` : ''}
+      </figure>`;
+    }).join('');
+    $('giTexts').innerHTML = n ? list.map((p, i) => {
+      const desc = String(p.descripcion || '').trim();
+      return `
+      <article class="gi-text" data-id="${esc(p.id)}" aria-hidden="true" aria-roledescription="producto" aria-label="${i + 1} de ${n}">
+        <p class="gi-count gi-l" style="--gi-k:0"><b>${giPad(i + 1)}</b><i aria-hidden="true"></i><span>${total}</span></p>
+        <h2 class="gi-name gi-l" style="--gi-k:1">${esc(prodName(p))}</h2>
+        <p class="gi-price gi-l" style="--gi-k:2"><span>${formatPEN(p.precio)}</span>${oldPrice(p, 'gi-old')}</p>
+        ${desc ? `<p class="gi-desc gi-l" style="--gi-k:3">${esc(desc)}</p>` : ''}
+        <div class="gi-actions gi-l" style="--gi-k:4">
+          <div class="gi-cta">${giCta(p)}</div>
+          <button type="button" class="gi-more" onclick="openTplDetail(${jsArg(p.id)})">Ver detalle</button>
+        </div>
+      </article>`;
+    }).join('') : `<div class="gi-empty">${tplEmpty()}</div>`;
+    const rail = $('giRail');
+    rail.innerHTML = n > 1 ? list.map((p, i) => `
+      <button type="button" class="gi-thumb" data-id="${esc(p.id)}" onclick="giGo(${jsArg(p.id)})" aria-label="${esc(prodName(p))} (${i + 1} de ${n})">
+        ${p.imagenes && p.imagenes[0] ? `<img src="${firstImg(p, 120)}" alt="" loading="lazy" decoding="async" onerror="fallbackImg(this)">` : `<span>${i + 1}</span>`}
+      </button>`).join('') : '';
+    rail.hidden = n < 2;
+    $('giArrows').hidden = n < 2;
+    board.classList.toggle('is-empty', !n);
+    if (!n) return;
+    if (!list.some((p) => p.id === giActive)) giActive = list[0].id;
+    // Primera vez: sin animación de entrada (ya la tiene el tablero)
+    board.classList.add('is-still');
+    giGo(giActive, 1);
+    requestAnimationFrame(() => requestAnimationFrame(() => board.classList.remove('is-still')));
+  }
+};
+
 /* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
    Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno
    (redes.tplColores[plantilla][clave] = '#rrggbb'); si no, van los originales. */
@@ -2468,6 +2670,12 @@ const TPL_COLORES = {
     { k: 'verde', label: 'Tarjeta elegida y nombre', def: '#0F7A55', set: (c, s) => { s('--fc-green', c); s('--fc-ring', tplMix(c, '#ffffff', 0.86)); s('--fc-on', luminance(c) > 0.45 ? '17 24 22' : '255 255 255'); } },
     { k: 'tarjetas', label: 'Otras tarjetas', def: '#EFEDE9', set: (c, s) => s('--fc-card', c) },
     { k: 'fondo', label: 'Fondo', def: '#D5EAE1', bg: true, set: (c, s) => s('--fc-bg', c) }
+  ],
+  giro: [
+    { k: 'panel', label: 'Panel de texto', def: '#F6F1E9', set: (c, s) => s('--gi-panel', c) },
+    { k: 'boton', label: 'Botón y detalles', def: '#A47B4F', set: (c, s) => { s('--gi-gold', c); s('--gi-on', luminance(c) > 0.5 ? '33 27 24' : '255 255 255'); } },
+    { k: 'texto', label: 'Texto', def: '#2A211D', set: (c, s) => s('--gi-ink', c) },
+    { k: 'fondo', label: 'Fondo', def: '#E4DFD8', bg: true, set: (c, s) => s('--gi-bg', c) }
   ],
   grano: [
     { k: 'verde', label: 'Barra y botones', def: '#1F4D3F', set: (c, s) => { s('--gr-green', c); s('--gr-green2', tplMix(c, '#ffffff', 0.1)); } },
@@ -2511,6 +2719,7 @@ function clearTplColors() {
 }
 
 const TPL_RENDER = {
+  giro: TplGiro,
   grano: TplGrano,
   foco: TplFoco,
   orbita: TplOrbita,

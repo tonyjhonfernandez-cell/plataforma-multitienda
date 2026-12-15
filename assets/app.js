@@ -2800,6 +2800,15 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
         <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
         <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'giro':
+      return `<span class="absolute inset-0 bg-[#F6F1E9]"></span>${sq('inset-y-0 left-0 w-1/2 bg-[#E9DCCB]')}
+        ${sq('left-[25%] top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40')}
+        ${sq('left-[25%] top-1/2 h-[4.2rem] w-[3.3rem] -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-md bg-[#b98d62] shadow-lg ring-2 ring-white/70')}
+        ${[0, 1, 2].map((k) => sq('left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-[#F6F1E9] bg-[#cfb79c]', `top:${30 + k * 20}px`)).join('')}
+        <span class="absolute left-[58%] top-[30%] text-[9px] text-[#2A211D]" style="font-family:'Playfair Display',Georgia,serif">01 / 03</span>
+        <span class="absolute left-[58%] top-[44%] text-[17px] font-semibold leading-none text-[#2A211D]" style="font-family:'Playfair Display',Georgia,serif">Café</span>
+        ${sq('left-[58%] bottom-4 h-3 w-12 rounded-sm bg-[#A47B4F]')}
+        <span class="absolute right-1.5 top-1.5 rounded-md bg-[#2A211D] px-1.5 py-0.5 text-[9px] font-semibold text-[#E9D6B8]">✦ Premium</span>`;
     case 'foco':
       return `<span class="absolute inset-0 bg-[#D5EAE1]"></span>${sq('inset-x-2 top-2 bottom-0 rounded-t-xl bg-white')}
         ${sq('left-1/2 -top-8 h-20 w-20 rounded-full bg-[#DEF0E9]')}
@@ -2929,7 +2938,7 @@ function renderTplOptions() {
   const uses = (t) => (tplUsage && tplUsage[t.id]) || 0;
   // Las 6 nuevas siempre a la vista y en este orden; las antiguas, detrás de un botón
   const nuevas = TPL_NUEVAS.map((id) => PLANTILLAS.find((t) => t.id === id)).filter(Boolean);
-  const antiguas = PLANTILLAS.filter((t) => !TPL_NUEVAS.includes(t.id))
+  const antiguas = PLANTILLAS.filter((t) => !TPL_NUEVAS.includes(t.id) && !t.premium)
     .map((t, i) => ({ t, i })).sort((a, b) => uses(b.t) - uses(a.t) || a.i - b.i).map((x) => x.t);
   if (!tplOtrasManual && antiguas.some((t) => t.id === configTpl.id)) tplOtrasAbiertas = true;
   const card = (t) => {
@@ -2945,7 +2954,12 @@ function renderTplOptions() {
         <span class="block text-xs leading-snug text-slate-500">${t.desc}</span>
       </button>`;
   };
-  box.innerHTML = nuevas.map(card).join('');
+  // Premium: solo aparece si el administrador de Cataloko la habilitó para esta tienda
+  const esPremium = !!(adminStoreData && adminStoreData.config && adminStoreData.config.premium);
+  const premium = esPremium ? PLANTILLAS.filter((t) => t.premium) : [];
+  box.innerHTML = nuevas.map(card).join('') + (premium.length ? `
+    <div class="col-span-full mt-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#8a6a45]"><span>✦ Premium</span><span class="h-px flex-1 bg-[#e7dccd]"></span></div>
+    ${premium.map(card).join('')}` : '');
   $('cfgTplMore').innerHTML = antiguas.length ? `
     <button type="button" onclick="toggleTplOtras()" aria-expanded="${tplOtrasAbiertas}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
       ${tplOtrasAbiertas ? 'Ocultar otras plantillas' : `Ver otras plantillas (${antiguas.length})`}
@@ -3499,6 +3513,22 @@ function saUsageLine(slug) {
   </p>`;
 }
 
+async function togglePremium(slug, premium) {
+  setLoading(true, 'Guardando...');
+  try {
+    const res = await apiPost({ action: 'sa_set_premium', slug, premium });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    const acc = saAccounts.find((a) => a.slug === slug);
+    if (acc) acc.premium = premium;
+    renderSuperAdminTable();
+    showToast(res.message, 'success');
+  } catch (e) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
 async function toggleVitrina(slug, visible) {
   setLoading(true, 'Guardando...');
   try {
@@ -3836,6 +3866,7 @@ function renderSuperAdminTable(accounts) {
               <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
               <span class="text-xs font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
               ${acc.enVitrina === false ? '<span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Oculta de la portada</span>' : ''}
+              ${acc.premium ? '<span class="rounded-full bg-[#2A211D] px-2.5 py-0.5 text-xs font-semibold text-[#E9D6B8]">✦ Premium</span>' : ''}
             </div>
             <p class="mt-0.5 break-all text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
             ${saUsageLine(acc.slug)}
@@ -3848,6 +3879,7 @@ function renderSuperAdminTable(accounts) {
           <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
           <button onclick="openSlugModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Cambiar URL</button>
           <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
+          <button onclick="togglePremium(${jsArg(acc.slug)}, ${acc.premium ? 'false' : 'true'})" class="btn-soft h-9 px-3 text-xs" title="${acc.premium ? 'Hoy puede usar la plantilla premium Giro' : 'Permite que esta tienda use la plantilla premium Giro'}">${acc.premium ? 'Quitar premium' : 'Dar premium'}</button>
           <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
           <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn ml-auto h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
         </div>

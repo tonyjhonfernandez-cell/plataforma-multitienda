@@ -12,6 +12,7 @@ const FONTS = [
   ['cormorant', 'Cormorant', [[500, 'normal'], [600, 'normal'], [700, 'normal'], [500, 'italic']]],
   ['roboto-slab', 'Roboto Slab', [[600, 'normal'], [700, 'normal']]],
   ['pt-sans', 'PT Sans', [[400, 'normal'], [700, 'normal']]],
+  ['playfair-display', 'Playfair Display', [[600, 'normal'], [600, 'italic']]],
   ['jost', 'Jost', [[400, 'normal'], [500, 'normal'], [600, 'normal']]],
   ['nunito', 'Nunito', [[600, 'normal'], [700, 'normal'], [800, 'normal'], [900, 'normal']]],
   ['space-grotesk', 'Space Grotesk', [[400, 'normal'], [500, 'normal'], [700, 'normal']]],

@@ -9,6 +9,9 @@ import { usoTienda, olvidarUso, cabeFoto, cabeProducto, mensajeLimite } from './
 import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
 
+/** Plantillas que solo puede usar una tienda premium. */
+export const PLANTILLAS_PREMIUM = ['giro'];
+
 const ok = (obj = {}) => ({ ok: true, ...obj });
 const err = (error, extra = {}) => ({ ok: false, error, ...extra });
 
@@ -23,6 +26,7 @@ export function mapearConfig(t) {
     colorAcento: t.color_acento || '#E11D48',
     colorFondo: t.color_fondo || '#F8FAFC',
     whatsapp: normalizarWhatsapp(t.whatsapp),
+    premium: !!t.premium,
     redes: t.redes || {}
   };
 }
@@ -105,7 +109,7 @@ export async function login({ usuario, password }, ip) {
 
 /* ---------- Super administrador ---------- */
 export async function saListarTiendas() {
-  const { rows } = await q(`SELECT u.id, u.slug, u.rol, u.usuario, u.estado, u.creado_en, t.nombre, t.whatsapp, t.en_vitrina,
+  const { rows } = await q(`SELECT u.id, u.slug, u.rol, u.usuario, u.estado, u.creado_en, t.nombre, t.whatsapp, t.en_vitrina, t.premium,
       (SELECT count(*)::int FROM productos p WHERE p.slug = u.slug) AS total
     FROM usuarios u LEFT JOIN tiendas t ON t.slug = u.slug ORDER BY u.creado_en`);
   return ok({
@@ -119,7 +123,8 @@ export async function saListarTiendas() {
       nombreTienda: r.nombre || (r.rol === 'SUPER_ADMIN' ? 'Administrador General' : ''),
       whatsapp: r.whatsapp || '',
       totalProductos: r.rol === 'SUPER_ADMIN' ? 0 : r.total,
-      enVitrina: r.en_vitrina !== false
+      enVitrina: r.en_vitrina !== false,
+      premium: !!r.premium
     }))
   });
 }
@@ -139,6 +144,15 @@ export async function saCambiarVitrina(d) {
   if (!r.rowCount) return err('Tienda no encontrada.');
   cacheClear(slug);
   return ok({ message: d.visible ? 'La tienda se muestra en la portada.' : 'La tienda ya no aparece en la portada.' });
+}
+
+/** Plantillas premium: el super administrador las habilita o quita para una tienda. */
+export async function saCambiarPremium(d) {
+  const slug = normalizarSlug(d.slug);
+  const r = await q('UPDATE tiendas SET premium = $2 WHERE slug = $1', [slug, !!d.premium]);
+  if (!r.rowCount) return err('Tienda no encontrada.');
+  cacheClear(slug);
+  return ok({ message: d.premium ? 'La tienda ya puede usar las plantillas premium.' : 'La tienda ya no tiene plantillas premium.' });
 }
 
 export async function saCambiarLimites(d) {
@@ -380,6 +394,11 @@ export async function adminGuardarConfig(slug, d) {
   if (!t) return err('Configuración no encontrada.');
   const redes = d.redes && typeof d.redes === 'object' && !Array.isArray(d.redes) ? d.redes : {};
   if (JSON.stringify(redes).length > 50000) return err('Demasiados datos en la configuración.');
+  // Plantillas premium: solo si el super administrador la habilitó para esta tienda
+  if (PLANTILLAS_PREMIUM.includes(redes.plantilla) && !t.premium) {
+    const antes = t.redes && t.redes.plantilla;
+    redes.plantilla = antes && !PLANTILLAS_PREMIUM.includes(antes) ? antes : 'principal';
+  }
   // Fotos extra de portada (plantilla Principal): solo direcciones de imagen válidas, máximo 5
   if (redes.portadas !== undefined) {
     redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
@@ -397,7 +416,7 @@ export async function adminGuardarConfig(slug, d) {
   if (redes.tplColores !== undefined) {
     const t = redes.tplColores && typeof redes.tplColores === 'object' && !Array.isArray(redes.tplColores) ? redes.tplColores : {};
     redes.tplColores = {};
-    for (const id of ['atelier', 'arco', 'orbita', 'grano', 'foco']) {
+    for (const id of ['atelier', 'arco', 'orbita', 'grano', 'foco', 'giro']) {
       const c = t[id] && typeof t[id] === 'object' ? t[id] : {};
       const ok = {};
       for (const [k, v] of Object.entries(c).slice(0, 8)) if (/^[a-z]{1,20}$/.test(k) && /^#[0-9a-f]{6}$/i.test(String(v))) ok[k] = String(v).toLowerCase();
