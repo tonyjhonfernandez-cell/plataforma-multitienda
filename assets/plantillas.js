@@ -2547,7 +2547,15 @@ function giGo(id, dir) {
     el.setAttribute('aria-hidden', String(!on));
     el.inert = !on;
   });
-  thumbs.forEach((el, i) => { const on = i === to; el.classList.toggle('is-on', on); if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  // Solo 6 miniaturas a la vista (4 en celular); al avanzar se van reemplazando en orden
+  const win = window.matchMedia('(min-width: 900px)').matches ? 6 : 4;
+  const start = Math.max(0, Math.min(to - Math.floor(win / 2) + 1, n - win));
+  thumbs.forEach((el, i) => {
+    const on = i === to;
+    el.classList.toggle('is-on', on);
+    el.hidden = i < start || i >= start + win;
+    if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
   const stage = $('giStage');
   if (stage) stage.style.setProperty('--gi-tint', GI_TINTS[to % GI_TINTS.length]);
   // La miniatura elegida siempre a la vista dentro de su columna (sin mover la página)

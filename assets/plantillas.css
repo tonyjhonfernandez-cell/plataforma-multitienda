@@ -1588,3 +1588,4 @@ html.ds-noscroll { overflow: hidden; }
 .gi-photo.is-white { overflow: visible; border-radius: 0; background: transparent; box-shadow: none; mix-blend-mode: multiply; }
 .gi-photo.is-white .gi-img { object-fit: contain; }
 .gi-photo.is-white .gi-tag { left: 0; top: 0; mix-blend-mode: normal; }
+.gi-thumb[hidden] { display: none; }
