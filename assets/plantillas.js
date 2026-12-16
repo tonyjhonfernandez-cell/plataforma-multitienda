@@ -3014,9 +3014,9 @@ function dsCoverVideo() {
     || (navigator.connection && navigator.connection.saveData);
   return `
         <div class="ds-cover-media" aria-hidden="true">
-          <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'none' : 'auto'}" poster="/assets/video/desfile-tela.webp" disablepictureinpicture>
-            <source src="/assets/video/desfile-tela.mp4" type="video/mp4">
-            <source src="/assets/video/desfile-tela.webm" type="video/webm">
+          <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'none' : 'auto'}" poster="/assets/video/desfile-tela.webp?v=2" disablepictureinpicture>
+            <source src="/assets/video/desfile-tela.mp4?v=2" type="video/mp4">
+            <source src="/assets/video/desfile-tela.webm?v=2" type="video/webm">
           </video>
           <span class="ds-cover-tint"></span>
         </div>`;
