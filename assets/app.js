@@ -2927,7 +2927,7 @@ function tplThumb(t, variante, colors) {
         ${sq('left-2 right-2 top-1.5 h-2.5 rounded-full bg-[#1F4D3F]')}
         <span class="absolute inset-x-0 top-[22%] text-center text-[13px] font-bold leading-none text-[#8B5A2B]" style="font-family:'Roboto Slab',Georgia,serif">Café</span>
         ${sq('bottom-0 left-1/2 h-[2.4rem] w-[4.8rem] -translate-x-1/2 rounded-t-full border-[3px] border-b-0 border-[#B8894B] bg-[#1F4D3F]')}
-        <img src="/assets/img/grano-empaque.webp" alt="" class="absolute bottom-1 left-1/2 h-[3.4rem] w-auto -translate-x-1/2" loading="lazy">`;
+        <img src="/assets/img/grano-empaque.webp?v=2" alt="" class="absolute bottom-1 left-1/2 h-[3.4rem] w-auto -translate-x-1/2" loading="lazy">`;
     case 'orbita':
       return `<span class="absolute inset-0 bg-[#F7F3EB]"></span>
         <span class="absolute left-2.5 top-[30%] text-[21px] font-bold leading-none tracking-tight" style="font-family:'Fraunces',Georgia,serif;color:#9A7A3F">Marca</span>
@@ -3176,7 +3176,7 @@ function renderFigura() {
   const id = configTpl.id;
   const usa = TPL_CON_FIGURA.includes(id);
   const propia = usa ? configFiguras[id] || '' : '';
-  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp', desfile: '' }[id] ?? '/assets/img/arco-figura.webp';
+  const ejemplo = { grano: '/assets/img/grano-empaque.webp?v=2', orbita: '/assets/img/orbita-figura.webp', desfile: '' }[id] ?? '/assets/img/arco-figura.webp';
   box.innerHTML = propia || ejemplo
     ? `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`
     : '<span class="px-1 text-center text-[10px] text-slate-400">Sin imagen</span>';

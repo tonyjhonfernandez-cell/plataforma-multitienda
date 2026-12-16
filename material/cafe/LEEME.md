@@ -18,3 +18,8 @@ Imágenes de estudio en tonos cálidos y neutros (sin marcas, sin logos, sin let
 | `producto-6-tostado-oscuro.webp` | Bolsa negra mate con franja dorada sobre fondo `#E8D9C2` y sombra suave. | `1000 x 1000 px` | no |
 | `producto-7-pack-regalo.webp` | Caja de regalo kraft abierta con dos bolsas pequeñas y una taza cerámica sobre fondo `#E8D9C2`. | `1000 x 1000 px` | no |
 | `producto-8-cafetera.webp` | Bolsa kraft junto a una prensa francesa con café preparado sobre fondo `#E8D9C2`. | `1000 x 1000 px` | no |
+
+## Versiones realistas (diciembre 2026)
+
+En `reales/` están las fotos realistas que reemplazan a estas (ver `reales/LEEME.md`).
+En `anterior-plantilla/` quedan las imágenes de la plantilla Grano que había antes en `assets/img/` (empaque y granos dibujados).

@@ -2066,7 +2066,7 @@ const TplOrbita = {
    (la "figura" de la tienda) y a sus pies granos de café. Tarjetas con la parte de
    arriba en arco.
    ========================================================================== */
-const GR_PACK = '/assets/img/grano-empaque.webp';
+const GR_PACK = '/assets/img/grano-empaque.webp?v=2';
 let grSize = null;
 let grResize = null;
 
@@ -2118,7 +2118,7 @@ const TplGrano = {
         <div class="gr-stage${beans ? '' : ' is-solo'}">
           <div class="gr-arch" aria-hidden="true"></div>
           <img class="gr-pack" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.src='${GR_PACK}'">
-          ${beans ? '<img class="gr-beans" src="/assets/img/grano-granos.webp" alt="" aria-hidden="true" decoding="async">' : ''}
+          ${beans ? '<img class="gr-beans" src="/assets/img/grano-granos.webp?v=2" alt="" aria-hidden="true" decoding="async">' : ''}
         </div>
       </section>`;
     if (propia) tplTrimAlpha(document.querySelector('#grHero .gr-pack'));
