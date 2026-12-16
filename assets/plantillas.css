@@ -1597,3 +1597,33 @@ html.ds-noscroll { overflow: hidden; }
 .ds-bimg { width: 100%; height: 100%; max-width: 38rem; max-height: 100%; object-fit: contain; }
 @media (min-width: 900px) { .ds-bottle { height: min(76svh, 44rem); } .ds-right { padding-left: 2.5rem; } }
 @media (max-width: 899px) { .ds-bottle { height: min(34svh, 19rem); } .ds-bimg { max-height: min(34svh, 19rem); } }
+/* Desfile en celular: cada producto ocupa exactamente una pantalla y el deslizamiento se detiene en cada uno */
+@media (max-width: 899px) {
+  .ds-slide { height: 100vh; height: 100svh; min-height: 0; scroll-snap-stop: always; }
+  .ds-right { flex: 1 1 auto; min-height: 0; padding-top: 4.25rem; }
+  .ds-slide:has(.ds-sizes:not(:empty)) .ds-right { padding-top: 7.25rem; }
+  .ds-bottle, .ds-bimg { height: 100%; max-height: 100%; }
+  .ds-left { flex: none; }
+  .ds-a { padding: 1rem 1.25rem .75rem; }
+  .ds-name { font-size: clamp(1.55rem, 7.4vw, 2rem); -webkit-line-clamp: 2; }
+  .ds-b { flex: none; padding: .85rem 1.25rem .9rem; }
+  .ds-what { font-size: 1.05rem; }
+  .ds-feats { margin-top: .35rem; font-size: .8rem; line-height: 1.55; -webkit-line-clamp: 2; }
+  .ds-more { margin-top: .6rem; }
+  .ds-foot { padding-bottom: .9rem; }
+}
+@media (pointer: coarse) {
+  html.ds-snap { scroll-snap-type: y mandatory; }
+  html.ds-snap .tpl-desfile #storeContent ~ footer { scroll-snap-align: end; }
+}
+@media (max-width: 899px) {
+  .ds-right { flex-direction: column; align-items: stretch; }
+  .ds-stage { flex: 1 1 0; min-height: 0; height: auto; }
+  .ds-bottle { height: 100%; min-height: 0; }
+  .ds-bimg { width: 100%; height: 100%; max-height: 100%; }
+}
+@media (max-width: 899px) {
+  .ds-stage { display: flex; flex-direction: column; }
+  .ds-bottle { position: relative; flex: 1 1 0; height: auto; }
+  .ds-bimg { position: absolute; inset: 0; margin: auto; }
+}
