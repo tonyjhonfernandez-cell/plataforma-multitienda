@@ -2833,6 +2833,62 @@ function dsShare(id) {
 }
 
 /** Lo que cambia al elegir otra cantidad: se dibuja por partes para no mover la pantalla. */
+/* Foto con fondo blanco liso: se quita el blanco que toca los bordes (recorte automático),
+   así el producto queda sobre el color sin un cuadro blanco. Solo en el navegador; la foto guardada no cambia. */
+const dsCutCache = new Map();
+function dsCutout(img) {
+  const src = img.currentSrc || img.src;
+  const done = (url) => { if (url && img.src !== url) img.src = url; img.classList.add('is-ready'); };
+  if (dsCutCache.has(src)) return done(dsCutCache.get(src));
+  dsCutCache.set(src, '');
+  try {
+    const W = img.naturalWidth;
+    const H = img.naturalHeight;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const im = g.getImageData(0, 0, W, H);
+    const d = im.data;
+    const bgLike = (i) => d[i + 3] > 200 && Math.min(d[i], d[i + 1], d[i + 2]) > 236 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 20;
+    // ¿El borde es casi todo blanco? Si no, la foto se deja como está
+    let edge = 0; let white = 0;
+    for (let x = 0; x < W; x += 3) { edge += 2; white += bgLike(x * 4) + bgLike(((H - 1) * W + x) * 4); }
+    for (let y = 0; y < H; y += 3) { edge += 2; white += bgLike(y * W * 4) + bgLike((y * W + W - 1) * 4); }
+    if (white < edge * 0.85) return done('');
+    // Relleno desde los bordes por los píxeles blancos conectados
+    const seen = new Uint8Array(W * H);
+    const stack = [];
+    const push = (x, y) => { const k = y * W + x; if (!seen[k] && bgLike(k * 4)) { seen[k] = 1; stack.push(k); } };
+    for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
+    for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
+    let removed = 0;
+    while (stack.length) {
+      const k = stack.pop();
+      removed++;
+      const x = k % W; const y = (k - x) / W;
+      if (x > 0) push(x - 1, y);
+      if (x < W - 1) push(x + 1, y);
+      if (y > 0) push(x, y - 1);
+      if (y < H - 1) push(x, y + 1);
+    }
+    if (removed < W * H * 0.08) return done('');
+    for (let k = 0; k < W * H; k++) {
+      if (seen[k]) { d[k * 4 + 3] = 0; continue; }
+      // Borde suave: los píxeles junto al fondo quitado quedan medio transparentes
+      const x = k % W;
+      if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < W * H && seen[k + W])) d[k * 4 + 3] = 150;
+    }
+    g.putImageData(im, 0, 0);
+    c.toBlob((blob) => {
+      if (!blob) return done('');
+      const url = URL.createObjectURL(blob);
+      dsCutCache.set(src, url);
+      done(url);
+    }, 'image/png');
+  } catch (e) { done(''); }
+}
+
 function dsFill(slide) {
   const g = dsGroups[Number(slide.dataset.g)];
   if (!g) return;
@@ -2842,6 +2898,14 @@ function dsFill(slide) {
   const about = dsAbout(p);
   const set = (sel, html) => { const el = slide.querySelector(sel); if (el) el.innerHTML = html; };
   set('.ds-bottle', imgTag(p, 900, 'ds-bimg', 0));
+  const bimg = slide.querySelector('.ds-bimg');
+  if (bimg) {
+    if (bimg.complete && bimg.naturalWidth) dsCutout(bimg);
+    else {
+      bimg.addEventListener('load', () => dsCutout(bimg), { once: true });
+      bimg.addEventListener('error', () => bimg.classList.add('is-ready'), { once: true });
+    }
+  }
   set('.ds-what', about.what ? esc(about.what) : '');
   set('.ds-feats', esc(about.feats));
   set('.ds-side', dsSide(cfg, p));

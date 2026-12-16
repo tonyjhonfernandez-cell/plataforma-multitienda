@@ -1589,3 +1589,6 @@ html.ds-noscroll { overflow: hidden; }
 .gi-photo.is-white .gi-img { object-fit: contain; }
 .gi-photo.is-white .gi-tag { left: 0; top: 0; mix-blend-mode: normal; }
 .gi-thumb[hidden] { display: none; }
+/* Desfile: la foto aparece cuando ya se quitó el fondo blanco (si lo tenía) */
+.ds-bimg:not(.is-ready) { opacity: 0; }
+.ds-bimg { transition: opacity .3s ease; }
