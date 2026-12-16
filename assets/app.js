@@ -2289,7 +2289,8 @@ function switchStoreAdminTab(tab) {
     products: ['saTabProducts', 'panelStoreProducts'],
     categories: ['saTabCategories', 'panelStoreCategories'],
     design: ['saTabDesign', 'panelStoreDesign'],
-    data: ['saTabData', 'panelStoreData']
+    data: ['saTabData', 'panelStoreData'],
+    banners: ['saTabBanners', 'panelStoreBanners']
   };
   Object.entries(map).forEach(([key, [btnId, panelId]]) => {
     const active = key === tab;
@@ -2301,6 +2302,7 @@ function switchStoreAdminTab(tab) {
   show('cfgSaveBar', isCfg);
   if (tab === 'products') renderAdminProductsTable();
   if (tab === 'categories') renderAdminCategoriesGrid();
+  if (tab === 'banners' && typeof renderBannersPanel === 'function') renderBannersPanel();
   if (isCfg && cfgFormSlug !== activeAdminSlug) {
     cfgFormSlug = activeAdminSlug;
     populateStoreConfigForm();

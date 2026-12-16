@@ -14,6 +14,7 @@ const FONTS = [
   ['pt-sans', 'PT Sans', [[400, 'normal'], [700, 'normal']]],
   ['playfair-display', 'Playfair Display', [[600, 'normal'], [600, 'italic']]],
   ['montserrat', 'Montserrat', [[400, 'normal'], [600, 'normal'], [800, 'normal']]],
+  ['dancing-script', 'Dancing Script', [[700, 'normal']]],
   ['jost', 'Jost', [[400, 'normal'], [500, 'normal'], [600, 'normal']]],
   ['nunito', 'Nunito', [[600, 'normal'], [700, 'normal'], [800, 'normal'], [900, 'normal']]],
   ['space-grotesk', 'Space Grotesk', [[400, 'normal'], [500, 'normal'], [700, 'normal']]],

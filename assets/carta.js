@@ -1,0 +1,453 @@
+/* ==================== BANNERS (panel de la tienda) ====================
+   La tienda elige un diseño y los productos, y obtiene una imagen por producto (1080 × 1350, formato de
+   publicación de redes) para descargar o compartir por WhatsApp. Todo se dibuja en el navegador con
+   <canvas>: no se sube nada al servidor. Para agregar un diseño nuevo, se suma un objeto a BANNER_TPLS. */
+
+const BN_W = 1080;
+const BN_H = 1350;
+const BN_MAX = 20;
+let bnTpl = 'colgante';
+let bnSel = {}; // slug -> [ids de productos]
+let bnQuery = '';
+let bnUrls = [];
+let bnTimer = null;
+let bnRun = 0;
+
+/* Íconos (trazos de Lucide, licencia ISC) para dibujar en el canvas */
+const BN_ICON = {
+  heart: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+  chat: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z',
+  send: 'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z M21.854 2.147l-10.94 10.939',
+  bookmark: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z',
+  phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+  pin: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
+};
+
+function bnIcon(ctx, name, x, y, size, { stroke = '#1f2024', fill = null, width = 2 } = {}) {
+  const p = new Path2D(BN_ICON[name]);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
+  if (stroke) { ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(p); }
+  ctx.restore();
+}
+
+function bnRound(ctx, x, y, w, h, r, keep) {
+  if (!keep) ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Texto en una línea: si no entra, se corta con "…". */
+function bnFit(ctx, text, max) {
+  let t = String(text || '');
+  if (ctx.measureText(t).width <= max) return t;
+  while (t && ctx.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
+}
+
+/** Foto que llena un recuadro (como object-fit: cover). */
+function bnCover(ctx, img, x, y, w, h) {
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const sw = w / k;
+  const sh = h / k;
+  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+}
+
+function bnPhone(cfg) {
+  const n = normalizeWhatsapp(cfg.whatsapp || '');
+  return n ? n.replace(/^51(?=\d{9}$)/, '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') : '';
+}
+
+/* -------- Diseños -------- */
+const BANNER_TPLS = [
+  {
+    id: 'colgante',
+    name: 'Marco colgante',
+    desc: 'Como una publicación de redes colgada con ganchos, con tu logo y tu nombre arriba',
+    draw(ctx, { cfg, p, photo, logo }) {
+      // Fondo gris claro con una luz suave
+      const bg = ctx.createLinearGradient(0, 0, 0, BN_H);
+      bg.addColorStop(0, '#F1F2F4');
+      bg.addColorStop(1, '#E1E3E7');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, BN_W, BN_H);
+      const glow = ctx.createRadialGradient(BN_W * 0.3, BN_H * 0.25, 40, BN_W * 0.3, BN_H * 0.25, 700);
+      glow.addColorStop(0, 'rgba(255,255,255,.75)');
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, BN_W, BN_H);
+
+      const X = 150; const W = 780; const Y = 170; const H = 1140;
+      // Hilos y ganchos
+      [X + 105, X + W - 105].forEach((cx) => {
+        ctx.strokeStyle = '#3a3b40';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, Y - 58); ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx - 14, Y - 14); ctx.lineTo(cx - 6, Y - 58); ctx.lineTo(cx + 6, Y - 58); ctx.lineTo(cx + 14, Y - 14); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, Y - 62, 7, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#17181b';
+        ctx.beginPath(); ctx.moveTo(cx - 34, Y + 26); ctx.lineTo(cx - 28, Y - 16); ctx.lineTo(cx + 28, Y - 16); ctx.lineTo(cx + 34, Y + 26); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.18)';
+        ctx.fillRect(cx - 26, Y - 12, 52, 5);
+      });
+      // Tarjeta blanca con sombra
+      ctx.save();
+      ctx.shadowColor = 'rgba(20,24,40,.22)';
+      ctx.shadowBlur = 60;
+      ctx.shadowOffsetY = 34;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(X, Y, W, H);
+      ctx.restore();
+      // Ganchos encima del borde del papel
+      [X + 105, X + W - 105].forEach((cx) => {
+        ctx.fillStyle = '#17181b';
+        ctx.beginPath(); ctx.moveTo(cx - 34, Y + 26); ctx.lineTo(cx - 28, Y - 16); ctx.lineTo(cx + 28, Y - 16); ctx.lineTo(cx + 34, Y + 26); ctx.closePath(); ctx.fill();
+      });
+
+      // Cabecera: logo, nombre de la tienda y corazón
+      const hy = Y + 78;
+      const lx = X + 70;
+      if (logo) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(lx + 30, hy, 32, 0, Math.PI * 2); ctx.clip();
+        bnCover(ctx, logo, lx - 2, hy - 32, 64, 64);
+        ctx.restore();
+        ctx.strokeStyle = '#1f2024'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(lx + 30, hy, 33, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#1f2024'; ctx.lineWidth = 4;
+        bnRound(ctx, lx, hy - 30, 60, 60, 16); ctx.stroke();
+        ctx.fillStyle = '#1f2024';
+        ctx.font = '800 32px Montserrat, Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), lx + 30, hy + 2);
+      }
+      let fs = 64;
+      ctx.font = `700 ${fs}px "Dancing Script", cursive`;
+      while (fs > 34 && ctx.measureText(cfg.nombre || '').width > 470) { fs -= 2; ctx.font = `700 ${fs}px "Dancing Script", cursive`; }
+      ctx.fillStyle = '#16171a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(bnFit(ctx, cfg.nombre || '', 470), X + W / 2, hy + 2);
+      bnIcon(ctx, 'heart', X + W - 118, hy - 24, 48, { width: 1.6 });
+      ctx.fillStyle = '#ECEDF0';
+      ctx.fillRect(X, Y + 152, W, 3);
+
+      // Ventana de la foto (con sombra interior, como un recorte en el papel)
+      const px = X + 70; const py = Y + 190; const pw = W - 140; const ph = 600; const pr = 34;
+      ctx.save();
+      bnRound(ctx, px, py, pw, ph, pr);
+      ctx.clip();
+      ctx.fillStyle = '#EDEEF1';
+      ctx.fillRect(px, py, pw, ph);
+      if (photo) bnCover(ctx, photo, px, py, pw, ph);
+      else {
+        ctx.fillStyle = '#9a9ca3';
+        ctx.font = '600 30px Montserrat, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('Sin foto', px + pw / 2, py + ph / 2);
+      }
+      ctx.shadowColor = 'rgba(0,0,0,.38)';
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetY = 12;
+      ctx.beginPath();
+      ctx.rect(px - 200, py - 200, pw + 400, ph + 400);
+      bnRound(ctx, px, py, pw, ph, pr, true);
+      ctx.fillStyle = '#fff';
+      ctx.fill('evenodd');
+      ctx.restore();
+      ctx.fillStyle = '#ECEDF0';
+      ctx.fillRect(X, py + ph + 36, W, 3);
+
+      // Fila de íconos
+      const iy = py + ph + 64;
+      bnIcon(ctx, 'heart', px - 2, iy, 52, { stroke: '#E5333F', fill: '#E5333F', width: 1.4 });
+      bnIcon(ctx, 'chat', px + 76, iy + 2, 48, { width: 1.7 });
+      bnIcon(ctx, 'send', px + 150, iy + 2, 48, { width: 1.7 });
+      ctx.fillStyle = '#9fa1a8';
+      [-16, 0, 16].forEach((d) => { ctx.beginPath(); ctx.arc(X + W / 2 + d, iy + 26, 5, 0, Math.PI * 2); ctx.fill(); });
+      bnIcon(ctx, 'heart', px + pw - 132, iy, 50, { width: 1.6 });
+      bnIcon(ctx, 'bookmark', px + pw - 52, iy + 1, 50, { width: 1.7 });
+
+      // Precio (donde van los "me gusta"), producto y datos de contacto
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#16171a';
+      ctx.font = '800 54px Montserrat, Inter, sans-serif';
+      const price = formatPEN(p.precio);
+      ctx.fillText(price, px, iy + 128);
+      if (Number(p.precioAnterior) > Number(p.precio)) {
+        const pwid = ctx.measureText(price).width;
+        ctx.font = '600 32px Montserrat, Inter, sans-serif';
+        ctx.fillStyle = '#9a9ca3';
+        const old = formatPEN(p.precioAnterior);
+        const ox = px + pwid + 22;
+        ctx.fillText(old, ox, iy + 126);
+        ctx.fillRect(ox, iy + 114, ctx.measureText(old).width, 3);
+      }
+      ctx.fillStyle = '#2a2b30';
+      ctx.font = '600 34px Montserrat, Inter, sans-serif';
+      ctx.fillText(bnFit(ctx, prodName(p), pw), px, iy + 180);
+
+      const phone = bnPhone(cfg);
+      const place = locationLabel(cfg);
+      let ix = px;
+      const ly = iy + 232;
+      ctx.font = '500 27px Montserrat, Inter, sans-serif';
+      ctx.fillStyle = '#5b5d64';
+      if (phone) {
+        bnIcon(ctx, 'phone', ix, ly - 26, 30, { stroke: '#25A35A', width: 2 });
+        ctx.fillText(phone, ix + 42, ly);
+        ix += 42 + ctx.measureText(phone).width + 34;
+      }
+      if (place) {
+        bnIcon(ctx, 'pin', ix, ly - 27, 30, { stroke: '#E5333F', width: 2 });
+        ctx.fillText(bnFit(ctx, place, px + pw - ix - 42), ix + 42, ly);
+      }
+    }
+  }
+];
+
+/* -------- Carga de imágenes y fuentes -------- */
+const bnImgCache = new Map();
+function bnLoad(url) {
+  if (!url) return Promise.resolve(null);
+  if (!bnImgCache.has(url)) {
+    bnImgCache.set(url, new Promise((resolve) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = url;
+    }));
+  }
+  return bnImgCache.get(url);
+}
+
+let bnFonts = null;
+function bnFontsReady() {
+  if (!bnFonts) {
+    bnFonts = document.fonts
+      ? Promise.all(['700 60px "Dancing Script"', '800 50px Montserrat', '600 30px Montserrat', '500 27px Montserrat'].map((f) => document.fonts.load(f))).catch(() => null)
+      : Promise.resolve();
+  }
+  return bnFonts;
+}
+
+async function bnRender(tpl, cfg, p) {
+  await bnFontsReady();
+  const [photo, logo] = await Promise.all([
+    bnLoad(p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 1200) : ''),
+    bnLoad(cfg.logoUrl ? imgUrl(cfg.logoUrl, 160) : '')
+  ]);
+  const c = document.createElement('canvas');
+  c.width = BN_W;
+  c.height = BN_H;
+  tpl.draw(c.getContext('2d'), { cfg, p, photo, logo });
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
+}
+
+/* -------- Panel -------- */
+function bnProducts() { return (adminStoreData && adminStoreData.productos) || []; }
+function bnSelected() {
+  const ids = bnSel[activeAdminSlug] || [];
+  const all = bnProducts();
+  return ids.map((id) => all.find((p) => p.id === id)).filter(Boolean);
+}
+
+function renderBannersPanel() {
+  const box = $('panelStoreBanners');
+  if (!box || !adminStoreData) return;
+  if (!bnSel[activeAdminSlug]) {
+    // Al entrar por primera vez se proponen los destacados (o los primeros 3)
+    const all = bnProducts().filter((p) => p.estado !== 'AGOTADO');
+    const star = all.filter((p) => p.destacado);
+    bnSel[activeAdminSlug] = (star.length ? star : all).slice(0, 3).map((p) => p.id);
+  }
+  box.innerHTML = `
+    <div class="mb-4">
+      <h2 class="text-lg font-bold text-slate-900">Banners para redes</h2>
+      <p class="text-xs text-slate-500">Elige un diseño y tus productos: te damos una imagen de cada uno con el precio, tu WhatsApp y tu distrito, lista para publicar o enviar.</p>
+    </div>
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div class="space-y-5">
+        <section class="card p-4">
+          <h3 class="text-sm font-bold text-slate-900">1. Diseño</h3>
+          <div id="bnTpls" class="mt-3 grid grid-cols-2 gap-2"></div>
+        </section>
+        <section class="card p-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-900">2. Productos <span id="bnCount" class="text-xs font-semibold text-slate-400"></span></h3>
+            <button type="button" onclick="bnClear()" class="text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-slate-900">Quitar todos</button>
+          </div>
+          <input id="bnSearch" type="search" placeholder="Buscar producto…" value="${esc(bnQuery)}" oninput="bnQuery = this.value; bnListRender()" class="input mt-3">
+          <ul id="bnList" class="mt-3 max-h-[26rem] space-y-1 overflow-y-auto pr-1"></ul>
+        </section>
+      </div>
+      <section class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-900">3. Tus banners</h3>
+          <button type="button" id="bnAll" onclick="bnDownloadAll()" class="btn-dark px-4 py-2 text-xs"><i data-lucide="download" class="h-4 w-4"></i>Descargar todos</button>
+        </div>
+        <div id="bnOut" class="mt-4 grid grid-cols-2 gap-3"></div>
+      </section>
+    </div>`;
+  bnTplsRender();
+  bnListRender();
+  bnOutRender();
+  refreshIcons();
+}
+
+function bnTplsRender() {
+  const box = $('bnTpls');
+  if (!box) return;
+  box.innerHTML = BANNER_TPLS.map((t) => `
+    <button type="button" onclick="bnPickTpl('${t.id}')" aria-pressed="${t.id === bnTpl}" title="${esc(t.desc)}"
+      class="rounded-xl border-2 p-2 text-left transition ${t.id === bnTpl ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
+      <span class="relative mx-auto block aspect-[4/5] w-full overflow-hidden rounded-lg bg-gradient-to-b from-slate-100 to-slate-200" aria-hidden="true">
+        <span class="absolute left-[30%] top-0 h-[14%] w-px bg-slate-700"></span><span class="absolute right-[30%] top-0 h-[14%] w-px bg-slate-700"></span>
+        <span class="absolute inset-x-[16%] bottom-[8%] top-[15%] rounded-sm bg-white shadow-md">
+          <span class="absolute inset-x-[10%] top-[6%] h-[6%] rounded bg-slate-200"></span>
+          <span class="absolute inset-x-[10%] top-[17%] h-[52%] rounded-md bg-slate-300"></span>
+          <span class="absolute left-[10%] top-[74%] h-[5%] w-[5%] rounded-full bg-rose-500"></span>
+          <span class="absolute left-[10%] top-[84%] h-[5%] w-[40%] rounded bg-slate-800"></span>
+        </span>
+      </span>
+      <span class="mt-2 block text-xs font-bold text-slate-900">${esc(t.name)}</span>
+    </button>`).join('') + `
+    <div class="flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-2 text-center text-[11px] font-semibold text-slate-400">Pronto más diseños</div>`;
+}
+
+function bnPickTpl(id) {
+  bnTpl = id;
+  bnTplsRender();
+  bnOutRender();
+}
+
+function bnListRender() {
+  const ul = $('bnList');
+  if (!ul) return;
+  const sel = bnSel[activeAdminSlug] || [];
+  const q = bnQuery.trim().toLowerCase();
+  const list = bnProducts().filter((p) => !q || prodName(p).toLowerCase().includes(q));
+  $('bnCount').textContent = `(${sel.length} de ${BN_MAX})`;
+  ul.innerHTML = list.length ? list.map((p) => {
+    const on = sel.includes(p.id);
+    const img = p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 120) : '';
+    return `
+    <li>
+      <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition ${on ? 'bg-primary/5' : 'hover:bg-slate-50'}">
+        <input type="checkbox" ${on ? 'checked' : ''} onchange="bnToggle(${jsArg(p.id)}, this.checked)" class="h-4 w-4 shrink-0 accent-[rgb(var(--primary))]">
+        <span class="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-100">${img ? `<img src="${esc(img)}" alt="" class="h-full w-full object-cover" loading="lazy">` : ''}</span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-semibold text-slate-800">${esc(prodName(p))}</span>
+          <span class="block text-xs text-slate-500">${formatPEN(p.precio)}${p.estado === 'AGOTADO' ? ' · Agotado' : ''}</span>
+        </span>
+      </label>
+    </li>`;
+  }).join('') : '<li class="px-2 py-6 text-center text-sm text-slate-400">No hay productos con ese nombre.</li>';
+}
+
+function bnToggle(id, on) {
+  let sel = bnSel[activeAdminSlug] || [];
+  if (on && !sel.includes(id)) {
+    if (sel.length >= BN_MAX) { showToast(`Puedes elegir hasta ${BN_MAX} productos a la vez.`, 'error'); bnListRender(); return; }
+    sel = [...sel, id];
+  }
+  if (!on) sel = sel.filter((x) => x !== id);
+  bnSel[activeAdminSlug] = sel;
+  bnListRender();
+  clearTimeout(bnTimer);
+  bnTimer = setTimeout(bnOutRender, 250);
+}
+
+function bnClear() {
+  bnSel[activeAdminSlug] = [];
+  bnListRender();
+  bnOutRender();
+}
+
+async function bnOutRender() {
+  const out = $('bnOut');
+  if (!out) return;
+  const run = ++bnRun;
+  const tpl = BANNER_TPLS.find((t) => t.id === bnTpl) || BANNER_TPLS[0];
+  const cfg = adminStoreData.config || {};
+  const list = bnSelected();
+  bnUrls.forEach((u) => URL.revokeObjectURL(u));
+  bnUrls = [];
+  $('bnAll').hidden = list.length < 2;
+  if (!list.length) {
+    out.innerHTML = '<p class="col-span-full rounded-xl bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Marca uno o más productos para crear sus banners.</p>';
+    return;
+  }
+  out.innerHTML = list.map((p, i) => `
+    <figure class="m-0" data-i="${i}">
+      <div class="aspect-[4/5] w-full animate-pulse overflow-hidden rounded-xl bg-slate-100"></div>
+      <figcaption class="mt-2">
+        <p class="truncate text-xs font-semibold text-slate-700">${esc(prodName(p))}</p>
+        <div class="mt-1.5 flex gap-1.5">
+          <button type="button" class="btn-soft shrink-0 px-2.5 py-1.5 text-xs" onclick="bnShare(${i})" aria-label="Compartir ${esc(prodName(p))}"><i data-lucide="share-2" class="h-4 w-4"></i></button>
+          <button type="button" class="btn-primary min-w-0 flex-1 justify-center px-2 py-1.5 text-xs" onclick="bnDownload(${i})"><i data-lucide="download" class="h-4 w-4"></i>Descargar</button>
+        </div>
+      </figcaption>
+    </figure>`).join('');
+  refreshIcons();
+  for (let i = 0; i < list.length; i++) {
+    const blob = await bnRender(tpl, cfg, list[i]);
+    if (run !== bnRun) return; // se cambió la selección mientras se dibujaba
+    const url = blob ? URL.createObjectURL(blob) : '';
+    bnUrls[i] = url;
+    const fig = out.querySelector(`figure[data-i="${i}"] > div`);
+    if (fig && url) fig.outerHTML = `<img src="${url}" alt="Banner de ${esc(prodName(list[i]))}" class="aspect-[4/5] w-full rounded-xl border border-slate-200 bg-white object-cover shadow-sm">`;
+  }
+}
+
+function bnFileName(i) {
+  const p = bnSelected()[i];
+  const base = typeof slugify === 'function' ? slugify(`${activeAdminSlug}-${p ? prodName(p) : 'banner'}`) : 'banner';
+  return `${base || 'banner'}.png`;
+}
+
+function bnDownload(i) {
+  const url = bnUrls[i];
+  if (!url) { showToast('El banner aún se está preparando.', 'info'); return; }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = bnFileName(i);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function bnDownloadAll() {
+  for (let i = 0; i < bnSelected().length; i++) {
+    bnDownload(i);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+async function bnShare(i) {
+  const url = bnUrls[i];
+  if (!url) { showToast('El banner aún se está preparando.', 'info'); return; }
+  try {
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], bnFileName(i), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  // Computadoras sin "compartir": se descarga
+  bnDownload(i);
+  showToast('Se descargó la imagen para que la compartas.', 'info');
+}

@@ -183,11 +183,12 @@
 
       <!-- Pestañas -->
       <nav class="sticky top-16 z-30 -mx-4 mt-4 bg-slate-50/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6" aria-label="Secciones del panel">
-        <div class="grid grid-cols-4 gap-1 rounded-2xl bg-slate-200/70 p-1 sm:inline-grid sm:auto-cols-max sm:grid-flow-col">
+        <div class="grid grid-cols-5 gap-1 rounded-2xl bg-slate-200/70 p-1 sm:inline-grid sm:auto-cols-max sm:grid-flow-col">
           <button onclick="switchStoreAdminTab('products')" id="saTabProducts" class="tab"><i data-lucide="package" class="h-4 w-4"></i><span>Productos</span></button>
           <button onclick="switchStoreAdminTab('categories')" id="saTabCategories" class="tab"><i data-lucide="tags" class="h-4 w-4"></i><span>Categorías</span></button>
           <button onclick="switchStoreAdminTab('design')" id="saTabDesign" class="tab"><i data-lucide="palette" class="h-4 w-4"></i><span>Diseño</span></button>
           <button onclick="switchStoreAdminTab('data')" id="saTabData" class="tab"><i data-lucide="store" class="h-4 w-4"></i><span>Datos</span></button>
+          <button onclick="switchStoreAdminTab('banners')" id="saTabBanners" class="tab"><i data-lucide="image" class="h-4 w-4"></i><span>Banners</span></button>
         </div>
       </nav>
 
@@ -358,6 +359,9 @@
             </label>
           </div>
         </div>
+
+        <!-- Banners: imágenes listas para redes y WhatsApp con los productos elegidos -->
+        <div id="panelStoreBanners" class="is-hidden mt-3 animate-fade"></div>
 
         <div id="panelStoreData" class="is-hidden mt-3 grid grid-cols-1 items-start gap-5 animate-fade lg:grid-cols-2">
           <div class="card space-y-4 p-5 sm:p-6">
@@ -813,5 +817,6 @@
   <script src="/assets/plantillas.js"></script>
   <script src="/assets/app.js"></script>
   <script src="/assets/koko.js"></script>
+  <script src="/assets/carta.js"></script>
 </body>
 </html>

@@ -36,7 +36,7 @@
 
   .tab { @apply flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 transition hover:text-slate-900; }
   .tab-on { @apply tab bg-white text-slate-900 shadow-sm; }
-  #storeAdminMode nav :is(.tab, .tab-on) { @apply justify-center flex-col gap-1 rounded-xl px-1 py-2 text-[11px] sm:flex-row sm:gap-2 sm:px-4 sm:text-sm; }
+  #storeAdminMode nav :is(.tab, .tab-on) { @apply justify-center flex-col gap-1 min-w-0 rounded-xl px-0.5 py-2 text-[10.5px] tracking-tight min-[380px]:text-[11px] sm:flex-row sm:gap-2 sm:px-4 sm:text-sm; }
 
   .modal-backdrop { @apply fixed inset-0 z-50 flex bg-slate-900/50 backdrop-blur-sm; }
   .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900; }
