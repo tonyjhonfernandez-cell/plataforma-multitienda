@@ -61,6 +61,40 @@ function bnCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
 }
 
+/** Parte un texto en hasta `lines` renglones que entren en `max` px (el último con "…" si sobra). */
+function bnWrap(ctx, text, max, lines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const out = [];
+  let cur = '';
+  words.forEach((w) => {
+    const t = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(t).width <= max || !cur) cur = t;
+    else { out.push(cur); cur = w; }
+  });
+  if (cur) out.push(cur);
+  if (out.length > lines) {
+    out.splice(lines - 1, out.length, out.slice(lines - 1).join(' '));
+  }
+  return out.map((l) => bnFit(ctx, l, max));
+}
+
+/** Colores de la tienda (con respaldo) y si el texto encima debe ir claro u oscuro. */
+function bnColors(cfg) {
+  const prim = hexToRgb(cfg.colorPrimario) ? cfg.colorPrimario : DEFAULT_THEME.colorPrimario;
+  let acc = hexToRgb(cfg.colorAcento) ? cfg.colorAcento : DEFAULT_THEME.colorAcento;
+  const pr = hexToRgb(prim);
+  const ar = hexToRgb(acc);
+  const lp = luminance(pr);
+  // Si el acento casi no se distingue del fondo, la etiqueta del precio va en blanco
+  if (Math.abs(lp - luminance(ar)) < 0.08 && Math.hypot(pr[0] - ar[0], pr[1] - ar[1], pr[2] - ar[2]) < 90) acc = '#FFFFFF';
+  return {
+    prim,
+    acc,
+    onPrim: lp > 0.55 ? '#16171a' : '#FFFFFF',
+    onAcc: luminance(hexToRgb(acc)) > 0.55 ? '#16171a' : '#FFFFFF'
+  };
+}
+
 function bnPhone(cfg) {
   const n = normalizeWhatsapp(cfg.whatsapp || '');
   return n ? n.replace(/^51(?=\d{9}$)/, '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') : '';
@@ -72,6 +106,15 @@ const BANNER_TPLS = [
     id: 'colgante',
     name: 'Marco colgante',
     desc: 'Como una publicación de redes colgada con ganchos, con tu logo y tu nombre arriba',
+    thumb: `
+      <span class="absolute inset-0 bg-gradient-to-b from-slate-100 to-slate-200"></span>
+      <span class="absolute left-[30%] top-0 h-[14%] w-px bg-slate-700"></span><span class="absolute right-[30%] top-0 h-[14%] w-px bg-slate-700"></span>
+      <span class="absolute inset-x-[16%] bottom-[8%] top-[15%] rounded-sm bg-white shadow-md">
+        <span class="absolute inset-x-[10%] top-[6%] h-[6%] rounded bg-slate-200"></span>
+        <span class="absolute inset-x-[10%] top-[17%] h-[52%] rounded-md bg-slate-300"></span>
+        <span class="absolute left-[10%] top-[74%] h-[5%] w-[5%] rounded-full bg-rose-500"></span>
+        <span class="absolute left-[10%] top-[84%] h-[5%] w-[40%] rounded bg-slate-800"></span>
+      </span>`,
     draw(ctx, { cfg, p, photo, logo }) {
       // Fondo gris claro con una luz suave
       const bg = ctx.createLinearGradient(0, 0, 0, BN_H);
@@ -212,6 +255,143 @@ const BANNER_TPLS = [
         ctx.fillText(bnFit(ctx, place, px + pw - ix - 42), ix + 42, ly);
       }
     }
+  },
+  {
+    id: 'afiche',
+    name: 'Afiche de color',
+    desc: 'Fondo con el color de tu tienda, foto redonda grande, precio en una etiqueta y tus datos abajo',
+    thumb: `
+      <span class="absolute inset-0" style="background:var(--bn-p)"></span>
+      <span class="absolute left-1/2 top-[7%] h-[8%] w-[8%] -translate-x-1/2 rounded-full bg-white/90"></span>
+      <span class="absolute left-[30%] right-[30%] top-[18%] h-[3%] rounded bg-white/80"></span>
+      <span class="absolute left-1/2 top-[26%] aspect-square w-[58%] -translate-x-1/2 rounded-full border-2 border-white bg-white/40"></span>
+      <span class="absolute right-[14%] top-[58%] aspect-square w-[24%] rounded-full" style="background:var(--bn-a)"></span>
+      <span class="absolute left-[20%] right-[20%] top-[79%] h-[4%] rounded bg-white/90"></span>
+      <span class="absolute inset-x-[10%] bottom-[5%] h-[8%] rounded-full bg-white"></span>`,
+    draw(ctx, { cfg, p, photo, logo }) {
+      const C = bnColors(cfg);
+      const cx = BN_W / 2;
+      // Fondo del color de la tienda, con dos círculos suaves de decoración
+      ctx.fillStyle = C.prim;
+      ctx.fillRect(0, 0, BN_W, BN_H);
+      const shade = ctx.createLinearGradient(0, 0, 0, BN_H);
+      shade.addColorStop(0, 'rgba(255,255,255,.10)');
+      shade.addColorStop(1, 'rgba(0,0,0,.18)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, BN_W, BN_H);
+      ctx.fillStyle = C.onPrim === '#FFFFFF' ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)';
+      ctx.beginPath(); ctx.arc(-40, 260, 260, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(BN_W + 30, 1040, 300, 0, Math.PI * 2); ctx.fill();
+
+      // Logo (o inicial) y nombre de la tienda
+      const ly = 112;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, ly, 46, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      if (logo) { ctx.clip(); bnCover(ctx, logo, cx - 46, ly - 46, 92, 92); }
+      else {
+        ctx.fillStyle = C.prim;
+        ctx.font = '800 44px Montserrat, Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), cx, ly + 3);
+      }
+      ctx.restore();
+      ctx.fillStyle = C.onPrim;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      let fs = 42;
+      const setName = () => { ctx.font = `800 ${fs}px Montserrat, Inter, sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(fs * 0.14)}px`; };
+      const name = String(cfg.nombre || '').toUpperCase();
+      setName();
+      while (fs > 26 && ctx.measureText(name).width > 900) { fs -= 2; setName(); }
+      ctx.fillText(bnFit(ctx, name, 900), cx, 218);
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+      // Foto redonda con aro blanco
+      const py = 620; const r = 320;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.30)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 22;
+      ctx.beginPath(); ctx.arc(cx, py, r + 14, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, py, r, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#F1F2F4'; ctx.fillRect(cx - r, py - r, r * 2, r * 2);
+      if (photo) bnCover(ctx, photo, cx - r, py - r, r * 2, r * 2);
+      ctx.restore();
+
+      // Etiqueta redonda del precio
+      const bx = cx + 250; const by = py + 230; const br = 128;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = C.acc; ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = C.onAcc === '#FFFFFF' ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.18)';
+      ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
+      ctx.beginPath(); ctx.arc(bx, by, br - 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      const amount = formatPEN(p.precio).replace(/^S\/\s*/, '');
+      const hasOld = Number(p.precioAnterior) > Number(p.precio);
+      ctx.fillStyle = C.onAcc;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.font = '700 30px Montserrat, Inter, sans-serif';
+      ctx.fillText('S/', bx, by - (hasOld ? 40 : 30));
+      let ps = 72;
+      ctx.font = `800 ${ps}px Montserrat, Inter, sans-serif`;
+      while (ps > 36 && ctx.measureText(amount).width > 196) { ps -= 2; ctx.font = `800 ${ps}px Montserrat, Inter, sans-serif`; }
+      ctx.fillText(amount, bx, by + (hasOld ? 26 : 34));
+      if (hasOld) {
+        ctx.font = '600 26px Montserrat, Inter, sans-serif';
+        const old = formatPEN(p.precioAnterior);
+        const ow = ctx.measureText(old).width;
+        ctx.globalAlpha = 0.8;
+        ctx.fillText(old, bx, by + 70);
+        ctx.fillRect(bx - ow / 2, by + 60, ow, 3);
+        ctx.globalAlpha = 1;
+      }
+
+      // Nombre del producto (hasta 2 renglones)
+      ctx.fillStyle = C.onPrim;
+      ctx.font = '800 58px Montserrat, Inter, sans-serif';
+      const lines = bnWrap(ctx, prodName(p), 900, 2);
+      const ny = lines.length > 1 ? 1050 : 1080;
+      lines.forEach((l, i) => ctx.fillText(l, cx, ny + i * 66));
+
+      // Franja blanca con WhatsApp y distrito
+      const phone = bnPhone(cfg);
+      const place = locationLabel(cfg);
+      const fy = 1180; const fh = 104;
+      ctx.fillStyle = '#fff';
+      bnRound(ctx, 80, fy, BN_W - 160, fh, fh / 2); ctx.fill();
+      ctx.font = '700 32px Montserrat, Inter, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      const parts = [];
+      if (phone) parts.push({ icon: 'phone', color: '#25A35A', text: phone });
+      if (place) parts.push({ icon: 'pin', color: '#E5333F', text: place });
+      if (!parts.length) parts.push({ icon: null, text: `cataloko.net.pe/${activeAdminSlug || ''}` });
+      const gap = 56; const maxW = BN_W - 240;
+      let widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
+      let total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+      if (total > maxW && parts.length > 1) {
+        // Si no entra, se acorta el lugar
+        const room = maxW - widths[0] - gap - 50;
+        parts[1].text = bnFit(ctx, parts[1].text, room);
+        widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
+        total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+      }
+      let x = cx - Math.min(total, maxW) / 2;
+      const my = fy + fh / 2;
+      parts.forEach((t, i) => {
+        if (i) {
+          ctx.fillStyle = '#D4D6DB';
+          ctx.fillRect(x - gap / 2 - 1, my - 22, 2, 44);
+        }
+        if (t.icon) { bnIcon(ctx, t.icon, x, my - 19, 38, { stroke: t.color, width: 2.2 }); x += 50; }
+        ctx.fillStyle = '#1f2024';
+        ctx.fillText(bnFit(ctx, t.text, maxW), x, my + 2);
+        x += ctx.measureText(t.text).width + gap;
+      });
+    }
   }
 ];
 
@@ -311,14 +491,8 @@ function bnTplsRender() {
   box.innerHTML = BANNER_TPLS.map((t) => `
     <button type="button" onclick="bnPickTpl('${t.id}')" aria-pressed="${t.id === bnTpl}" title="${esc(t.desc)}"
       class="rounded-xl border-2 p-2 text-left transition ${t.id === bnTpl ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
-      <span class="relative mx-auto block aspect-[4/5] w-full overflow-hidden rounded-lg bg-gradient-to-b from-slate-100 to-slate-200" aria-hidden="true">
-        <span class="absolute left-[30%] top-0 h-[14%] w-px bg-slate-700"></span><span class="absolute right-[30%] top-0 h-[14%] w-px bg-slate-700"></span>
-        <span class="absolute inset-x-[16%] bottom-[8%] top-[15%] rounded-sm bg-white shadow-md">
-          <span class="absolute inset-x-[10%] top-[6%] h-[6%] rounded bg-slate-200"></span>
-          <span class="absolute inset-x-[10%] top-[17%] h-[52%] rounded-md bg-slate-300"></span>
-          <span class="absolute left-[10%] top-[74%] h-[5%] w-[5%] rounded-full bg-rose-500"></span>
-          <span class="absolute left-[10%] top-[84%] h-[5%] w-[40%] rounded bg-slate-800"></span>
-        </span>
+      <span class="relative mx-auto block aspect-[4/5] w-full overflow-hidden rounded-lg" style="--bn-p:${esc(bnColors(adminStoreData.config || {}).prim)};--bn-a:${esc(bnColors(adminStoreData.config || {}).acc)}" aria-hidden="true">
+        ${t.thumb}
       </span>
       <span class="mt-2 block text-xs font-bold text-slate-900">${esc(t.name)}</span>
     </button>`).join('') + `
