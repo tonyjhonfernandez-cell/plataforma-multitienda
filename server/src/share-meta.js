@@ -26,7 +26,7 @@ export function buildMeta(data, pageUrl) {
   ORIGIN = origin;
   const fallbackImage = `${origin}/assets/brand/logo-512.png`;
   if (!data || !data.ok || !data.config) {
-    return { title: 'Cataloko · Tu tienda online con pedidos por WhatsApp', description: 'Crea tu catálogo online con fotos, precios y pedidos directos por WhatsApp.', image: fallbackImage, url: `${origin}/` };
+    return { title: 'Cataloko · Tu tienda online con pedidos por WhatsApp', description: 'Cataloko: crea gratis el catálogo online de tu negocio en Perú, con fotos, precios y pedidos directos por WhatsApp.', image: fallbackImage, url: `${origin}/` };
   }
   const cfg = data.config;
   const slug = cfg.slug;

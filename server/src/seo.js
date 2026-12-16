@@ -81,6 +81,15 @@ export function jsonLd(data, origin, prodId) {
   return graph.map((g) => `<script type="application/ld+json">${JSON.stringify(g).replace(/</g, '\\u003c')}</script>`).join('\n  ');
 }
 
+/** Datos de la marca Cataloko para la portada: así Google entiende que el sitio se llama "Cataloko". */
+export function homeJsonLd(origin) {
+  const graph = [
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Cataloko', alternateName: ['Cataloko Perú', 'cataloko.net.pe'], url: `${origin}/`, inLanguage: 'es-PE' },
+    { '@context': 'https://schema.org', '@type': 'Organization', name: 'Cataloko', url: `${origin}/`, logo: `${origin}/assets/brand/logo-512.png`, description: 'Plataforma gratuita de catálogos online con pedidos por WhatsApp para emprendedoras del Perú.', areaServed: 'PE' }
+  ];
+  return graph.map((g) => `<script type="application/ld+json">${JSON.stringify(g).replace(/</g, '\\u003c')}</script>`).join('\n  ');
+}
+
 /** El catálogo en HTML simple (la página lo reemplaza al cargar con el diseño de la tienda). */
 export function catalogoHtml(data) {
   const cfg = data.config;

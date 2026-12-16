@@ -321,6 +321,11 @@ test('cambiar la URL de una tienda: datos, fotos, sesión y enlace viejo', async
 });
 
 test('Google: robots.txt, sitemap, 404 reales, panel fuera del índice y datos estructurados', async () => {
+  // Portada: datos de la marca Cataloko (WebSite y Organization) para que Google reconozca el nombre
+  const home = await (await fetch(`${B}/`)).text();
+  assert.match(home, /"@type":"WebSite","name":"Cataloko"/);
+  assert.match(home, /"@type":"Organization","name":"Cataloko"/);
+  assert.match(home, /<meta name="description" content="Cataloko: /);
   const robots = await fetch(`${B}/robots.txt`);
   assert.match(robots.headers.get('content-type'), /text\/plain/);
   assert.match(await robots.text(), /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);

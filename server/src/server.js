@@ -8,7 +8,7 @@ import { CONFIG } from './config.js';
 import { pool } from './db.js';
 import { verificarSesion, cerrarSesion } from './auth.js';
 import { buildMeta, injectMeta } from './share-meta.js';
-import { robotsTxt, sitemapXml, jsonLd, catalogoHtml } from './seo.js';
+import { robotsTxt, sitemapXml, jsonLd, catalogoHtml, homeJsonLd } from './seo.js';
 import { normalizarSlug, SLUGS_RESERVADOS } from './util.js';
 import * as A from './acciones.js';
 import { contarVisita, estadisticasVisitas, estadoServidor, guardarVisitas, registrarPulso, conectadosAhora } from './visitas.js';
@@ -181,7 +181,11 @@ async function page(req, res, url) {
   if (parts.length === 1 && SLUGS_RESERVADOS.includes(normalizarSlug(parts[0])) && !url.searchParams.get('tienda')) return send(res, 200, noIndex(html), NOINDEX);
   // Rutas con varias partes no existen: 404 (la página igual carga y muestra su aviso)
   if (parts.length > 1) return send(res, 404, noIndex(html), NOINDEX);
-  if (!slug || SLUGS_RESERVADOS.includes(slug)) return send(res, 200, injectMeta(html, buildMeta(null, pageUrl)), HTML);
+  if (!slug || SLUGS_RESERVADOS.includes(slug)) {
+    // Portada: datos de la marca para Google
+    const home = injectMeta(html, buildMeta(null, pageUrl)).replace('</head>', `  ${homeJsonLd(origin)}\n</head>`);
+    return send(res, 200, home, HTML);
+  }
 
   const data = await A.obtenerTiendaPublica(slug).catch(() => null);
   if (!data) return send(res, 503, html, { ...HTML, 'retry-after': '120' }); // falla pasajera: que Google vuelva luego
