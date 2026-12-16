@@ -346,25 +346,26 @@
           <div data-sub="design:portada" class="card space-y-5 p-5 sm:p-6">
             <div>
               <h3 class="font-bold text-slate-900">Portada</h3>
-              <p class="text-xs text-slate-500">Lo primero que ven tus clientes. Las fotos se ven mejor horizontales (1600×700).</p>
+              <p id="cfgPortadaIntro" class="text-xs text-slate-500">Lo primero que ven tus clientes. Aquí solo aparece lo que usa tu plantilla.</p>
             </div>
-              <div class="space-y-3">
-                <div>
-                  <p class="text-sm font-semibold text-slate-900">Fotos de portada <span class="font-normal text-slate-500">(hasta 6)</span></p>
-                  <p class="text-xs text-slate-500">Se muestran una tras otra. La primera es la principal (también sale al compartir tu tienda).</p>
+              <div class="flex flex-col gap-4">
+                <div id="cfgCoverTextsBox" class="grid gap-3 sm:grid-cols-2" style="order:2">
+                  <label id="cfgCoverTitleRow" class="block"><span class="label">Título</span><input id="cfgCoverTitle" maxlength="60" class="input" placeholder="Si lo dejas vacío, va el nombre"><span id="cfgCoverTitleHint" class="mt-1 block text-[11px] text-slate-500"></span></label>
+                  <label id="cfgCoverBtnRow" class="block"><span class="label">Texto del botón</span><input id="cfgCoverBtn" maxlength="24" class="input" placeholder="Comprar ahora"><span id="cfgCoverBtnHint" class="mt-1 block text-[11px] text-slate-500"></span></label>
+                  <label id="cfgCoverTextRow" class="block sm:col-span-2"><span class="label">Texto</span><input id="cfgCoverText" maxlength="140" class="input" placeholder="Si lo dejas vacío, va tu frase (slogan)"><span id="cfgCoverTextHint" class="mt-1 block text-[11px] text-slate-500"></span></label>
                 </div>
-                <div id="cfgCoversBox" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <label class="block"><span class="label">Título de la portada</span><input id="cfgCoverTitle" maxlength="60" class="input" placeholder="Si lo dejas vacío, va el nombre"></label>
-                  <label class="block"><span class="label">Texto del botón</span><input id="cfgCoverBtn" maxlength="24" class="input" placeholder="Comprar ahora"></label>
-                  <label class="block sm:col-span-2"><span class="label">Texto de la portada</span><input id="cfgCoverText" maxlength="140" class="input" placeholder="Si lo dejas vacío, va tu frase (slogan)"></label>
+                <div id="cfgCoversWrap" class="space-y-2" style="order:3">
+                  <div>
+                    <p class="text-sm font-semibold text-slate-900"><span id="cfgCoversTitle">Fotos de portada</span> <span id="cfgCoversMax" class="font-normal text-slate-500">(hasta 6)</span></p>
+                    <p id="cfgCoversHint" class="text-xs text-slate-500">Se muestran una tras otra. La primera es la principal (también sale al compartir tu tienda).</p>
+                  </div>
+                  <div id="cfgCoversBox" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
                 </div>
-                <p class="text-xs text-slate-500">Las fotos y los textos de portada se ven en la plantilla <b>Principal</b>. Las demás plantillas usan la primera foto.</p>
-                <div class="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
+                <div id="cfgFigBox" class="flex items-start gap-3 rounded-xl border border-slate-200 p-3" style="order:4">
                   <div id="cfgFigPreview" style="background:linear-gradient(#fbe9dc,#ecc7ad)" class="grid h-28 w-20 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200"></div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-slate-900">Imagen sin fondo de la portada <span class="font-normal text-slate-500">(plantillas Arco, Órbita, Grano y Desfile)</span></p>
-                    <p class="mt-0.5 text-xs text-slate-500">Una persona o producto <b>sin fondo</b> (PNG o WebP transparente). En Arco va dentro del arco, en Órbita al lado de tu nombre en Grano sobre el medio círculo (ahí luce tu empaque sin fondo) y en Desfile en la primera pantalla. Si no subes una, va la de ejemplo.</p>
+                    <p class="text-sm font-semibold text-slate-900">Imagen sin fondo</p>
+                    <p id="cfgFigHint" class="mt-0.5 text-xs text-slate-500">Una persona o producto <b>sin fondo</b> (PNG o WebP transparente).</p>
                     <p id="cfgFigFor" class="mt-1 text-xs font-medium text-slate-700"></p>
                     <div id="cfgFigActions" class="mt-2 flex flex-wrap gap-2">
                       <label class="btn-soft h-9 cursor-pointer px-3 text-xs"><i data-lucide="upload" class="h-4 w-4"></i> <span id="cfgFigBtnLabel">Subir figura</span><input type="file" accept="image/png,image/webp" onchange="uploadFigura(event)" class="hidden"></label>

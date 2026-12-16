@@ -1533,11 +1533,12 @@ function renderStoreHero(cfg) {
   const hero = $('heroContainer');
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
+  const cv = tplCover(cfg); // título, texto y botón del panel (vacíos = nombre, frase y "Ver N productos")
   const place = locationLabel(cfg);
   const placeLine = (place ? `<p class="mt-3 text-sm font-medium opacity-90">${esc(place)}</p>` : '') + openStatusPill(cfg, 'mt-3 on-dark');
   const actions = `
     <div class="mt-6 flex flex-wrap gap-2">
-      ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>` : ''}
+      ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">${esc(cv.boton || `Ver ${count} producto${count === 1 ? '' : 's'}`)}</a>` : ''}
       ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-white/40 px-5 py-2.5 text-sm text-white hover:bg-white/10">Escribir por WhatsApp</a>` : ''}
     </div>`;
 
@@ -1547,8 +1548,8 @@ function renderStoreHero(cfg) {
         <img src="${esc(cfg.bannerUrl)}" alt="" class="h-60 w-full object-cover sm:h-80" onerror="fallbackImg(this)">
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent sm:bg-gradient-to-r sm:from-slate-950/70 sm:via-slate-950/35"></div>
         <div class="absolute inset-x-0 bottom-0 p-6 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
-          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cv.texto)}</p>` : ''}
           ${placeLine}
           <div class="hidden sm:block">${actions}</div>
         </div>
@@ -1557,8 +1558,8 @@ function renderStoreHero(cfg) {
     hero.innerHTML = `
       <div class="rounded-3xl bg-primary px-6 py-10 text-on-primary shadow-card sm:px-10 sm:py-14">
         <div class="max-w-2xl">
-          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cv.texto)}</p>` : ''}
           ${placeLine}
           ${actions}
         </div>
@@ -3190,6 +3191,40 @@ function renderFigura() {
   show('cfgFigActions', usa);
   show('cfgFigBeansRow', id === 'grano' && !!propia);
   show('cfgFigRemove', !!propia);
+  renderPortadaPanel();
+}
+
+/** Diseño → Portada: muestra solo lo que usa la plantilla elegida y dice dónde se ve cada cosa. */
+function renderPortadaPanel() {
+  if (!$('cfgCoverTextsBox')) return;
+  const id = configTpl.id;
+  const p = tplPortada(id);
+  const def = PLANTILLAS.find((t) => t.id === id);
+  const nombre = def ? def.name : 'tu plantilla';
+  const campos = [['Title', p.titulo], ['Btn', p.boton], ['Text', p.texto]];
+  campos.forEach(([k, v]) => {
+    show(`cfgCover${k}Row`, !!v);
+    if (v) $(`cfgCover${k}Hint`).textContent = k === 'Btn' ? `Se ve en el botón principal. Si lo dejas vacío dice “${v}”.` : `Se ve en: ${v}.`;
+  });
+  if (p.boton) $('cfgCoverBtn').placeholder = p.boton;
+  show('cfgCoverTextsBox', campos.some(([, v]) => v));
+  // Las fotos: cuántas usa y dónde salen
+  const fotos = {
+    varias: ['Fotos de portada', '(hasta 6)', 'Se muestran una tras otra. La primera también sale al compartir tu tienda.'],
+    una: ['Foto de portada', '', `${nombre} usa solo la primera foto. También sale al compartir tu tienda.`],
+    marca: ['Foto de “La marca”', '', `En ${nombre} la primera foto sale en la sección “La marca”. También sale al compartir tu tienda.`],
+    desfile: ['Fotos de portada', '', 'Salen en la primera pantalla solo si en “Primera pantalla de Desfile” eliges “Tu primera foto de portada”. La primera también sale al compartir tu tienda.'],
+    0: ['Foto para compartir tu tienda', '', `${nombre} no muestra fotos en la portada. La primera foto se usa solo cuando compartes tu enlace (WhatsApp, Facebook).`],
+  }[p.fotos] || ['Fotos de portada', '(hasta 6)', ''];
+  $('cfgCoversTitle').textContent = fotos[0];
+  $('cfgCoversMax').textContent = fotos[1];
+  $('cfgCoversHint').textContent = fotos[2];
+  // Imagen sin fondo: solo en las plantillas que la usan, y arriba de todo porque es lo principal
+  const fig = TPL_CON_FIGURA.includes(id);
+  show('cfgFigBox', fig);
+  $('cfgFigBox').style.order = fig ? '1' : '4';
+  $('cfgCoversWrap').style.order = p.fotos === 0 ? '5' : '3';
+  $('cfgPortadaIntro').textContent = `Así se arma la portada de ${nombre}. Aquí solo ves lo que esta plantilla usa.`;
 }
 
 /* Video propio de la primera pantalla (Desfile) */

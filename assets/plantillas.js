@@ -429,6 +429,7 @@ function tickerMarkup(parts, cls) {
    ========================================================================== */
 const TplNeon = {
   hero(cfg) {
+    const cv = tplCover(cfg, 'Ver catálogo');
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
     const phone = normalizeWhatsapp(cfg.whatsapp);
@@ -440,9 +441,9 @@ const TplNeon = {
           <div class="flex flex-wrap items-center gap-2"><p class="nx-status"><span class="nx-led" aria-hidden="true"></span>Catálogo en línea</p>${openStatusPill(cfg, 'on-dark')}</div>
           <div class="mt-5 flex items-center gap-4">
             ${logo ? `<div class="nx-ring shrink-0">${logo}</div>` : ''}
-            <h1 class="nx-title">${esc(cfg.nombre)}</h1>
+            <h1 class="nx-title">${esc(cv.titulo)}</h1>
           </div>
-          ${cfg.slogan ? `<p class="nx-slogan">${esc(cfg.slogan)}</p>` : ''}
+          ${cv.texto ? `<p class="nx-slogan">${esc(cv.texto)}</p>` : ''}
           <dl class="nx-stats">
             <div><dt>Productos</dt><dd>${total}</dd></div>
             ${cats > 1 ? `<div><dt>Categorías</dt><dd>${cats}</dd></div>` : ''}
@@ -452,7 +453,7 @@ const TplNeon = {
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="nx-hold nx-hold-lg">
               <span class="nx-hold-txt"><b>WhatsApp</b><small>Escríbenos</small></span>
               <span class="nx-dots" aria-hidden="true"></span><span class="nx-knob" aria-hidden="true">${ARROW_SVG}</span></a>` : ''}
-            <a href="#catalogGridSection" class="nx-ghost">Ver catálogo</a>
+            <a href="#catalogGridSection" class="nx-ghost">${esc(cv.boton)}</a>
           </div>
         </div>
         ${cfg.bannerUrl ? `<div class="nx-screen"><img src="${esc(imgUrl(cfg.bannerUrl, 1400))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"></div>` : ''}
@@ -520,6 +521,7 @@ const TplNeon = {
    ========================================================================== */
 const TplVitrina = {
   hero(cfg, tpl) {
+    const cv = tplCover(cfg);
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
     const featured = featuredProducts(1)[0];
@@ -530,8 +532,8 @@ const TplVitrina = {
           ${logo ? `<div class="vt-logo shrink-0">${logo}</div>` : ''}
           <div class="min-w-0">
             <p class="vt-kicker">Catálogo online</p>
-            <h1 class="vt-title">${esc(cfg.nombre)}</h1>
-            ${cfg.slogan ? `<p class="vt-soft mt-2 max-w-xl text-base">${esc(cfg.slogan)}</p>` : ''}
+            <h1 class="vt-title">${esc(cv.titulo)}</h1>
+            ${cv.texto ? `<p class="vt-soft mt-2 max-w-xl text-base">${esc(cv.texto)}</p>` : ''}
           </div>
         </div>
         <div class="mt-5 flex flex-wrap items-center gap-2">
@@ -645,6 +647,7 @@ function artisanIcon(name) {
 
 const TplArtesanal = {
   hero(cfg) {
+    const cv = tplCover(cfg);
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: 112 });
     $('heroContainer').innerHTML = `
@@ -653,8 +656,8 @@ const TplArtesanal = {
         <div class="ar-hero-shade"></div>
         <div class="relative px-6 pb-20 pt-8 text-center text-white sm:pb-24 sm:pt-12">
           <p class="text-xs font-semibold uppercase tracking-[0.22em] text-white/70">Bienvenido a</p>
-          <h1 class="font-tpl mt-2 text-4xl font-bold leading-[1.05] sm:text-6xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mx-auto mt-3 max-w-md text-sm text-white/80 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="font-tpl mt-2 text-4xl font-bold leading-[1.05] sm:text-6xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="mx-auto mt-3 max-w-md text-sm text-white/80 sm:text-base">${esc(cv.texto)}</p>` : ''}
           ${place ? `<p class="mt-3 text-xs font-medium text-white/60">${esc(place)}</p>` : ''}
           ${openStatusPill(cfg, 'mt-3 on-dark')}
         </div>
@@ -788,6 +791,7 @@ document.addEventListener('card-select', (e) => {
    ========================================================================== */
 const TplBoutique = {
   hero(cfg) {
+    const cv = tplCover(cfg, 'Ver colección');
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: 92 });
     const pick = featuredProducts(1)[0];
@@ -799,11 +803,11 @@ const TplBoutique = {
         <div class="relative flex min-h-[inherit] flex-col items-center justify-end px-6 pb-12 text-center text-white sm:pb-16">
           ${logo ? `<div class="bq-logo mb-5">${logo}</div>` : ''}
           <p class="bq-eyebrow">${esc(place || 'Catálogo online')}</p>
-          <h1 class="font-tpl mt-3 text-[2.6rem] font-medium leading-[1.02] sm:text-7xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="font-tpl mt-3 max-w-lg text-lg italic text-white/85 sm:text-xl">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="font-tpl mt-3 text-[2.6rem] font-medium leading-[1.02] sm:text-7xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="font-tpl mt-3 max-w-lg text-lg italic text-white/85 sm:text-xl">${esc(cv.texto)}</p>` : ''}
           ${openStatusPill(cfg, 'mt-4 on-dark')}
           <div class="mt-7 flex flex-wrap justify-center gap-3">
-            <a href="#catalogGridSection" class="bq-btn bq-btn-light">Ver colección</a>
+            <a href="#catalogGridSection" class="bq-btn bq-btn-light">${esc(cv.boton)}</a>
             ${waLink(cfg, 'bq-btn bq-btn-line', 'WhatsApp')}
           </div>
         </div>
@@ -873,6 +877,7 @@ const TplBoutique = {
    ========================================================================== */
 const TplMercado = {
   hero(cfg) {
+    const cv = tplCover(cfg);
     const place = locationLabel(cfg);
     const forma = storeLogo(cfg).forma || 'redondeado';
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'redondeado', px: { normal: 88, grande: 108, xl: 128 }[storeLogo(cfg).tamano] });
@@ -885,8 +890,8 @@ const TplMercado = {
         <div class="relative flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end sm:px-7 sm:pb-6">
           ${logo ? `<div class="mk-logo ${forma === 'circulo' ? 'rounded-full' : 'rounded-[28%]'}">${logo}</div>` : ''}
           <div class="min-w-0 flex-1 ${logo ? '' : 'pt-5'}">
-            <h1 class="font-tpl text-[1.9rem] font-black leading-tight tracking-tight text-slate-900 sm:text-4xl">${esc(cfg.nombre)}</h1>
-            ${cfg.slogan ? `<p class="mt-1 text-sm font-semibold text-slate-600 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+            <h1 class="font-tpl text-[1.9rem] font-black leading-tight tracking-tight text-slate-900 sm:text-4xl">${esc(cv.titulo)}</h1>
+            ${cv.texto ? `<p class="mt-1 text-sm font-semibold text-slate-600 sm:text-base">${esc(cv.texto)}</p>` : ''}
             <div class="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
               ${openStatusPill(cfg)}
               ${place ? `<span class="mk-info">${esc(place)}</span>` : ''}
@@ -953,6 +958,7 @@ const TplMercado = {
    ========================================================================== */
 const TplEditorial = {
   hero(cfg) {
+    const cv = tplCover(cfg);
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: { normal: 72, grande: 96, xl: 120 }[storeLogo(cfg).tamano] });
     const total = (storeData.productos || []).length;
@@ -963,10 +969,10 @@ const TplEditorial = {
         <div class="ed-meta"><span>Catálogo · ${esc(fecha)}</span><span>${total} productos</span></div>
         <div class="mt-5 flex flex-col items-start gap-4 sm:flex-row">
           ${logo ? `<div class="shrink-0">${logo}</div>` : ''}
-          <h1 class="ed-title">${esc(cfg.nombre)}</h1>
+          <h1 class="ed-title">${esc(cv.titulo)}</h1>
         </div>
         <div class="ed-rule mt-6 grid gap-4 pt-4 text-sm sm:grid-cols-3">
-          <p class="text-base font-medium leading-snug">${esc(cfg.slogan || 'Catálogo online con pedidos por WhatsApp.')}</p>
+          <p class="text-base font-medium leading-snug">${esc(cv.texto || 'Catálogo online con pedidos por WhatsApp.')}</p>
           <div><p class="ed-mono">${esc(place || 'Pedidos por WhatsApp')}</p>${openStatusPill(cfg, 'mt-2')}</div>
           <p class="sm:text-right">${waLink(cfg, 'ed-cta', 'Escribir por WhatsApp →')}</p>
         </div>
@@ -1101,6 +1107,35 @@ function storePortadas(cfg) {
   const extra = Array.isArray(cfg && cfg.redes && cfg.redes.portadas) ? cfg.redes.portadas : [];
   return [cfg && cfg.bannerUrl, ...extra].filter(safeImg).filter((u, i, a) => a.indexOf(u) === i).slice(0, 6);
 }
+
+/** Textos de portada que la tienda escribió en el panel (Diseño → Portada); vacíos = lo de siempre. */
+function tplCover(cfg, botonDef = '') {
+  const p = (cfg && cfg.redes && cfg.redes.portada) || {};
+  const t = (v) => String(v || '').trim();
+  return { titulo: t(p.titulo) || cfg.nombre, texto: t(p.texto) || cfg.slogan || '', boton: t(p.boton) || botonDef };
+}
+
+/** Qué partes de la portada usa cada plantilla: el panel muestra solo esas y dice dónde se ven.
+    fotos: 'varias' (se turnan) | 'una' (la primera) | 'marca' (en "La marca") | 'desfile' | 0 (solo al compartir).
+    titulo / texto: dónde se ven, o false. boton: el texto que va si lo dejas vacío, o false. */
+const TPL_PORTADA = {
+  principal: { fotos: 'varias', titulo: 'el título grande sobre las fotos', texto: 'debajo del título', boton: 'Comprar ahora' },
+  atelier: { fotos: 'una', titulo: false, texto: 'la frase al pie de la foto', boton: 'Ver la colección' },
+  arco: { fotos: 'marca', figura: true, titulo: 'el título de la sección “La marca”', texto: 'el texto de “La marca”', boton: false },
+  grano: { fotos: 0, figura: true, titulo: 'el nombre grande de arriba', texto: 'debajo del nombre', boton: 'Ver productos' },
+  orbita: { fotos: 0, figura: true, titulo: 'el nombre grande junto a la imagen', texto: 'debajo del nombre', boton: false },
+  foco: { fotos: 0, titulo: 'el nombre grande de arriba', texto: 'debajo del nombre', boton: false },
+  giro: { fotos: 0, titulo: 'el nombre en el panel de texto', texto: 'debajo del nombre', boton: false },
+  desfile: { fotos: 'desfile', figura: true, titulo: 'el nombre de la primera pantalla', texto: 'debajo del nombre', boton: false },
+  neon: { fotos: 'una', titulo: 'el nombre grande', texto: 'debajo del nombre', boton: 'Ver catálogo' },
+  vitrina: { fotos: 'una', titulo: 'el nombre sobre el cristal', texto: 'debajo del nombre', boton: false },
+  artesanal: { fotos: 'una', titulo: 'el nombre sobre la foto', texto: 'debajo del nombre', boton: false },
+  boutique: { fotos: 'una', titulo: 'el nombre sobre la foto', texto: 'debajo del nombre', boton: 'Ver colección' },
+  mercado: { fotos: 'una', titulo: 'el nombre junto a la foto', texto: 'debajo del nombre', boton: false },
+  editorial: { fotos: 'una', titulo: 'el titular grande', texto: 'la frase debajo del titular', boton: false },
+  _clasica: { fotos: 'una', titulo: 'el nombre sobre la foto', texto: 'debajo del nombre', boton: 'Ver productos' }
+};
+function tplPortada(id) { return TPL_PORTADA[id] || TPL_PORTADA._clasica; }
 
 /** Lo que de verdad ofrece la tienda (entrega, pagos, horario, WhatsApp), sin promesas inventadas. */
 function prPerks(cfg) {
@@ -1963,11 +1998,12 @@ function orOrbitMarkup(cfg) {
 const TplOrbita = {
   hero(cfg) {
     const fig = tplFigura(cfg, 'orbita') || OR_FIG;
+    const cv = tplCover(cfg);
     $('heroContainer').innerHTML = `
       <section id="orHero" class="or-hero" aria-label="${esc(cfg.nombre)}">
         <div class="or-copy">
-          <h1 class="or-name">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="or-slogan">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="or-name">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="or-slogan">${esc(cv.texto)}</p>` : ''}
         </div>
         <div class="or-figwrap"><img class="or-fig" src="${esc(fig)}" alt="" decoding="async" fetchpriority="high" draggable="false" onerror="this.remove()"></div>
       </section>
@@ -2099,8 +2135,8 @@ const TplGrano = {
     const fig = propia || GR_PACK;
     // Granos de café: siempre con el empaque de ejemplo; con tu imagen, solo si los pides
     const beans = !propia || !!(cfg.redes && cfg.redes.granosFigura);
-    const p = (cfg.redes && cfg.redes.portada) || {};
-    const intro = String(p.texto || '').trim() || cfg.slogan || '';
+    const cv = tplCover(cfg, 'Ver productos');
+    const intro = cv.texto;
     const phone = normalizeWhatsapp(cfg.whatsapp);
     const count = (storeData.productos || []).length;
     $('heroContainer').innerHTML = `
@@ -2108,10 +2144,10 @@ const TplGrano = {
         <img class="gr-rama is-l" src="/assets/img/grano-rama-1.webp" alt="" aria-hidden="true">
         <img class="gr-rama is-r" src="/assets/img/grano-rama-2.webp" alt="" aria-hidden="true">
         <div class="gr-copy">
-          <h1 class="gr-name">${esc(cfg.nombre)}</h1>
+          <h1 class="gr-name">${esc(cv.titulo)}</h1>
           ${intro ? `<p class="gr-intro">${esc(intro)}</p>` : ''}
           <div class="gr-cta">
-            ${count ? `<a href="#catalogGridSection" class="gr-btn">Ver productos ${ARROW_SVG}</a>` : ''}
+            ${count ? `<a href="#catalogGridSection" class="gr-btn">${esc(cv.boton)} ${ARROW_SVG}</a>` : ''}
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="gr-link">Escríbenos</a>` : ''}
           </div>
         </div>
@@ -3057,7 +3093,7 @@ function dsCover(cfg, list) {
         ${video ? dsCoverVideo(cfg) : ''}
         <div class="ds-cover-text">
           ${place ? `<p class="ds-cover-place">${esc(place)}</p>` : ''}
-          <h1 class="ds-cover-name">${dsTitle(cfg.nombre)}</h1>
+          <h1 class="ds-cover-name">${dsTitle(tplCover(cfg).titulo)}</h1>
           ${text ? `<p class="ds-cover-intro">${esc(text)}</p>` : ''}
         </div>
         <div class="ds-cover-art${img ? '' : ' is-empty'}" aria-hidden="${mode === 'producto' && star ? 'false' : 'true'}">
