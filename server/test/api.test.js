@@ -138,6 +138,23 @@ test('portadas de la plantilla Principal: se guardan limpias', async () => {
   assert.equal(pub.config.bannerUrl, '/uploads/dulces-ana/a.webp');
 });
 
+test('video propio de portada: solo MP4/WebM reales y se guarda en la config', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
+  let r = await post({ action: 'admin_upload_video', token: t, base64: 'data:video/mp4;base64,' + mp4.toString('base64') });
+  assert.equal(r.ok, true);
+  assert.match(r.url, /^\/uploads\/dulces-ana\/video_\w+\.mp4$/);
+  const bad = await post({ action: 'admin_upload_video', token: t, base64: 'data:video/mp4;base64,' + Buffer.from('<html>hola</html>').toString('base64') });
+  assert.equal(bad.ok, false);
+  r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { plantilla: 'principal', portada: { desfile: 'video', video: r.url } } });
+  assert.equal(r.ok, true);
+  let pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.match(pub.config.redes.portada.video, /^\/uploads\/dulces-ana\/video_/);
+  r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { plantilla: 'principal', portada: { video: '/uploads/otra-tienda/video_1.mp4' } } });
+  pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.equal(pub.config.redes.portada.video, undefined);
+});
+
 test('portada de Desfile: solo modos conocidos y su imagen sin fondo', async () => {
   const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
   let r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana',

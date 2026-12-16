@@ -52,6 +52,24 @@ export async function guardarBase64(slug, dataUrl, opts) {
   return guardarImagen(slug, buf, opts);
 }
 
+/** Video de portada subido desde el panel (data:video/...;base64). Solo MP4 o WebM, se guarda tal cual. */
+export async function guardarVideo(slug, dataUrl) {
+  const s = String(dataUrl || '');
+  const raw = s.includes(',') ? s.slice(s.indexOf(',') + 1) : s;
+  const buf = Buffer.from(raw, 'base64');
+  if (!buf.length) throw new ErrorPublico('Video vacío.');
+  if (buf.length > CONFIG.maxUploadMb * 1024 * 1024) throw new ErrorPublico(`El video pesa más de ${CONFIG.maxUploadMb} MB.`);
+  // Se reconoce por sus primeros bytes, no por el nombre: MP4 lleva "ftyp" y WebM empieza con 1A 45 DF A3
+  const ext = buf.length > 12 && buf.toString('latin1', 4, 8) === 'ftyp' ? 'mp4'
+    : buf.length > 4 && buf.readUInt32BE(0) === 0x1a45dfa3 ? 'webm' : '';
+  if (!ext) throw new ErrorPublico('El archivo no es un video válido (usa MP4 o WebM).');
+  const dir = path.join(CONFIG.uploadsDir, slug);
+  await fs.mkdir(dir, { recursive: true });
+  const nombre = `video_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${ext}`;
+  await fs.writeFile(path.join(dir, nombre), buf);
+  return `/uploads/${slug}/${nombre}`;
+}
+
 /** Borra la carpeta de fotos de una tienda (al eliminar la tienda). */
 export async function borrarCarpeta(slug) {
   if (!slug || slug.includes('..') || slug.includes('/')) return;

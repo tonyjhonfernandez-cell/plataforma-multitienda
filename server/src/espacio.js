@@ -9,7 +9,7 @@ import { CONFIG } from './config.js';
 
 const MB = 1024 * 1024;
 const cache = new Map(); // slug -> { t, uso }
-const baseDe = (nombre) => nombre.replace(/(-w\d+|-og)?\.(webp|jpe?g|png)$/i, '');
+const baseDe = (nombre) => nombre.replace(/(-w\d+|-og)?\.(webp|jpe?g|png|mp4|webm)$/i, '');
 const okSlug = (s) => /^[a-z0-9][a-z0-9-]*$/.test(s);
 
 /** Nombres (sin extensión) de las fotos que la tienda usa. */
@@ -24,6 +24,7 @@ async function fotosEnUso(slug) {
     if (r.figura) urls.push(r.figura);
     if (r.figuras && typeof r.figuras === 'object') urls.push(...Object.values(r.figuras));
     if (r.pago && r.pago.qr) urls.push(r.pago.qr);
+    if (r.portada && r.portada.video) urls.push(r.portada.video);
   }
   (await q('SELECT imagen FROM categorias WHERE slug = $1', [slug])).rows.forEach((c) => urls.push(c.imagen));
   (await q('SELECT imagenes FROM productos WHERE slug = $1', [slug])).rows.forEach((p) => { if (Array.isArray(p.imagenes)) urls.push(...p.imagenes); });

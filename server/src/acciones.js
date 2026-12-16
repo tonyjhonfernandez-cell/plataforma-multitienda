@@ -4,7 +4,7 @@ import path from 'node:path';
 import { q, tx } from './db.js';
 import { CONFIG } from './config.js';
 import { cacheGet, cacheSet, cacheClear } from './cache.js';
-import { guardarBase64, ErrorPublico } from './images.js';
+import { guardarBase64, guardarVideo, ErrorPublico } from './images.js';
 import { usoTienda, olvidarUso, cabeFoto, cabeProducto, mensajeLimite } from './espacio.js';
 import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
@@ -379,6 +379,22 @@ export async function adminSubirImagen(slug, d) {
   }
 }
 
+/** Video propio para la primera pantalla (plantilla Desfile). Cuenta en el espacio de la tienda. */
+export async function adminSubirVideo(slug, d) {
+  if (!d.base64) return err('Video vacío.');
+  if (!(await q('SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount) return err('Tienda no encontrada.');
+  const previo = await cabeFoto(slug, Math.round(String(d.base64).length * 0.75));
+  if (!previo.ok) return limite(previo.pendientes ? 'pendientes' : 'espacio', previo.uso);
+  try {
+    const url = await guardarVideo(slug, d.base64);
+    olvidarUso(slug);
+    return ok({ url, uso: await usoTienda(slug, { fresco: true }) });
+  } catch (e) {
+    if (e instanceof ErrorPublico) return err(e.message);
+    throw e;
+  }
+}
+
 const urlImagen = (v) => texto(v, 500).trim();
 
 /** Respuesta cuando la tienda llegó a su límite: el panel muestra el botón para escribir por WhatsApp. */
@@ -429,6 +445,9 @@ export async function adminGuardarConfig(slug, d) {
     redes.portada = { titulo: texto(p.titulo, 60).trim(), texto: texto(p.texto, 140).trim(), boton: texto(p.boton, 24).trim() };
     // Qué va en la primera pantalla de la plantilla Desfile (video de la plantilla, imagen sin fondo, foto o producto)
     if (['video', 'figura', 'foto', 'producto'].includes(p.desfile)) redes.portada.desfile = p.desfile;
+    // Video propio de la tienda (solo uno subido por ella misma)
+    const v = texto(p.video, 200).trim();
+    if (new RegExp(`^/uploads/${slug}/video_[\\w.-]+\\.(mp4|webm)$`).test(v)) redes.portada.video = v;
   }
   await q(`UPDATE tiendas SET nombre = $2, slogan = $3, logo_url = $4, banner_url = $5, color_primario = $6,
       color_acento = $7, color_fondo = $8, whatsapp = $9, redes = $10, actualizado_en = now() WHERE slug = $1`, [

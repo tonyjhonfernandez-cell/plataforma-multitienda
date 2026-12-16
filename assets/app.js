@@ -2726,6 +2726,8 @@ function populateStoreConfigForm() {
   $('cfgCoverText').value = portada.texto || '';
   $('cfgCoverBtn').value = portada.boton || '';
   $('cfgDsCover').value = ['video', 'figura', 'foto', 'producto'].includes(portada.desfile) ? portada.desfile : 'video';
+  configDsVideo = portada.video || '';
+  renderDsVideo();
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
   renderFigura();
@@ -3107,6 +3109,7 @@ function renderFigura() {
     ? `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`
     : '<span class="px-1 text-center text-[10px] text-slate-400">Sin imagen</span>';
   show('cfgDsCoverRow', id === 'desfile');
+  renderDsVideo();
   const def = PLANTILLAS.find((t) => t.id === id);
   $('cfgFigFor').textContent = usa
     ? `Para la plantilla ${def ? def.name : id}. ${propia ? 'Esta es la tuya.' : id === 'desfile' ? 'Aún no subes una.' : 'Ahora va la de ejemplo.'} Cada plantilla guarda la suya.`
@@ -3115,6 +3118,51 @@ function renderFigura() {
   show('cfgFigActions', usa);
   show('cfgFigBeansRow', id === 'grano' && !!propia);
   show('cfgFigRemove', !!propia);
+}
+
+/* Video propio de la primera pantalla (Desfile) */
+let configDsVideo = '';
+function renderDsVideo() {
+  if (!$('cfgDsVideoRow')) return;
+  show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'desfile' && $('cfgDsCover').value === 'video');
+  $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.' : 'Va el video de la plantilla (tela con luz).';
+  $('cfgDsVideoLabel').textContent = configDsVideo ? 'Cambiar video' : 'Subir tu video';
+  show('cfgDsVideoRemove', !!configDsVideo);
+}
+
+function removeDsVideo() {
+  configDsVideo = '';
+  renderDsVideo();
+  schedulePreview();
+  showToast('Video quitado. Pulsa “Guardar cambios” para confirmar.');
+}
+
+async function uploadDsVideo(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!/^video\/(mp4|webm)$/.test(file.type) && !/\.(mp4|webm)$/i.test(file.name)) { showToast('Usa un video MP4 o WebM.', 'error'); return; }
+  if (file.size > 12 * 1024 * 1024) { showToast('El video pesa más de 12 MB. Usa uno más corto o más liviano.', 'error'); return; }
+  setLoading(true, 'Subiendo video...');
+  try {
+    const base64 = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(file);
+    });
+    const up = await apiPost({ action: 'admin_upload_video', slug: activeAdminSlug, base64 });
+    if (up.ok && up.url) {
+      configDsVideo = up.url;
+      $('cfgDsCover').value = 'video';
+      renderDsVideo();
+      schedulePreview();
+      showToast('Video subido. Pulsa “Guardar cambios”.', 'success');
+    } else showToast(up.error || 'Error al subir el video.', 'error');
+  } catch (err) {
+    showToast('Error al subir el video.', 'error');
+  }
+  setLoading(false);
 }
 
 function removeFigura() {
@@ -3332,7 +3380,8 @@ function buildConfigPayload() {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
         texto: $('cfgCoverText').value.trim().slice(0, 140),
         boton: $('cfgCoverBtn').value.trim().slice(0, 24),
-        desfile: $('cfgDsCover').value
+        desfile: $('cfgDsCover').value,
+        video: configDsVideo
       },
       plantilla: configTpl.id,
       variante: configTpl.variante,

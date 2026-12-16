@@ -3009,14 +3009,19 @@ function dsCoverMode(cfg) {
 
 /** Video de la plantilla (es el mismo para todas las tiendas: no ocupa espacio de la tienda).
     Si la persona pidió menos movimiento o ahorro de datos, se queda la imagen fija. */
-function dsCoverVideo() {
+function dsCoverVideo(cfg) {
+  const port = (cfg.redes && cfg.redes.portada) || {};
+  const own = /^\/uploads\/[a-z0-9-]+\/video_[\w.-]+\.(mp4|webm)$/.test(port.video || '') ? port.video : '';
   const calm = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
     || (navigator.connection && navigator.connection.saveData);
+  const sources = own
+    ? `<source src="${esc(own)}" type="video/${own.endsWith('.webm') ? 'webm' : 'mp4'}">`
+    : `<source src="/assets/video/desfile-tela.mp4?v=2" type="video/mp4">
+            <source src="/assets/video/desfile-tela.webm?v=2" type="video/webm">`;
   return `
-        <div class="ds-cover-media" aria-hidden="true">
-          <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'none' : 'auto'}" poster="/assets/video/desfile-tela.webp?v=2" disablepictureinpicture>
-            <source src="/assets/video/desfile-tela.mp4?v=2" type="video/mp4">
-            <source src="/assets/video/desfile-tela.webm?v=2" type="video/webm">
+        <div class="ds-cover-media${own ? ' is-own' : ''}" aria-hidden="true">
+          <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'metadata' : 'auto'}" ${own ? '' : 'poster="/assets/video/desfile-tela.webp?v=2"'} disablepictureinpicture>
+            ${sources}
           </video>
           <span class="ds-cover-tint"></span>
         </div>`;
@@ -3038,7 +3043,7 @@ function dsCover(cfg, list) {
   const video = mode === 'video' || (mode === 'producto' && !star);
   return `
       <section class="ds-slide ds-cover is-in${video ? ' is-video' : ''}" style="--ds-c:${dsColor(0)}" aria-label="${esc(cfg.nombre)}">
-        ${video ? dsCoverVideo() : ''}
+        ${video ? dsCoverVideo(cfg) : ''}
         <div class="ds-cover-text">
           ${place ? `<p class="ds-cover-place">${esc(place)}</p>` : ''}
           <h1 class="ds-cover-name">${dsTitle(cfg.nombre)}</h1>
