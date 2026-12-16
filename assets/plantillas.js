@@ -3007,6 +3007,17 @@ function dsCoverMode(cfg) {
   return m;
 }
 
+/** Encuadre del video en celular que eligió la dueña (lados, arriba/abajo y tamaño). */
+function dsVideoPos(port) {
+  const v = (port && port.videoPos) || {};
+  const n = (x, min, max, def) => { const k = Number(x); return Number.isFinite(k) ? Math.min(max, Math.max(min, Math.round(k))) : def; };
+  return { x: n(v.x, 0, 100, 80), y: n(v.y, 0, 100, 38), z: n(v.z, 50, 200, 100) };
+}
+function dsVideoPosStyle(port) {
+  const p = dsVideoPos(port);
+  return `--dv-x:${p.x}%;--dv-y:${p.y}%;--dv-yf:${p.y / 100};--dv-s:${Math.max(100, p.z) / 100};--dv-h:${Math.min(100, p.z)}%`;
+}
+
 /** Video de la plantilla (es el mismo para todas las tiendas: no ocupa espacio de la tienda).
     Si la persona pidió menos movimiento o ahorro de datos, se queda la imagen fija. */
 function dsCoverVideo(cfg) {
@@ -3019,7 +3030,7 @@ function dsCoverVideo(cfg) {
     : `<source src="/assets/video/desfile-tela.mp4?v=2" type="video/mp4">
             <source src="/assets/video/desfile-tela.webm?v=2" type="video/webm">`;
   return `
-        <div class="ds-cover-media${own ? ' is-own' : ''}" aria-hidden="true">
+        <div class="ds-cover-media${own ? ' is-own' : ''}${dsVideoPos(port).z < 100 ? ' is-fit' : ''}" style="${dsVideoPosStyle(port)}" aria-hidden="true">
           <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'metadata' : 'auto'}" ${own ? '' : 'poster="/assets/video/desfile-tela.webp?v=2"'} disablepictureinpicture>
             ${sources}
           </video>
@@ -3048,7 +3059,6 @@ function dsCover(cfg, list) {
           ${place ? `<p class="ds-cover-place">${esc(place)}</p>` : ''}
           <h1 class="ds-cover-name">${dsTitle(cfg.nombre)}</h1>
           ${text ? `<p class="ds-cover-intro">${esc(text)}</p>` : ''}
-          <button type="button" class="ds-cover-go" onclick="dsGoTo(1)"><span>Ver productos</span><i>${DS_ICON.down}</i></button>
         </div>
         <div class="ds-cover-art${img ? '' : ' is-empty'}" aria-hidden="${mode === 'producto' && star ? 'false' : 'true'}">
           ${video ? '' : '<span class="ds-cover-sun" aria-hidden="true"></span>'}

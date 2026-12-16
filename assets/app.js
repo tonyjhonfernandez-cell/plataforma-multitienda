@@ -2798,6 +2798,7 @@ function populateStoreConfigForm() {
   $('cfgCoverBtn').value = portada.boton || '';
   $('cfgDsCover').value = ['video', 'figura', 'foto', 'producto'].includes(portada.desfile) ? portada.desfile : 'video';
   configDsVideo = portada.video || '';
+  configDsPos = typeof dsVideoPos === 'function' ? dsVideoPos(portada) : { ...DS_POS_DEF };
   renderDsVideo();
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
@@ -3193,12 +3194,83 @@ function renderFigura() {
 
 /* Video propio de la primera pantalla (Desfile) */
 let configDsVideo = '';
+const DS_POS_DEF = { x: 80, y: 38, z: 100 };
+let configDsPos = { ...DS_POS_DEF };
+
+/** Aplica el encuadre al celular de muestra y a las barras. */
+function paintDsPos() {
+  const v = $('cfgDsPhoneVideo');
+  if (!v) return;
+  const { x, y, z } = configDsPos;
+  // Igual que en la tienda: más de 100 acerca; menos de 100 lo hace más bajo (se ve más ancho) y se funde
+  const h = Math.min(100, z);
+  const fade = h < 100 ? 'linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%)' : 'none';
+  Object.assign(v.style, {
+    position: 'absolute', left: '0', width: '100%', height: `${h}%`, top: `${(100 - h) * y / 100}%`,
+    objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: `scale(${Math.max(100, z) / 100})`,
+    maskImage: fade, webkitMaskImage: fade,
+  });
+  $('cfgDsPosX').value = x;
+  $('cfgDsPosY').value = y;
+  $('cfgDsPosZ').value = z;
+}
+
+function setDsPos() {
+  configDsPos = { x: +$('cfgDsPosX').value, y: +$('cfgDsPosY').value, z: +$('cfgDsPosZ').value };
+  paintDsPos();
+  schedulePreview();
+}
+
+function resetDsPos() {
+  configDsPos = { ...DS_POS_DEF };
+  paintDsPos();
+  schedulePreview();
+}
+
+/** Arrastrar el video dentro del celular de muestra (mouse o dedo). */
+(function initDsPhoneDrag() {
+  let start = null;
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest && e.target.closest('#cfgDsPhone');
+    if (!box) return;
+    start = { px: e.clientX, py: e.clientY, x: configDsPos.x, y: configDsPos.y, w: box.clientWidth, h: box.clientHeight };
+    box.setPointerCapture && box.setPointerCapture(e.pointerId);
+    box.classList.add('cursor-grabbing');
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    // Mover el dedo a la derecha muestra lo que está a la izquierda (como arrastrar una foto)
+    const k = 100 / Math.max(40, Math.min(start.w, start.h) * 0.8);
+    configDsPos.x = Math.round(Math.min(100, Math.max(0, start.x - (e.clientX - start.px) * k)));
+    configDsPos.y = Math.round(Math.min(100, Math.max(0, start.y - (e.clientY - start.py) * k)));
+    paintDsPos();
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    const box = $('cfgDsPhone');
+    if (box) box.classList.remove('cursor-grabbing');
+    schedulePreview();
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+})();
 function renderDsVideo() {
   if (!$('cfgDsVideoRow')) return;
   show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'desfile' && $('cfgDsCover').value === 'video');
   $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.' : 'Va el video de la plantilla (tela con luz).';
   $('cfgDsVideoLabel').textContent = configDsVideo ? 'Cambiar video' : 'Subir tu video';
   show('cfgDsVideoRemove', !!configDsVideo);
+  // Celular de muestra con el video que va (el propio o el de la plantilla)
+  const v = $('cfgDsPhoneVideo');
+  const src = configDsVideo || '/assets/video/desfile-tela.mp4?v=2';
+  if (v && v.getAttribute('src') !== src) {
+    v.setAttribute('src', src);
+    if (!configDsVideo) v.setAttribute('poster', '/assets/video/desfile-tela.webp?v=2'); else v.removeAttribute('poster');
+    const p = v.play && v.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  paintDsPos();
 }
 
 function removeDsVideo() {
@@ -3452,7 +3524,8 @@ function buildConfigPayload() {
         texto: $('cfgCoverText').value.trim().slice(0, 140),
         boton: $('cfgCoverBtn').value.trim().slice(0, 24),
         desfile: $('cfgDsCover').value,
-        video: configDsVideo
+        video: configDsVideo,
+        videoPos: { ...configDsPos }
       },
       plantilla: configTpl.id,
       variante: configTpl.variante,

@@ -385,6 +385,27 @@
                         <button type="button" id="cfgDsVideoRemove" onclick="removeDsVideo()" class="is-hidden rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50">Quitar mi video</button>
                       </div>
                       <p class="mt-1.5 text-[11px] text-slate-500">MP4 o WebM, sin sonido, de 6 a 15 segundos y máximo 12 MB. Ocupa espacio de tu tienda.</p>
+                      <div class="mt-3 border-t border-slate-200 pt-3">
+                        <p class="text-xs font-semibold text-slate-700">Cómo se ve en el celular</p>
+                        <p class="text-[11px] text-slate-500">Arrastra el video dentro del celular o usa las barras hasta que se vea lo que quieres.</p>
+                        <div class="mt-2 flex flex-wrap items-start gap-4">
+                          <div id="cfgDsPhone" class="relative aspect-[9/18] w-32 shrink-0 cursor-grab touch-none select-none overflow-hidden rounded-[1.4rem] border-4 border-slate-800 bg-[#F1EFEA] shadow-md" title="Arrastra para mover el video">
+                            <video id="cfgDsPhoneVideo" class="pointer-events-none h-full w-full object-cover" muted loop playsinline autoplay preload="metadata"></video>
+                            <span class="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-[#FAFAF8] via-[#FAFAF8]/70 to-transparent"></span>
+                            <span class="pointer-events-none absolute bottom-[12%] left-[10%] h-[5%] w-[55%] rounded bg-slate-800/80"></span>
+                            <span class="pointer-events-none absolute bottom-[6%] left-[10%] h-[3%] w-[40%] rounded bg-slate-400/80"></span>
+                          </div>
+                          <div class="min-w-[10rem] flex-1 space-y-2.5">
+                            <label class="block text-[11px] font-semibold text-slate-600">Mover a los lados
+                              <input id="cfgDsPosX" type="range" min="0" max="100" step="1" class="mt-1 w-full accent-[rgb(var(--primary))]" oninput="setDsPos()"></label>
+                            <label class="block text-[11px] font-semibold text-slate-600">Mover arriba o abajo
+                              <input id="cfgDsPosY" type="range" min="0" max="100" step="1" class="mt-1 w-full accent-[rgb(var(--primary))]" oninput="setDsPos()"></label>
+                            <label class="block text-[11px] font-semibold text-slate-600">Tamaño (más chico = se ve más completo)
+                              <input id="cfgDsPosZ" type="range" min="50" max="200" step="5" class="mt-1 w-full accent-[rgb(var(--primary))]" oninput="setDsPos()"></label>
+                            <button type="button" onclick="resetDsPos()" class="text-[11px] font-semibold text-slate-500 underline underline-offset-2 hover:text-slate-800">Volver a como estaba</button>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                     <label id="cfgFigBeansRow" class="is-hidden mt-2 flex items-center gap-2 text-xs text-slate-600"><input id="cfgFigBeans" type="checkbox" class="h-4 w-4 rounded border-slate-300"> Poner granos de café delante de tu imagen</label>
                   </div>

@@ -155,6 +155,19 @@ test('video propio de portada: solo MP4/WebM reales y se guarda en la config', a
   assert.equal(pub.config.redes.portada.video, undefined);
 });
 
+test('posición del video de portada en el celular: números acotados', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  let r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana',
+    redes: { plantilla: 'principal', portada: { desfile: 'video', videoPos: { x: 150, y: -5, z: 999 } } } });
+  assert.equal(r.ok, true);
+  let pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.deepEqual(pub.config.redes.portada.videoPos, { x: 100, y: 0, z: 200 });
+  r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana',
+    redes: { plantilla: 'principal', portada: { desfile: 'video', videoPos: { x: '30.4', y: 'hola', z: 75 } } } });
+  pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.deepEqual(pub.config.redes.portada.videoPos, { x: 30, y: 38, z: 75 });
+});
+
 test('portada de Desfile: solo modos conocidos y su imagen sin fondo', async () => {
   const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
   let r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana',

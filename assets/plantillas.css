@@ -1658,8 +1658,10 @@ html.ds-noscroll { overflow: hidden; }
 .ds-cover.is-video { position: relative; overflow: hidden; background: #F1EFEA; }
 .ds-cover-media { position: absolute; inset: 0; z-index: 0; background: #F1EFEA url(/assets/video/desfile-tela.webp?v=2) 75% 50% / cover no-repeat; }
 .ds-cover-media.is-own { background-image: none; }
-.ds-cover-video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 80% 38%; }
-@media (min-width: 900px) { .ds-cover-video { object-position: 70% 50%; } }
+/* Encuadre elegido en el panel (solo celular): mover, acercar (--dv-s) o achicar (--dv-h: se ve más ancho y se funde con el fondo) */
+.ds-cover-video { position: absolute; left: 0; top: calc((100% - var(--dv-h, 100%)) * var(--dv-yf, .38)); display: block; width: 100%; height: var(--dv-h, 100%); object-fit: cover; object-position: var(--dv-x, 80%) var(--dv-y, 38%); transform: scale(var(--dv-s, 1)); transform-origin: var(--dv-x, 80%) var(--dv-y, 38%); }
+.ds-cover-media.is-fit .ds-cover-video { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%); }
+@media (min-width: 900px) { .ds-cover-video { top: 0; height: 100%; object-position: 70% 50%; transform: none; } .ds-cover-media.is-fit .ds-cover-video { -webkit-mask-image: none; mask-image: none; } }
 /* Un toque del color de la tienda sobre la tela, y luz para que el texto se lea */
 .ds-cover-tint { position: absolute; inset: 0; background: var(--ds-c); mix-blend-mode: soft-light; opacity: .16; }
 .ds-cover-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(250 250 248 / .94) 0%, rgb(250 250 248 / .7) 38%, rgb(250 250 248 / 0) 66%); }

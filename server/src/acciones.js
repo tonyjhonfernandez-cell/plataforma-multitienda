@@ -448,6 +448,12 @@ export async function adminGuardarConfig(slug, d) {
     // Video propio de la tienda (solo uno subido por ella misma)
     const v = texto(p.video, 200).trim();
     if (new RegExp(`^/uploads/${slug}/video_[\\w.-]+\\.(mp4|webm)$`).test(v)) redes.portada.video = v;
+    // Encuadre del video en celular: lados (x) y arriba/abajo (y) en %, tamaño (z) de 50 a 200 %
+    const vp = p.videoPos && typeof p.videoPos === 'object' ? p.videoPos : null;
+    if (vp) {
+      const n = (x, min, max, def) => { const k = Number(x); return Number.isFinite(k) ? Math.min(max, Math.max(min, Math.round(k))) : def; };
+      redes.portada.videoPos = { x: n(vp.x, 0, 100, 80), y: n(vp.y, 0, 100, 38), z: n(vp.z, 50, 200, 100) };
+    }
   }
   await q(`UPDATE tiendas SET nombre = $2, slogan = $3, logo_url = $4, banner_url = $5, color_primario = $6,
       color_acento = $7, color_fondo = $8, whatsapp = $9, redes = $10, actualizado_en = now() WHERE slug = $1`, [
