@@ -2641,13 +2641,15 @@ function giCta(p) {
 const GI_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GI_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** Giro: el nombre de la tienda repetido en el fondo, casi transparente,
-    con distintas tipografías, tamaños y giros (solo decoración). */
+/** Giro: el nombre de la tienda en blanco casi transparente llenando todo el fondo,
+    con distintas tipografías y tamaños, sin encimarse (solo decoración). */
+const GI_MIX = [1, 4, 2, 6, 3, 5, 2, 1, 5, 4, 6, 3, 1, 2, 5, 6, 4, 3, 2]; // orden mezclado: las columnas no repiten letra
 function giWords(cfg) {
   const name = esc(String((cfg && cfg.nombre) || '').trim());
   if (!name) return '';
-  const w = (n) => `<span class="gi-w gi-w${n}">${name}</span>`;
-  return `<div class="tpl-words gi-words" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 7, 8].map(w).join('')}</div>`;
+  // Muchas copias en fila (6 estilos que se alternan) para llenar toda la pantalla, sin encimarse
+  const words = Array.from({ length: 140 }, (_, i) => `<span class="gi-w gi-w${GI_MIX[i % GI_MIX.length]}">${name}</span>`).join('');
+  return `<div class="tpl-words gi-words" aria-hidden="true">${words}</div>`;
 }
 
 const TplGiro = {
