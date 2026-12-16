@@ -138,6 +138,20 @@ test('portadas de la plantilla Principal: se guardan limpias', async () => {
   assert.equal(pub.config.bannerUrl, '/uploads/dulces-ana/a.webp');
 });
 
+test('portada de Desfile: solo modos conocidos y su imagen sin fondo', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  let r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana',
+    redes: { plantilla: 'principal', figuras: { desfile: '/uploads/dulces-ana/crema.webp', otra: '/uploads/dulces-ana/x.webp' }, portada: { desfile: 'figura' } } });
+  assert.equal(r.ok, true);
+  let pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.equal(pub.config.redes.portada.desfile, 'figura');
+  assert.deepEqual(pub.config.redes.figuras, { desfile: '/uploads/dulces-ana/crema.webp' });
+  r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { plantilla: 'principal', portada: { desfile: '<script>' } } });
+  assert.equal(r.ok, true);
+  pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
+  assert.equal(pub.config.redes.portada.desfile, undefined);
+});
+
 test('visitas: cuenta personas por día, ignora robots y solo la ve el super admin', async () => {
   const visita = (slug, ua) => fetch(`${B}/api`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ action: 'visita', slug }) });
   const chrome = 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile';

@@ -2725,6 +2725,7 @@ function populateStoreConfigForm() {
   $('cfgCoverTitle').value = portada.titulo || '';
   $('cfgCoverText').value = portada.texto || '';
   $('cfgCoverBtn').value = portada.boton || '';
+  $('cfgDsCover').value = ['video', 'figura', 'foto', 'producto'].includes(portada.desfile) ? portada.desfile : 'video';
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
   renderFigura();
@@ -3101,12 +3102,15 @@ function renderFigura() {
   const id = configTpl.id;
   const usa = TPL_CON_FIGURA.includes(id);
   const propia = usa ? configFiguras[id] || '' : '';
-  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp' }[id] || '/assets/img/arco-figura.webp';
-  box.innerHTML = `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`;
+  const ejemplo = { grano: '/assets/img/grano-empaque.webp', orbita: '/assets/img/orbita-figura.webp', desfile: '' }[id] ?? '/assets/img/arco-figura.webp';
+  box.innerHTML = propia || ejemplo
+    ? `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`
+    : '<span class="px-1 text-center text-[10px] text-slate-400">Sin imagen</span>';
+  show('cfgDsCoverRow', id === 'desfile');
   const def = PLANTILLAS.find((t) => t.id === id);
   $('cfgFigFor').textContent = usa
-    ? `Para la plantilla ${def ? def.name : id}. ${propia ? 'Esta es la tuya.' : 'Ahora va la de ejemplo.'} Cada plantilla guarda la suya.`
-    : 'Esta plantilla no usa imagen sin fondo. Elige Arco, Órbita o Grano para subirla.';
+    ? `Para la plantilla ${def ? def.name : id}. ${propia ? 'Esta es la tuya.' : id === 'desfile' ? 'Aún no subes una.' : 'Ahora va la de ejemplo.'} Cada plantilla guarda la suya.`
+    : 'Esta plantilla no usa imagen sin fondo. Elige Arco, Órbita, Grano o Desfile para subirla.';
   $('cfgFigBtnLabel').textContent = propia ? 'Cambiar imagen' : 'Subir imagen';
   show('cfgFigActions', usa);
   show('cfgFigBeansRow', id === 'grano' && !!propia);
@@ -3327,7 +3331,8 @@ function buildConfigPayload() {
       portada: {
         titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
         texto: $('cfgCoverText').value.trim().slice(0, 140),
-        boton: $('cfgCoverBtn').value.trim().slice(0, 24)
+        boton: $('cfgCoverBtn').value.trim().slice(0, 24),
+        desfile: $('cfgDsCover').value
       },
       plantilla: configTpl.id,
       variante: configTpl.variante,

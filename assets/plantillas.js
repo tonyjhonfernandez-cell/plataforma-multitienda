@@ -1067,7 +1067,7 @@ function tplTrimAlpha(img) {
 }
 
 /** Plantillas que llevan una imagen sin fondo en la portada. */
-const TPL_CON_FIGURA = ['arco', 'orbita', 'grano'];
+const TPL_CON_FIGURA = ['arco', 'orbita', 'grano', 'desfile'];
 
 /**
  * Imagen sin fondo que la tienda eligió para ESA plantilla ('' = usar la de ejemplo).
@@ -2998,27 +2998,55 @@ function dsPick(gi, v) {
   dsFill(slide);
 }
 
-/** Primera pantalla: fondo simple, una imagen grande y el nombre del negocio.
-    La imagen es la portada de la tienda; si no tiene, la foto de un producto destacado (sin fondo). */
+/** Qué va en la primera pantalla de Desfile. La dueña lo elige en Diseño; si falta lo elegido, va el video. */
+function dsCoverMode(cfg) {
+  const port = (cfg.redes && cfg.redes.portada) || {};
+  const m = ['video', 'figura', 'foto', 'producto'].includes(port.desfile) ? port.desfile : 'video';
+  if (m === 'figura' && !tplFigura(cfg, 'desfile')) return 'video';
+  if (m === 'foto' && !cfg.bannerUrl) return 'video';
+  return m;
+}
+
+/** Video de la plantilla (es el mismo para todas las tiendas: no ocupa espacio de la tienda).
+    Si la persona pidió menos movimiento o ahorro de datos, se queda la imagen fija. */
+function dsCoverVideo() {
+  const calm = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
+    || (navigator.connection && navigator.connection.saveData);
+  return `
+        <div class="ds-cover-media" aria-hidden="true">
+          <video class="ds-cover-video" muted loop playsinline ${calm ? '' : 'autoplay'} preload="${calm ? 'none' : 'auto'}" poster="/assets/video/desfile-tela.webp" disablepictureinpicture>
+            <source src="/assets/video/desfile-tela.mp4" type="video/mp4">
+            <source src="/assets/video/desfile-tela.webm" type="video/webm">
+          </video>
+          <span class="ds-cover-tint"></span>
+        </div>`;
+}
+
+/** Primera pantalla: el nombre del negocio grande con un video de fondo, o una imagen grande
+    (imagen sin fondo de la tienda, su foto de portada o un producto destacado sin fondo). */
 function dsCover(cfg, list) {
   const port = (cfg.redes && cfg.redes.portada) || {};
   const text = String(port.texto || '').trim() || cfg.slogan || '';
   const place = locationLabel(cfg);
+  const mode = dsCoverMode(cfg);
   const withImg = list.filter((p) => p.imagenes && p.imagenes[0]);
   const star = withImg.find((p) => p.destacado) || withImg[0];
-  const img = cfg.bannerUrl
-    ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="ds-cover-img is-photo" fetchpriority="high" onerror="this.remove()">`
-    : star ? `<img src="${esc(imgUrl(star.imagenes[0], 900))}" alt="${esc(prodName(star))}" class="ds-cover-img is-cut" fetchpriority="high" decoding="async">` : '';
+  let img = '';
+  if (mode === 'figura') img = `<img src="${esc(imgUrl(tplFigura(cfg, 'desfile'), 1100))}" alt="" class="ds-cover-img is-cut is-figure" fetchpriority="high" decoding="async">`;
+  else if (mode === 'foto') img = `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="ds-cover-img is-photo" fetchpriority="high" onerror="this.remove()">`;
+  else if (mode === 'producto' && star) img = `<img src="${esc(imgUrl(star.imagenes[0], 900))}" alt="${esc(prodName(star))}" class="ds-cover-img is-cut" fetchpriority="high" decoding="async">`;
+  const video = mode === 'video' || (mode === 'producto' && !star);
   return `
-      <section class="ds-slide ds-cover is-in" style="--ds-c:${dsColor(0)}" aria-label="${esc(cfg.nombre)}">
+      <section class="ds-slide ds-cover is-in${video ? ' is-video' : ''}" style="--ds-c:${dsColor(0)}" aria-label="${esc(cfg.nombre)}">
+        ${video ? dsCoverVideo() : ''}
         <div class="ds-cover-text">
           ${place ? `<p class="ds-cover-place">${esc(place)}</p>` : ''}
           <h1 class="ds-cover-name">${dsTitle(cfg.nombre)}</h1>
           ${text ? `<p class="ds-cover-intro">${esc(text)}</p>` : ''}
           <button type="button" class="ds-cover-go" onclick="dsGoTo(1)"><span>Ver productos</span><i>${DS_ICON.down}</i></button>
         </div>
-        <div class="ds-cover-art${img ? '' : ' is-empty'}" aria-hidden="${star && !cfg.bannerUrl ? 'false' : 'true'}">
-          <span class="ds-cover-sun" aria-hidden="true"></span>
+        <div class="ds-cover-art${img ? '' : ' is-empty'}" aria-hidden="${mode === 'producto' && star ? 'false' : 'true'}">
+          ${video ? '' : '<span class="ds-cover-sun" aria-hidden="true"></span>'}
           ${img}
         </div>
       </section>`;
@@ -3069,31 +3097,15 @@ function dsMenuToggle(open) {
 
 const TplDesfile = {
   hero(cfg) {
-    const socials = socialLinks(cfg);
-    const logo = cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="${esc(cfg.nombre)}" onerror="fallbackImg(this)">` : `<span>${esc(String(cfg.nombre || '').trim().charAt(0).toUpperCase())}</span>`;
     $('heroContainer').innerHTML = `
       <section id="dsShow" class="ds-show" aria-label="${esc(cfg.nombre)}">
-        <div class="ds-rail">
-          <a href="#dsShow" class="ds-logo" aria-label="${esc(cfg.nombre)}">${logo}</a>
-          <button type="button" class="ds-menu-btn" onclick="dsMenuToggle(true)" aria-label="Ver categorías y productos">${DS_ICON.menu}</button>
-          <div class="ds-social">${socials.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.label)}">${esc(s.label.slice(0, 2))}</a>`).join('')}</div>
-        </div>
         <button type="button" class="ds-cart" onclick="openCartDrawer()"><span>Mi pedido</span><b id="dsCartN">0</b></button>
         <div id="dsSlides" class="ds-slides"></div>
       </section>`;
     dsStop();
-    const menu = document.createElement('div');
-    menu.id = 'dsMenu';
-    menu.className = 'ds-menu';
-    menu.hidden = true;
-    menu.setAttribute('role', 'dialog');
-    menu.setAttribute('aria-label', 'Categorías y productos');
-    menu.innerHTML = `<div class="ds-menu-in"><button type="button" class="ds-menu-x" onclick="dsMenuToggle(false)" aria-label="Cerrar">${DS_ICON.close}</button><p class="ds-menu-store">${esc(cfg.nombre)}</p><div id="dsMenuCats" class="ds-menu-cats"></div><ol id="dsMenuList" class="ds-menu-list"></ol></div>`;
-    menu.addEventListener('click', (e) => { if (e.target === menu) dsMenuToggle(false); });
-    document.body.appendChild(menu);
     dsWheel = (e) => {
       if (e.ctrlKey || Math.abs(e.deltaY) < 4 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      if (!$('dsMenu') || !$('dsMenu').hidden) return;
+      if ($('dsMenu') && !$('dsMenu').hidden) return;
       if (document.querySelector('.modal-backdrop:not(.is-hidden)')) return;
       if (e.target && e.target.closest && e.target.closest('#cartDrawer, .modal-backdrop')) return;
       if (dsStep(e.deltaY > 0 ? 1 : -1)) e.preventDefault();
@@ -3137,7 +3149,6 @@ const TplDesfile = {
     const bottom = [ent && ent.delivery ? 'Delivery' : '', ent && ent.recojo ? 'Recojo en tienda' : '', 'Pedidos por WhatsApp'].filter(Boolean).join('<i>|</i>');
     const total = dsGroups.length;
     box.innerHTML = total ? dsCover(cfg, list) + dsGroups.map((g, gi) => {
-      const next = dsGroups[gi + 1];
       return `
       <article class="ds-slide" data-g="${gi}" style="--ds-c:${dsColor(gi)}" aria-label="${esc(g.base)} (${gi + 1} de ${total})">
         <div class="ds-left">
@@ -3151,15 +3162,11 @@ const TplDesfile = {
           <div class="ds-c"><p class="ds-store">${dsTitle(cfg.nombre)}</p></div>
           <p class="ds-foot"><span>© ${new Date().getFullYear()} ${esc(cfg.nombre)}</span><span class="ds-count"><b>${giPad(gi + 1)}</b> / ${giPad(total)}</span></p>
         </div>
-        <span class="ds-badge" aria-hidden="true">${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" onerror="this.remove()">` : `<b>${esc(String(cfg.nombre || '').trim().charAt(0).toUpperCase())}</b>`}</span>
-        ${next ? `<button type="button" class="ds-next" onclick="dsGoTo(${gi + 2})" aria-label="Siguiente: ${esc(next.base)}"><span>${esc(next.base)}</span></button>` : ''}
-        <button type="button" class="ds-scroll" onclick="dsGoTo(${gi + 2})" aria-label="${next ? 'Ver el siguiente producto' : 'Ir al final'}"><span>${next ? 'Siguiente' : 'Final'}</span><i>${DS_ICON.down}</i></button>
         <div class="ds-right">
           <span class="ds-off" hidden></span>
           ${g.items.length > 1 ? `<div class="ds-sizes" role="group" aria-label="Cantidad">${g.items.map((it, v) => `<button type="button" class="ds-size" onclick="dsPick(${gi}, ${v})" aria-pressed="${v === 0}">${esc(it.qty)}</button>`).join('')}</div>` : ''}
           <div class="ds-stage">
             <div class="ds-bottle"></div>
-            <button type="button" class="ds-detail" onclick="openTplDetail(document.querySelector('.ds-slide[data-g=&quot;${gi}&quot;]').dataset.id)">Ver detalle</button>
           </div>
           <nav class="ds-side" aria-label="Acciones"></nav>
           <p class="ds-legal">${bottom}</p>

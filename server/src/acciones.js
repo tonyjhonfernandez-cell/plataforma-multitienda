@@ -404,13 +404,13 @@ export async function adminGuardarConfig(slug, d) {
     redes.portadas = (Array.isArray(redes.portadas) ? redes.portadas : [])
       .map((u) => urlImagen(u)).filter((u) => /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)).slice(0, 5);
   }
-  // Imagen sin fondo de la portada (Arco, Órbita, Grano): una por plantilla, solo direcciones válidas
+  // Imagen sin fondo de la portada (Arco, Órbita, Grano, Desfile): una por plantilla, solo direcciones válidas
   const figuraValida = (v) => { const u = urlImagen(v); return /^\/uploads\/[a-z0-9-]+\/[\w.-]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
   if (redes.figura !== undefined) redes.figura = figuraValida(redes.figura);
   if (redes.figuras !== undefined) {
     const f = redes.figuras && typeof redes.figuras === 'object' && !Array.isArray(redes.figuras) ? redes.figuras : {};
     redes.figuras = {};
-    for (const id of ['arco', 'orbita', 'grano']) { const u = figuraValida(f[id]); if (u) redes.figuras[id] = u; }
+    for (const id of ['arco', 'orbita', 'grano', 'desfile']) { const u = figuraValida(f[id]); if (u) redes.figuras[id] = u; }
   }
   // Colores propios de cada plantilla: solo plantillas conocidas y colores #rrggbb
   if (redes.tplColores !== undefined) {
@@ -427,6 +427,8 @@ export async function adminGuardarConfig(slug, d) {
   if (redes.portada !== undefined) {
     const p = redes.portada && typeof redes.portada === 'object' ? redes.portada : {};
     redes.portada = { titulo: texto(p.titulo, 60).trim(), texto: texto(p.texto, 140).trim(), boton: texto(p.boton, 24).trim() };
+    // Qué va en la primera pantalla de la plantilla Desfile (video de la plantilla, imagen sin fondo, foto o producto)
+    if (['video', 'figura', 'foto', 'producto'].includes(p.desfile)) redes.portada.desfile = p.desfile;
   }
   await q(`UPDATE tiendas SET nombre = $2, slogan = $3, logo_url = $4, banner_url = $5, color_primario = $6,
       color_acento = $7, color_fondo = $8, whatsapp = $9, redes = $10, actualizado_en = now() WHERE slug = $1`, [
