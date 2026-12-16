@@ -1289,6 +1289,20 @@ glass-product-card:focus-visible, artisan-popout-card:focus-visible { outline: 3
 /* Tablero */
 .tpl-giro #heroContainer { width: calc(100% - 1.25rem); max-width: 76rem; margin: .25rem auto 2.5rem; padding: 0; }
 @media (min-width: 768px) { .tpl-giro #heroContainer { width: calc(100% - 3rem); margin-bottom: 4rem; } }
+/* Nombre de la tienda en el fondo: casi transparente, varias tipografías y tamaños */
+.gi-words { position: absolute; inset: 0; overflow: hidden; color: rgb(42 33 29); }
+.gi-w { position: absolute; white-space: nowrap; line-height: 1; opacity: .07; will-change: transform; animation: gi-drift 18s ease-in-out infinite alternate; }
+.gi-w1 { top: 7%; left: -2%; font: italic 600 clamp(3rem, 9vw, 9rem) 'Playfair Display', serif; transform: rotate(-8deg); }
+.gi-w2 { top: 30%; right: -4%; font: 700 clamp(2.4rem, 6vw, 6rem) 'Dancing Script', cursive; color: rgb(164 123 79); opacity: .13; transform: rotate(10deg); animation-delay: -4s; }
+.gi-w3 { top: 54%; left: 1%; font: 500 clamp(.9rem, 1.6vw, 1.5rem) 'Jost', sans-serif; letter-spacing: .6em; text-transform: uppercase; opacity: .16; transform: rotate(-90deg); transform-origin: left top; animation: none; }
+.gi-w4 { bottom: 4%; left: 6%; font: 600 clamp(4rem, 13vw, 13rem) 'Bodoni Moda', serif; opacity: .05; animation-delay: -9s; }
+.gi-w5 { top: 4%; right: 3%; font: italic 500 clamp(1.6rem, 3vw, 3rem) 'Cormorant', serif; transform: rotate(4deg); opacity: .1; animation-delay: -2s; }
+.gi-w6 { bottom: 22%; right: 2%; font: 700 clamp(1.2rem, 2.2vw, 2.2rem) 'Fraunces', serif; color: rgb(164 123 79); opacity: .12; transform: rotate(-6deg); animation-delay: -12s; }
+.gi-w7 { top: 72%; right: -6%; font: italic 400 clamp(3rem, 8vw, 8rem) 'EB Garamond', serif; opacity: .06; transform: rotate(-3deg); animation-delay: -7s; }
+.gi-w8 { top: 40%; left: 20%; font: 700 clamp(2rem, 4vw, 4rem) 'Dancing Script', cursive; color: rgb(164 123 79); opacity: .09; transform: rotate(-14deg); animation-delay: -15s; }
+@keyframes gi-drift { to { translate: 0 -1.4rem; } }
+@media (max-width: 760px) { .gi-w3, .gi-w6, .gi-w8 { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gi-w { animation: none; } }
 .gi-board { position: relative; isolation: isolate; display: grid; overflow: hidden; border-radius: 1.5rem; background: rgb(var(--gi-panel)); box-shadow: 0 50px 90px -60px rgb(var(--gi-ink) / .6); animation: gi-in .9s var(--gi-ease) both; }
 @media (min-width: 900px) { .gi-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: clamp(36rem, 80vh, 46rem); border-radius: 2rem; } }
 .gi-board.is-still *, .gi-board.is-still *::before { transition: none !important; }

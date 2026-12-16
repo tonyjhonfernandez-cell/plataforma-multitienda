@@ -171,6 +171,7 @@ function applyPlantilla(cfg) {
   if (tpl.id === 'vitrina') loadGlassKit().catch(() => {});
 
   const bd = $('pageBackdrop');
+  bd.querySelectorAll('.tpl-words').forEach((n) => n.remove());
   let bg = '';
   if (tpl.id === 'neon') {
     const n = neonColor(tpl, cfg);
@@ -201,6 +202,7 @@ function applyPlantilla(cfg) {
   } else if (tpl.id === 'giro') {
     bg = '#E4DFD8';
     bd.style.cssText = 'background:#E4DFD8';
+    bd.insertAdjacentHTML('beforeend', giWords(cfg));
   } else if (tpl.id === 'orbita') {
     bg = '#F7F3EB';
     bd.style.cssText = 'background:#F7F3EB';
@@ -2638,6 +2640,15 @@ function giCta(p) {
 
 const GI_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GI_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** Giro: el nombre de la tienda repetido en el fondo, casi transparente,
+    con distintas tipografías, tamaños y giros (solo decoración). */
+function giWords(cfg) {
+  const name = esc(String((cfg && cfg.nombre) || '').trim());
+  if (!name) return '';
+  const w = (n) => `<span class="gi-w gi-w${n}">${name}</span>`;
+  return `<div class="tpl-words gi-words" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 7, 8].map(w).join('')}</div>`;
+}
 
 const TplGiro = {
   hero(cfg) {
