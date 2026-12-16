@@ -3185,7 +3185,6 @@ function renderFigura() {
   box.innerHTML = propia || ejemplo
     ? `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`
     : '<span class="px-1 text-center text-[10px] text-slate-400">Sin imagen</span>';
-  show('cfgDsCoverRow', id === 'desfile');
   renderDsVideo();
   const def = PLANTILLAS.find((t) => t.id === id);
   $('cfgFigFor').textContent = usa
@@ -3217,7 +3216,7 @@ function renderPortadaPanel() {
     varias: ['Fotos de portada', '(hasta 6)', 'Se muestran una tras otra. La primera también sale al compartir tu tienda.'],
     una: ['Foto de portada', '', `${nombre} usa solo la primera foto. También sale al compartir tu tienda.`],
     marca: ['Foto de “La marca”', '', `En ${nombre} la primera foto sale en la sección “La marca”. También sale al compartir tu tienda.`],
-    desfile: ['Fotos de portada', '', 'Salen en la primera pantalla solo si en “Primera pantalla de Desfile” eliges “Tu primera foto de portada”. La primera también sale al compartir tu tienda.'],
+    desfile: ['Foto de la primera pantalla', '', 'Va la primera foto. También sale al compartir tu tienda.'],
     0: ['Foto para compartir tu tienda', '', `${nombre} no muestra fotos en la portada. La primera foto se usa solo cuando compartes tu enlace (WhatsApp, Facebook).`],
   }[p.fotos] || ['Fotos de portada', '(hasta 6)', ''];
   $('cfgCoversTitle').textContent = fotos[0];
@@ -3229,6 +3228,8 @@ function renderPortadaPanel() {
   $('cfgFigBox').style.order = fig ? '1' : '4';
   $('cfgCoversWrap').style.order = p.fotos === 0 ? '5' : '3';
   $('cfgPortadaIntro').textContent = `Así se arma la portada de ${nombre}. Aquí solo ves lo que esta plantilla usa.`;
+  show('cfgCoversWrap', true);
+  dsPanelMode();
 }
 
 /* Video propio de la primera pantalla (Desfile) */
@@ -3297,6 +3298,7 @@ function resetDsPos() {
 function renderDsVideo() {
   if (!$('cfgDsVideoRow')) return;
   show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'desfile' && $('cfgDsCover').value === 'video');
+  dsPanelMode();
   $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.' : 'Va el video de la plantilla (tela con luz).';
   $('cfgDsVideoLabel').textContent = configDsVideo ? 'Cambiar video' : 'Subir tu video';
   show('cfgDsVideoRemove', !!configDsVideo);
@@ -3310,6 +3312,27 @@ function renderDsVideo() {
     if (p && p.catch) p.catch(() => {});
   }
   paintDsPos();
+}
+
+/** Desfile: la primera pantalla es UNA sola cosa (video, imagen sin fondo, foto o producto).
+    Se muestra solo lo que corresponde a lo elegido. */
+function dsPanelMode() {
+  if (!$('cfgDsBox') || typeof configTpl === 'undefined' || !configTpl) return;
+  const ds = configTpl.id === 'desfile';
+  show('cfgDsBox', ds);
+  if (!ds) return;
+  const mode = $('cfgDsCover').value;
+  show('cfgFigBox', mode === 'figura');
+  show('cfgCoversWrap', mode === 'foto');
+  $('cfgFigBox').style.order = '1';
+  $('cfgCoversWrap').style.order = '1';
+  $('cfgDsModeHint').textContent = {
+    video: '',
+    figura: 'Sube abajo tu imagen sin fondo.',
+    foto: 'Sube abajo tu foto (horizontal se ve mejor).',
+    producto: 'Va la foto de tu producto destacado (o el primero), sin fondo. No necesitas subir nada.',
+  }[mode] || '';
+  show('cfgDsModeHint', !!$('cfgDsModeHint').textContent);
 }
 
 function removeDsVideo() {
