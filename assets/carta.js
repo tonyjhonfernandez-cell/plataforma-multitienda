@@ -6,7 +6,7 @@
 const BN_W = 1080;
 const BN_H = 1350;
 const BN_MAX = 20;
-let bnTpl = 'colgante';
+let bnTpl = 'instagram';
 let bnSel = {}; // slug -> [ids de productos]
 let bnQuery = '';
 let bnUrls = [];
@@ -107,8 +107,153 @@ function bnPhone(cfg) {
   return n ? n.replace(/^51(?=\d{9}$)/, '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') : '';
 }
 
+/** Usuario de Instagram de la tienda (de su enlace o @usuario); si no tiene, el de su enlace en Cataloko. */
+function bnIgUser(cfg) {
+  const url = typeof socialUrl === 'function' ? socialUrl((cfg.redes || {}).ig, 'ig') : '';
+  const m = url.match(/instagram\.com\/([A-Za-z0-9._]{1,40})/i);
+  return (m ? m[1] : (cfg.slug || activeAdminSlug || 'mitienda')).toLowerCase();
+}
+
+/** Degradado de Instagram (amarillo → naranja → rosa → morado). */
+function bnIgGrad(ctx, x0, y0, x1, y1) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  [['#FEDA75', 0], ['#FA7E1E', 0.28], ['#D62976', 0.55], ['#962FBF', 0.8], ['#4F5BD5', 1]].forEach(([c, k]) => g.addColorStop(k, c));
+  return g;
+}
+
+/** Logo de Instagram (cámara redondeada) en (x, y) de tamaño s. */
+function bnIgGlyph(ctx, x, y, s, color) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = s * 0.085;
+  bnRound(ctx, x + s * 0.06, y + s * 0.06, s * 0.88, s * 0.88, s * 0.26); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.21, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + s * 0.735, y + s * 0.265, s * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 /* -------- Diseños -------- */
 const BANNER_TPLS = [
+  {
+    id: 'instagram',
+    name: 'Post de Instagram',
+    desc: 'Igual que una publicación de Instagram: tu usuario, la foto, los íconos, el precio y tu WhatsApp',
+    thumb: `
+      <span class="absolute inset-0" style="background:linear-gradient(135deg,#FEDA75,#FA7E1E 28%,#D62976 55%,#962FBF 80%,#4F5BD5)"></span>
+      <span class="absolute left-[8%] top-[4%] h-[8%] w-[8%] rounded-[30%] border-2 border-white"></span>
+      <span class="absolute left-[20%] top-[6%] h-[3%] w-[40%] rounded bg-white/90"></span>
+      <span class="absolute inset-x-[6%] bottom-[4%] top-[15%] rounded-md bg-white">
+        <span class="absolute left-[5%] top-[3%] h-[8%] w-[12%] rounded-full" style="background:linear-gradient(135deg,#FA7E1E,#D62976,#962FBF)"></span>
+        <span class="absolute left-[21%] top-[5%] h-[4%] w-[35%] rounded bg-slate-800"></span>
+        <span class="absolute inset-x-0 top-[14%] h-[52%] bg-slate-300"></span>
+        <span class="absolute left-[5%] top-[70%] h-[5%] w-[7%] rounded-full bg-rose-500"></span>
+        <span class="absolute left-[15%] top-[70%] h-[5%] w-[7%] rounded-full border border-slate-700"></span>
+        <span class="absolute left-[5%] top-[80%] h-[6%] w-[35%] rounded bg-slate-800"></span>
+        <span class="absolute left-[5%] top-[90%] h-[4%] w-[60%] rounded bg-slate-300"></span>
+      </span>`,
+    draw(ctx, { cfg, p, photo, logo }) {
+      const user = bnIgUser(cfg);
+      // Fondo con el degradado de Instagram
+      ctx.fillStyle = bnIgGrad(ctx, 0, 0, BN_W, BN_H);
+      ctx.fillRect(0, 0, BN_W, BN_H);
+      ctx.fillStyle = 'rgba(255,255,255,.08)';
+      ctx.beginPath(); ctx.arc(BN_W - 80, 90, 230, 0, Math.PI * 2); ctx.fill();
+
+      // Arriba: logo de Instagram + "Síguenos en Instagram" + @usuario
+      bnIgGlyph(ctx, 60, 50, 92, '#fff');
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.font = '600 30px Montserrat, Inter, sans-serif';
+      ctx.fillText('Síguenos en Instagram', 180, 88);
+      ctx.font = '800 44px Montserrat, Inter, sans-serif';
+      ctx.fillText(bnFit(ctx, '@' + user, BN_W - 240), 180, 138);
+
+      // Publicación (tarjeta blanca)
+      const X = 50; const W = BN_W - 100; const Y = 186; const H = BN_H - Y - 46;
+      ctx.save();
+      ctx.shadowColor = 'rgba(40,0,60,.35)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20;
+      ctx.fillStyle = '#fff';
+      bnRound(ctx, X, Y, W, H, 30); ctx.fill();
+      ctx.restore();
+
+      // Cabecera: foto de perfil con aro de colores, usuario, ubicación y "•••"
+      const ay = Y + 62; const ax = X + 62;
+      ctx.lineWidth = 6; ctx.strokeStyle = bnIgGrad(ctx, ax - 40, ay + 40, ax + 40, ay - 40);
+      ctx.beginPath(); ctx.arc(ax, ay, 38, 0, Math.PI * 2); ctx.stroke();
+      ctx.save();
+      ctx.beginPath(); ctx.arc(ax, ay, 31, 0, Math.PI * 2); ctx.fillStyle = '#F1F2F4'; ctx.fill(); ctx.clip();
+      if (logo) bnCover(ctx, logo, ax - 31, ay - 31, 62, 62);
+      else {
+        ctx.fillStyle = '#262626'; ctx.font = '800 30px Montserrat, Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), ax, ay + 2);
+      }
+      ctx.restore();
+      const place = locationLabel(cfg);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#262626';
+      ctx.font = '700 31px Montserrat, Inter, sans-serif';
+      ctx.fillText(bnFit(ctx, user, W - 230), ax + 58, place ? ay - 4 : ay + 11);
+      if (place) {
+        ctx.font = '500 25px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#5b5d64';
+        ctx.fillText(bnFit(ctx, place, W - 230), ax + 58, ay + 30);
+      }
+      ctx.fillStyle = '#262626';
+      [-14, 0, 14].forEach((d) => { ctx.beginPath(); ctx.arc(X + W - 52 + d, ay, 4.5, 0, Math.PI * 2); ctx.fill(); });
+
+      // Foto
+      const py = Y + 124; const ph = 700;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(X, py, W, ph); ctx.clip();
+      ctx.fillStyle = '#EFEFEF'; ctx.fillRect(X, py, W, ph);
+      if (photo) bnCover(ctx, photo, X, py, W, ph);
+      ctx.restore();
+      const pct = discountPct(p);
+      if (pct || p.estado === 'AGOTADO') {
+        const tag = p.estado === 'AGOTADO' ? 'AGOTADO' : `-${pct}%`;
+        ctx.font = '800 34px Montserrat, Inter, sans-serif';
+        const tw = ctx.measureText(tag).width + 40;
+        ctx.fillStyle = p.estado === 'AGOTADO' ? '#475569' : '#E11D48';
+        bnRound(ctx, X + W - tw - 24, py + 24, tw, 58, 29); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tag, X + W - 24 - tw / 2, py + 54);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+
+      // Íconos: me gusta (rojo), comentar, enviar y guardar
+      const iy = py + ph + 26; const ix = X + 34;
+      bnIcon(ctx, 'heart', ix, iy, 52, { stroke: '#ED4956', fill: '#ED4956', width: 1.4 });
+      bnIcon(ctx, 'chat', ix + 82, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+      bnIcon(ctx, 'send', ix + 162, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+      bnIcon(ctx, 'bookmark', X + W - 84, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+
+      // Precio grande, texto de la publicación y contacto
+      const tx = ix + 2; const tw = W - 72;
+      ctx.fillStyle = '#262626';
+      ctx.font = '800 60px Montserrat, Inter, sans-serif';
+      const price = formatPEN(p.precio).replace(/\.00$/, '');
+      ctx.fillText(price, tx, iy + 132);
+      if (pct) {
+        const w0 = ctx.measureText(price).width;
+        ctx.font = '600 32px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#8e8e8e';
+        const old = formatPEN(p.precioAnterior).replace(/\.00$/, '');
+        ctx.fillText(old, tx + w0 + 20, iy + 128);
+        ctx.fillRect(tx + w0 + 20, iy + 116, ctx.measureText(old).width, 3);
+      }
+      ctx.font = '700 31px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#262626';
+      const uw = ctx.measureText(user).width;
+      ctx.fillText(bnFit(ctx, user, tw * 0.45), tx, iy + 186);
+      ctx.font = '500 31px Montserrat, Inter, sans-serif';
+      ctx.fillText(bnFit(ctx, prodName(p), tw - Math.min(uw, tw * 0.45) - 14), tx + Math.min(uw, tw * 0.45) + 14, iy + 186);
+      const phone = bnPhone(cfg);
+      ctx.font = '600 29px Montserrat, Inter, sans-serif';
+      if (phone) {
+        bnIcon(ctx, 'phone', tx, iy + 212, 32, { stroke: '#16A34A', width: 2.2 });
+        ctx.fillStyle = '#16A34A';
+        ctx.fillText(`Pide por WhatsApp: ${phone}`, tx + 46, iy + 238);
+      } else {
+        ctx.fillStyle = '#00376B';
+        ctx.fillText(bnFit(ctx, storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, ''), tw), tx, iy + 238);
+      }
+    }
+  },
   {
     id: 'colgante',
     name: 'Marco colgante',
@@ -708,7 +853,7 @@ function renderBannersPanel() {
           <h3 class="text-sm font-bold text-slate-900">1. ¿Cómo lo quieres?</h3>
           <div class="mt-3 grid gap-2">
             ${modeBtn('uno', 'layout-grid', 'Todos en una sola imagen', 'Ideal para grupos de WhatsApp y estados (hasta 12 productos).')}
-            ${modeBtn('cada', 'images', 'Una imagen por producto', 'Para publicar cada producto por separado.')}
+            ${modeBtn('cada', 'images', 'Uno por uno (estilo Instagram)', 'Una imagen por producto, como un post de Instagram, para publicar o subir a estados.')}
           </div>
         </section>
         <section class="card p-4">
