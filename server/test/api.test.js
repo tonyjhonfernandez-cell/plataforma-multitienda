@@ -321,6 +321,11 @@ test('cambiar la URL de una tienda: datos, fotos, sesión y enlace viejo', async
 });
 
 test('Google: robots.txt, sitemap, 404 reales, panel fuera del índice y datos estructurados', async () => {
+  // Verificación de Google Search Console: el archivo de la raíz se entrega tal cual
+  const gv = await fetch(`${B}/googled32c12a382fa0c9f.html`);
+  assert.equal(gv.status, 200);
+  assert.equal(await gv.text(), 'google-site-verification: googled32c12a382fa0c9f.html');
+  assert.equal((await fetch(`${B}/google0000000000000000.html`)).status, 404);
   // Portada: datos de la marca Cataloko (WebSite y Organization) para que Google reconozca el nombre
   const home = await (await fetch(`${B}/`)).text();
   assert.match(home, /"@type":"WebSite","name":"Cataloko"/);

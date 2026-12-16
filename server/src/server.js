@@ -259,6 +259,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/uploads/') && (await ogImage(res, url))) return;
     if (CONFIG.serveStatic && (await staticFile(res, url))) return;
     if (url.pathname.startsWith('/uploads/') || url.pathname.startsWith('/assets/')) return send(res, 404, 'No encontrado', { 'content-type': 'text/plain; charset=utf-8' });
+    // Archivo de verificación de Google Search Console (googleXXXXXXXXXXXXXXXX.html en la raíz del proyecto)
+    if (/^\/google[0-9a-f]{16}\.html$/.test(url.pathname)) {
+      const f = path.join(CONFIG.webDir, url.pathname.slice(1));
+      const txt = await fsp.readFile(f, 'utf8').catch(() => null);
+      return txt === null ? send(res, 404, 'No encontrado', { 'content-type': 'text/plain; charset=utf-8' }) : send(res, 200, txt, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    }
     if (url.pathname === '/robots.txt') return send(res, 200, robotsTxt(originOf(req)), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
     if (url.pathname === '/sitemap.xml') return send(res, 200, await sitemapXml(originOf(req)), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
     return await page(req, res, url);
