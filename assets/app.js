@@ -45,7 +45,8 @@ let cartItems = [];
 let session = loadSavedSession(); // { token, user: { id, usuario, rol, slug } }
 let activeAdminSlug = '';
 let adminStoreData = null;
-let currentStoreAdminTab = 'products';
+let currentStoreAdminTab = 'home';
+let panelSub = { design: 'plantilla', data: 'tienda' }; // parte abierta dentro de Diseño y Datos
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
 let configPortadas = []; // fotos de portada (la primera es la principal)
@@ -2286,6 +2287,7 @@ function switchStoreAdminTab(tab) {
   if (tab === 'config') tab = 'design';
   currentStoreAdminTab = tab;
   const map = {
+    home: ['saTabHome', 'panelStoreHome'],
     products: ['saTabProducts', 'panelStoreProducts'],
     categories: ['saTabCategories', 'panelStoreCategories'],
     design: ['saTabDesign', 'panelStoreDesign'],
@@ -2300,6 +2302,7 @@ function switchStoreAdminTab(tab) {
   });
   const isCfg = tab === 'design' || tab === 'data';
   show('cfgSaveBar', isCfg);
+  if (isCfg) switchPanelSub(tab, panelSub[tab]);
   if (tab === 'products') renderAdminProductsTable();
   if (tab === 'categories') renderAdminCategoriesGrid();
   if (tab === 'banners' && typeof renderBannersPanel === 'function') renderBannersPanel();
@@ -2308,6 +2311,74 @@ function switchStoreAdminTab(tab) {
     populateStoreConfigForm();
   }
   renderAdminStats();
+  if (tab === 'home') renderAdminChecklist();
+  refreshIcons();
+}
+
+/** Dentro de Diseño y Datos: muestra solo una parte a la vez (Plantilla, Colores, Logo…). */
+function switchPanelSub(tab, key) {
+  const parts = document.querySelectorAll(`[data-sub^="${tab}:"]`);
+  if (!parts.length) return;
+  if (![...parts].some((el) => el.dataset.sub === `${tab}:${key}`)) key = parts[0].dataset.sub.split(':')[1];
+  panelSub[tab] = key;
+  parts.forEach((el) => el.classList.toggle('is-hidden', el.dataset.sub !== `${tab}:${key}`));
+  document.querySelectorAll(`[data-subbtn^="${tab}:"]`).forEach((b) => {
+    const on = b.dataset.subbtn === `${tab}:${key}`;
+    b.className = on ? 'subtab subtab-on' : 'subtab';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+// Si al guardar falta un dato obligatorio en una parte escondida, abre esa parte para que se vea.
+document.addEventListener('invalid', (e) => {
+  const el = e.target;
+  if (!el || !el.closest || !el.closest('#cfgForm')) return;
+  const part = el.closest('[data-sub]');
+  const panel = el.closest('#panelStoreDesign, #panelStoreData');
+  if (!panel) return;
+  const tab = panel.id === 'panelStoreDesign' ? 'design' : 'data';
+  if (part) panelSub[tab] = part.dataset.sub.split(':')[1];
+  if (currentStoreAdminTab !== tab || (part && part.classList.contains('is-hidden'))) switchStoreAdminTab(tab);
+}, true);
+
+/** Lleva a una parte del panel (pestaña + sub-parte), por ejemplo desde la lista "Tu tienda lista". */
+function goPanelPart(tab, key) {
+  if (key) panelSub[tab] = key;
+  switchStoreAdminTab(tab);
+  const nav = $('storeAdminNav');
+  window.scrollTo({ top: nav ? Math.max(0, nav.getBoundingClientRect().top + window.scrollY - 8) : 0, behavior: 'smooth' });
+}
+
+/** Lista "Tu tienda lista": lo que falta para que la tienda se vea completa. */
+function renderAdminChecklist() {
+  const list = $('adminChecklist');
+  if (!list || !adminStoreData) return;
+  const cfg = adminStoreData.config || {};
+  const redes = cfg.redes || {};
+  const prods = adminStoreData.productos || [];
+  const conFoto = prods.filter((p) => Array.isArray(p.imagenes) && p.imagenes.length).length;
+  const loc = typeof storeLocation === 'function' ? storeLocation(cfg) : {};
+  const portada = redes.portada || {};
+  const tieneRedes = ['ig', 'fb', 'tt'].some((k) => redes[k]);
+  const items = [
+    { ok: !!cfg.logoUrl, t: 'Sube tu logo', d: 'Se ve arriba en tu tienda.', go: ['design', 'logo'] },
+    { ok: !!cfg.whatsapp, t: 'Tu WhatsApp', d: 'Ahí te llegan los pedidos.', go: ['data', 'tienda'] },
+    { ok: conFoto >= 3, t: 'Al menos 3 productos con foto', d: `Tienes ${conFoto}.`, go: ['products'] },
+    { ok: !!(cfg.bannerUrl || (Array.isArray(portada.fotos) && portada.fotos.length) || (redes.figuras && Object.keys(redes.figuras).length)), t: 'Portada de tu tienda', d: 'La primera imagen que ven tus clientes.', go: ['design', 'portada'] },
+    { ok: !!(loc && (loc.distrito || loc.direccion)), t: 'Ubicación del negocio', d: 'Para que te encuentren y aparezcas en Google.', go: ['data', 'tienda'] },
+    { ok: tieneRedes, t: 'Tus redes sociales', d: 'Opcional: Instagram, Facebook o TikTok.', go: ['data', 'redes'] }
+  ];
+  const done = items.filter((i) => i.ok).length;
+  $('adminChecklistCount').textContent = `${done} de ${items.length}`;
+  list.innerHTML = items.map((i) => `
+    <li class="flex items-center gap-3 py-2.5">
+      <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full ${i.ok ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}"><i data-lucide="${i.ok ? 'check' : 'circle'}" class="h-4 w-4"></i></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold ${i.ok ? 'text-slate-500 line-through decoration-slate-300' : 'text-slate-900'}">${esc(i.t)}</p>
+        <p class="text-xs text-slate-500">${esc(i.d)}</p>
+      </div>
+      ${i.ok ? '' : `<button type="button" onclick="goPanelPart(${i.go.map(jsArg).join(', ')})" class="btn-soft h-8 shrink-0 px-3 text-xs">Completar</button>`}
+    </li>`).join('');
   refreshIcons();
 }
 
@@ -3316,13 +3387,13 @@ function clearBrandAsset(kind) {
 async function handleSaveStoreConfig(e) {
   e.preventDefault();
   if ($('cfgPayOn').checked && !phone9($('cfgPayYape').value) && !phone9($('cfgPayPlin').value) && !$('cfgPayCash').checked && !$('cfgPayBank').value.trim()) {
-    switchStoreAdminTab('data');
+    goPanelPart('data', 'pagos');
     showToast('Activaste las formas de pago: escribe tu Yape o Plin, o marca efectivo.', 'error');
     $('cfgPayYape').focus();
     return;
   }
   if ($('cfgShipOn').checked && !$('cfgShipPickup').checked && !$('cfgShipDelivery').checked) {
-    switchStoreAdminTab('data');
+    goPanelPart('data', 'pagos');
     showToast('Activaste la entrega: marca recojo en tienda, delivery o ambos.', 'error');
     return;
   }

@@ -37,6 +37,10 @@
   .tab { @apply flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 transition hover:text-slate-900; }
   .tab-on { @apply tab bg-white text-slate-900 shadow-sm; }
   #storeAdminMode nav :is(.tab, .tab-on) { @apply justify-center flex-col gap-1 min-w-0 rounded-xl px-0.5 py-2 text-[10.5px] tracking-tight min-[380px]:text-[11px] sm:flex-row sm:gap-2 sm:px-4 sm:text-sm; }
+  /* Partes dentro de Diseño y Datos (Plantilla, Colores, Logo… / Tienda, Redes, Pagos) */
+  .subtabs { @apply flex gap-1 overflow-x-auto rounded-2xl border border-slate-200/70 bg-white p-1 shadow-card; }
+  .subtab { @apply flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:px-4 sm:text-sm; }
+  .subtab.subtab-on { @apply bg-primary text-on-primary hover:bg-primary hover:text-on-primary; }
 
   .modal-backdrop { @apply fixed inset-0 z-50 flex bg-slate-900/50 backdrop-blur-sm; }
   .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900; }
