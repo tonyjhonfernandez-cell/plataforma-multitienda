@@ -2641,16 +2641,99 @@ function giCta(p) {
 const GI_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GI_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** Giro: el nombre de la tienda en blanco casi transparente llenando todo el fondo,
-    con distintas tipografías y tamaños, sin encimarse (solo decoración). */
-const GI_MIX = [1, 4, 2, 6, 3, 5, 2, 1, 5, 4, 6, 3, 1, 2, 5, 6, 4, 3, 2]; // orden mezclado: las columnas no repiten letra
+/** Giro: el nombre de la tienda en blanco muy suave llenando todo el fondo, con distintas
+    tipografías, tamaños y direcciones, acomodado como rompecabezas para que nada se encime. */
+const GI_FONTS = [
+  { f: 'Playfair Display', w: 600, i: 1 }, { f: 'Dancing Script', w: 700 }, { f: 'Jost', w: 500, up: 1 },
+  { f: 'Bodoni Moda', w: 600 }, { f: 'Cormorant', w: 500, i: 1 }, { f: 'Fraunces', w: 700 },
+  { f: 'Montserrat', w: 800, up: 1 }, { f: 'Roboto Slab', w: 400 }, { f: 'EB Garamond', w: 400, i: 1 },
+  { f: 'Space Mono', w: 400, up: 1 },
+];
+const GI_SIZES = [104, 80, 64, 50, 40, 32, 26, 21, 17, 14, 12];
+const GI_TURNS = [0, 0, 90, -90, 0, -7, 7, 0, 90, -90];
+let giWordsTimer = 0;
+
 function giWords(cfg) {
-  const name = esc(String((cfg && cfg.nombre) || '').trim());
+  const name = String((cfg && cfg.nombre) || '').trim();
   if (!name) return '';
-  // Muchas copias en fila (6 estilos que se alternan) para llenar toda la pantalla, sin encimarse
-  const words = Array.from({ length: 140 }, (_, i) => `<span class="gi-w gi-w${GI_MIX[i % GI_MIX.length]}">${name}</span>`).join('');
-  return `<div class="tpl-words gi-words" aria-hidden="true">${words}</div>`;
+  clearTimeout(giWordsTimer);
+  giWordsTimer = setTimeout(() => giWordsFill(name), 0);
+  return '<div class="tpl-words gi-words" aria-hidden="true"></div>';
 }
+
+function giWordsFill(name) {
+  const box = document.querySelector('#pageBackdrop .gi-words');
+  if (!box) return;
+  const loads = GI_FONTS.map((s) => document.fonts.load(`${s.i ? 'italic ' : ''}${s.w} 40px "${s.f}"`).catch(() => {}));
+  Promise.all(loads).then(() => {
+    if (!box.isConnected) return;
+    box.textContent = '';
+    box.dataset.w = String(innerWidth);
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    const C = 6; // celda de la grilla de ocupación (px)
+    const gw = Math.ceil(W / C), gh = Math.ceil(H / C);
+    const occ = new Uint8Array(gw * gh);
+    let seed = 0;
+    for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const free = (x, y, w, h) => {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (occ[j * gw + i]) return false;
+      return true;
+    };
+    // En pantallas anchas el tablero tapa el centro: ese espacio se marca como ocupado
+    const card = document.getElementById('giHero');
+    if (card && W >= 900) {
+      const r = card.getBoundingClientRect();
+      const x0 = Math.max(0, Math.floor(r.left / C) + 2), x1 = Math.min(gw, Math.ceil(r.right / C) - 2);
+      const y0 = Math.max(0, Math.floor(r.top / C) + 2), y1 = Math.min(gh, Math.ceil(r.bottom / C) - 2);
+      for (let j = y0; j < y1; j++) if (x1 > x0) occ.fill(1, j * gw + x0, j * gw + x1);
+    }
+    const scale = Math.min(1, Math.max(.45, W / 1500));
+    const frag = document.createDocumentFragment();
+    let placed = 0;
+    GI_SIZES.forEach((base, si) => {
+      const size = Math.max(11, Math.round(base * scale));
+      const tries = 30 + si * 45;
+      for (let t = 0; t < tries && placed < 600; t++) {
+        const st = GI_FONTS[Math.floor(rnd() * GI_FONTS.length)];
+        const turn = GI_TURNS[Math.floor(rnd() * GI_TURNS.length)];
+        const el = document.createElement('span');
+        el.className = 'gi-w';
+        el.textContent = st.up ? name.toUpperCase() : name;
+        el.style.cssText = `font:${st.i ? 'italic ' : ''}${st.w} ${size}px "${st.f}";${st.up ? 'letter-spacing:.3em;' : ''}`;
+        box.appendChild(el);
+        const w = el.offsetWidth, h = el.offsetHeight;
+        const rad = Math.abs(turn) * Math.PI / 180;
+        const bw = Math.ceil((w * Math.cos(rad) + h * Math.sin(rad)) / C) + 1;
+        const bh = Math.ceil((w * Math.sin(rad) + h * Math.cos(rad)) / C) + 1;
+        let ok = false;
+        if (bw < gw && bh < gh) {
+          for (let k = 0; k < 120 && !ok; k++) {
+            const x = Math.floor(rnd() * (gw - bw)), y = Math.floor(rnd() * (gh - bh));
+            if (!free(x, y, bw, bh)) continue;
+            for (let j = y; j < y + bh; j++) occ.fill(1, j * gw + x, j * gw + x + bw);
+            el.style.left = `${x * C + (bw * C - w) / 2}px`;
+            el.style.top = `${y * C + (bh * C - h) / 2}px`;
+            if (turn) el.style.transform = `rotate(${turn}deg)`;
+            ok = true;
+          }
+        }
+        box.removeChild(el);
+        if (ok) { frag.appendChild(el); placed++; }
+      }
+    });
+    box.appendChild(frag);
+  });
+}
+
+addEventListener('resize', () => {
+  const box = document.querySelector('#pageBackdrop .gi-words');
+  if (!box || Math.abs(innerWidth - Number(box.dataset.w || 0)) < 60) return;
+  clearTimeout(giWordsTimer);
+  const name = storeData && storeData.config && storeData.config.nombre;
+  if (name) giWordsTimer = setTimeout(() => giWordsFill(String(name).trim()), 300);
+});
 
 const TplGiro = {
   hero(cfg) {
