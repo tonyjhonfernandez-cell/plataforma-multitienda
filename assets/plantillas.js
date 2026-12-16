@@ -2838,9 +2838,12 @@ function dsShare(id) {
 const dsCutCache = new Map();
 function dsCutout(img) {
   const src = img.currentSrc || img.src;
-  const done = (url) => { if (url && img.src !== url) img.src = url; img.classList.add('is-ready'); };
-  if (dsCutCache.has(src)) return done(dsCutCache.get(src));
-  dsCutCache.set(src, '');
+  const apply = (url) => { if (url && img.src !== url) img.src = url; img.classList.add('is-ready'); };
+  // La misma foto en dos lugares (portada y producto) se recorta una sola vez
+  if (dsCutCache.has(src)) { dsCutCache.get(src).then(apply); return; }
+  let finish;
+  dsCutCache.set(src, new Promise((r) => { finish = r; }));
+  const done = (url) => { apply(url); finish(url || ''); };
   try {
     const W = img.naturalWidth;
     const H = img.naturalHeight;
@@ -2911,9 +2914,7 @@ function dsCutout(img) {
     c2.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
     c2.toBlob((blob) => {
       if (!blob) return done('');
-      const url = URL.createObjectURL(blob);
-      dsCutCache.set(src, url);
-      done(url);
+      done(URL.createObjectURL(blob));
     }, 'image/png');
   } catch (e) { done(''); }
 }
@@ -2957,6 +2958,32 @@ function dsPick(gi, v) {
   void slide.offsetWidth;
   slide.classList.add('is-swap');
   dsFill(slide);
+}
+
+/** Primera pantalla: fondo simple, una imagen grande y el nombre del negocio.
+    La imagen es la portada de la tienda; si no tiene, la foto de un producto destacado (sin fondo). */
+function dsCover(cfg, list) {
+  const port = (cfg.redes && cfg.redes.portada) || {};
+  const text = String(port.texto || '').trim() || cfg.slogan || '';
+  const place = locationLabel(cfg);
+  const withImg = list.filter((p) => p.imagenes && p.imagenes[0]);
+  const star = withImg.find((p) => p.destacado) || withImg[0];
+  const img = cfg.bannerUrl
+    ? `<img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="ds-cover-img is-photo" fetchpriority="high" onerror="this.remove()">`
+    : star ? `<img src="${esc(imgUrl(star.imagenes[0], 900))}" alt="${esc(prodName(star))}" class="ds-cover-img is-cut" fetchpriority="high" decoding="async">` : '';
+  return `
+      <section class="ds-slide ds-cover is-in" style="--ds-c:${dsColor(0)}" aria-label="${esc(cfg.nombre)}">
+        <div class="ds-cover-text">
+          ${place ? `<p class="ds-cover-place">${esc(place)}</p>` : ''}
+          <h1 class="ds-cover-name">${dsTitle(cfg.nombre)}</h1>
+          ${text ? `<p class="ds-cover-intro">${esc(text)}</p>` : ''}
+          <button type="button" class="ds-cover-go" onclick="dsGoTo(1)"><span>Ver productos</span><i>${DS_ICON.down}</i></button>
+        </div>
+        <div class="ds-cover-art${img ? '' : ' is-empty'}" aria-hidden="${star && !cfg.bannerUrl ? 'false' : 'true'}">
+          <span class="ds-cover-sun" aria-hidden="true"></span>
+          ${img}
+        </div>
+      </section>`;
 }
 
 function dsSlides() { return [...document.querySelectorAll('.ds-slide')]; }
@@ -3071,7 +3098,7 @@ const TplDesfile = {
     const top = [phone ? `WhatsApp ${phone.replace(/^51/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : '', place].filter(Boolean).map(esc).join('<i>|</i>');
     const bottom = [ent && ent.delivery ? 'Delivery' : '', ent && ent.recojo ? 'Recojo en tienda' : '', 'Pedidos por WhatsApp'].filter(Boolean).join('<i>|</i>');
     const total = dsGroups.length;
-    box.innerHTML = total ? dsGroups.map((g, gi) => {
+    box.innerHTML = total ? dsCover(cfg, list) + dsGroups.map((g, gi) => {
       const next = dsGroups[gi + 1];
       return `
       <article class="ds-slide" data-g="${gi}" style="--ds-c:${dsColor(gi)}" aria-label="${esc(g.base)} (${gi + 1} de ${total})">
@@ -3087,8 +3114,8 @@ const TplDesfile = {
           <p class="ds-foot"><span>© ${new Date().getFullYear()} ${esc(cfg.nombre)}</span><span class="ds-count"><b>${giPad(gi + 1)}</b> / ${giPad(total)}</span></p>
         </div>
         <span class="ds-badge" aria-hidden="true">${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" onerror="this.remove()">` : `<b>${esc(String(cfg.nombre || '').trim().charAt(0).toUpperCase())}</b>`}</span>
-        ${next ? `<button type="button" class="ds-next" onclick="dsGoTo(${gi + 1})" aria-label="Siguiente: ${esc(next.base)}"><span>${esc(next.base)}</span></button>` : ''}
-        <button type="button" class="ds-scroll" onclick="dsGoTo(${gi + 1})" aria-label="${next ? 'Ver el siguiente producto' : 'Ir al final'}"><span>${next ? 'Siguiente' : 'Final'}</span><i>${DS_ICON.down}</i></button>
+        ${next ? `<button type="button" class="ds-next" onclick="dsGoTo(${gi + 2})" aria-label="Siguiente: ${esc(next.base)}"><span>${esc(next.base)}</span></button>` : ''}
+        <button type="button" class="ds-scroll" onclick="dsGoTo(${gi + 2})" aria-label="${next ? 'Ver el siguiente producto' : 'Ir al final'}"><span>${next ? 'Siguiente' : 'Final'}</span><i>${DS_ICON.down}</i></button>
         <div class="ds-right">
           <span class="ds-off" hidden></span>
           ${g.items.length > 1 ? `<div class="ds-sizes" role="group" aria-label="Cantidad">${g.items.map((it, v) => `<button type="button" class="ds-size" onclick="dsPick(${gi}, ${v})" aria-pressed="${v === 0}">${esc(it.qty)}</button>`).join('')}</div>` : ''}
@@ -3102,9 +3129,17 @@ const TplDesfile = {
       </article>`;
     }).join('') : `<div class="ds-empty">${tplEmpty()}</div>`;
     dsSlides().forEach(dsFill);
+    const cimg = box.querySelector('.ds-cover-img.is-cut');
+    if (cimg) {
+      if (cimg.complete && cimg.naturalWidth) dsCutout(cimg);
+      else {
+        cimg.addEventListener('load', () => dsCutout(cimg), { once: true });
+        cimg.addEventListener('error', () => cimg.classList.add('is-ready'), { once: true });
+      }
+    }
     // Lista para saltar a un producto desde el menú
     const ml = $('dsMenuList');
-    if (ml) ml.innerHTML = dsGroups.map((g, gi) => `<li><button type="button" onclick="dsMenuToggle(false); dsGoTo(${gi})"><span style="background:${dsColor(gi)}"></span>${esc(g.base)}</button></li>`).join('');
+    if (ml) ml.innerHTML = dsGroups.map((g, gi) => `<li><button type="button" onclick="dsMenuToggle(false); dsGoTo(${gi + 1})"><span style="background:${dsColor(gi)}"></span>${esc(g.base)}</button></li>`).join('');
     // Animación al llegar a cada pantalla
     if (dsObs) dsObs.disconnect();
     if ('IntersectionObserver' in window) {

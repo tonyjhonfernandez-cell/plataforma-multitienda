@@ -1627,3 +1627,33 @@ html.ds-noscroll { overflow: hidden; }
   .ds-bottle { position: relative; flex: 1 1 0; height: auto; }
   .ds-bimg { position: absolute; inset: 0; margin: auto; }
 }
+/* Desfile — portada: fondo simple, imagen grande y el nombre del negocio */
+.ds-cover { display: flex; flex-direction: column-reverse; background: #FAFAF8; }
+@media (min-width: 900px) { .ds-cover { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } }
+.ds-cover-text { position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: center; padding: 1.25rem 1.5rem 2rem; }
+@media (min-width: 900px) { .ds-cover-text { padding: 3rem 2rem 3rem clamp(2.5rem, 7vw, 6.5rem); } }
+.ds-cover-place { margin: 0 0 .9rem; font-size: .68rem; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: rgb(var(--ds-ink) / .5); }
+.ds-cover-name { margin: 0; font-size: clamp(2.6rem, 11vw, 3.4rem); line-height: .98; letter-spacing: -.03em; overflow-wrap: anywhere; }
+@media (min-width: 900px) { .ds-cover-name { font-size: clamp(3.6rem, 6.4vw, 6.25rem); } }
+.ds-cover-name b { display: block; font-weight: 800; color: rgb(var(--ds-ink)); }
+.ds-cover-name span { display: block; font-weight: 300; color: var(--ds-c); }
+.ds-cover-intro { max-width: 28rem; margin: 1.1rem 0 0; font-size: .92rem; line-height: 1.65; color: rgb(var(--ds-soft)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-cover-go { align-self: flex-start; display: inline-flex; align-items: center; gap: .75rem; margin-top: 1.6rem; padding: .35rem .35rem .35rem 1.25rem; border-radius: 9999px; background: rgb(var(--ds-ink)); color: #fff; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; transition: transform .2s ease, box-shadow .3s ease; }
+.ds-cover-go i { display: grid; place-items: center; height: 2.4rem; width: 2.4rem; border-radius: 9999px; background: var(--ds-c); animation: ds-bob 1.8s ease-in-out infinite; }
+.ds-cover-go svg { height: 1rem; width: 1rem; }
+.ds-cover-go:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .ds-cover-go:hover { box-shadow: 0 16px 30px -16px rgb(var(--ds-ink) / .7); } }
+@keyframes ds-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+.ds-cover-art { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 4.25rem 1.25rem .5rem; overflow: hidden; }
+@media (min-width: 900px) { .ds-cover-art { padding: 3rem clamp(2rem, 5vw, 4.5rem); } }
+.ds-cover-art.is-empty .ds-cover-sun { width: 70%; }
+.ds-cover-sun { position: absolute; left: 50%; top: 52%; width: min(82%, 36rem); aspect-ratio: 1; border-radius: 9999px; background: var(--ds-c); opacity: .14; transform: translate(-50%, -50%); }
+.ds-cover-img { position: relative; max-width: 100%; max-height: 100%; }
+.ds-cover-img.is-cut { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 30px 28px rgb(0 0 0 / .22)); animation: ds-float 6s ease-in-out infinite; }
+.ds-cover-img.is-cut:not(.is-ready) { opacity: 0; }
+.ds-cover-img.is-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 1.75rem; box-shadow: 0 40px 60px -40px rgb(0 0 0 / .45); }
+@media (min-width: 900px) { .ds-cover-img.is-photo { height: min(78svh, 46rem); border-radius: 2.5rem; } }
+@keyframes ds-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .ds-cover-img.is-cut, .ds-cover-go i { animation: none; } }
+.ds-cover-img.is-cut { position: absolute; top: 4.5rem; bottom: .75rem; left: 1.25rem; right: 1.25rem; width: calc(100% - 2.5rem); height: calc(100% - 5.25rem); }
+@media (min-width: 900px) { .ds-cover-img.is-cut { top: 3.5rem; bottom: 3rem; left: 3rem; right: 3rem; width: calc(100% - 6rem); height: calc(100% - 6.5rem); } }
