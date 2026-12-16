@@ -822,13 +822,17 @@ function setStoreChrome(cfg) {
   $('footerSlogan').textContent = isStore ? (cfg.slogan || '') : 'Catálogos online con pedidos directos por WhatsApp.';
   let cred = $('footerCreditsPhotos');
   if (!cred) {
-    cred = document.createElement('p');
+    // Plegado: solo un enlacito "Créditos de fotos"; el texto se abre al tocarlo (cumple la licencia sin ensuciar el pie)
+    cred = document.createElement('details');
     cred.id = 'footerCreditsPhotos';
-    cred.className = 'mt-6 whitespace-pre-line text-[11px] leading-relaxed text-slate-400';
+    cred.className = 'mt-6 text-[11px] leading-relaxed text-slate-400';
+    cred.innerHTML = '<summary class="cursor-pointer select-none hover:text-slate-600">Créditos de fotos</summary><p class="mt-1 whitespace-pre-line"></p>';
     $('footerCredit').parentElement.before(cred);
   }
-  cred.textContent = isStore && cfg.redes && cfg.redes.creditos ? cfg.redes.creditos : '';
-  show(cred, !!cred.textContent);
+  const credTxt = isStore && cfg.redes && cfg.redes.creditos ? cfg.redes.creditos : '';
+  cred.querySelector('p').textContent = credTxt;
+  cred.open = false;
+  show(cred, !!credTxt);
   const loc = isStore ? storeLocation(cfg) : null;
   const fullPlace = isStore ? locationLabel(cfg, { full: true }) : '';
   let addr = $('footerAddress');

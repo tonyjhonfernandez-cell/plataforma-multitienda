@@ -2930,26 +2930,54 @@ function dsCutMask(d, W, H) {
     if (x === 0 || x === W - 1) continue;
     if (seen[k - 1] + seen[k + 1] + seen[k - W] + seen[k + W] + seen[k - W - 1] + seen[k - W + 1] + seen[k + W - 1] + seen[k + W + 1] >= 6) seen[k] = 1;
   }
-  // Borde suave: los píxeles del contorno que se parecen al fondo quedan semitransparentes
-  // (en vez de borrarse), para que no quede un halo blanco ni se coma el producto.
-  let minX = W, minY = H, maxX = -1, maxY = -1;
-  const S = 30;
+  // Borde suave: franja de 3 px alrededor del producto. Cada píxel se vuelve más
+  // transparente cuanto más se parece al fondo, y luego se suaviza la franja para que
+  // no quede un contorno blanco dentado (efecto de papel rasgado).
+  const R = 3;
+  const ring = new Uint8Array(N); // 0 = fondo o interior; 1..R = distancia al fondo
+  let front = [];
   for (let k = 0; k < N; k++) {
-    if (seen[k]) { d[k * 4 + 3] = 0; continue; }
-    const x = k % W; const y = (k - x) / W;
-    let n = 0;
-    if (x > 0 && seen[k - 1]) n++;
-    if (x < W - 1 && seen[k + 1]) n++;
-    if (k >= W && seen[k - W]) n++;
-    if (k + W < N && seen[k + W]) n++;
-    if (n) {
-      const a = Math.max(n >= 3 ? 0 : 0.2, Math.min(1, (dist[k] - T) / (S - T)));
-      const i = k * 4;
-      // Se le quita el blanco mezclado al color del borde (evita el contorno claro)
-      if (a > 0 && a < 1) for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - (1 - a) * bg[c]) / a)));
+    if (seen[k]) continue;
+    const x = k % W;
+    if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < N && seen[k + W])) { ring[k] = 1; front.push(k); }
+  }
+  for (let r = 2; r <= R; r++) {
+    const next = [];
+    front.forEach((k) => {
+      const x = k % W;
+      const nb = [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k >= W ? k - W : -1, k + W < N ? k + W : -1];
+      nb.forEach((j) => { if (j >= 0 && !seen[j] && !ring[j]) { ring[j] = r; next.push(j); } });
+    });
+    front = next;
+  }
+  const alpha = new Float32Array(N);
+  const SR = [0, 90, 60, 40];
+  for (let k = 0; k < N; k++) {
+    if (seen[k]) alpha[k] = 0;
+    else if (ring[k]) alpha[k] = Math.min(1, Math.max(0, (dist[k] - T) / SR[ring[k]]));
+    else alpha[k] = 1;
+  }
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (let k = 0; k < N; k++) {
+    const i = k * 4;
+    if (seen[k]) { d[i + 3] = 0; continue; }
+    let a = alpha[k];
+    if (ring[k]) {
+      // Promedio con los vecinos (3×3) para un contorno parejo; nunca más opaco que el propio
+      const x = k % W;
+      let sum = 0, cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx; const j = k + dy * W + dx;
+        if (xx < 0 || xx >= W || j < 0 || j >= N) continue;
+        sum += alpha[j]; cnt++;
+      }
+      a = Math.min(a, sum / cnt);
+      // Se le quita el blanco mezclado al color del borde
+      if (a > 0.02 && a < 1) for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - (1 - a) * bg[c]) / a)));
       d[i + 3] = Math.round(d[i + 3] * a);
     }
-    if (d[k * 4 + 3] > 0) {
+    if (d[i + 3] > 0) {
+      const x = k % W; const y = (k - x) / W;
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
