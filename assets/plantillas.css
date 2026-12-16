@@ -1660,7 +1660,7 @@ html.ds-noscroll { overflow: hidden; }
 .ds-cover-video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 80% 38%; }
 @media (min-width: 900px) { .ds-cover-video { object-position: 70% 50%; } }
 /* Un toque del color de la tienda sobre la tela, y luz para que el texto se lea */
-.ds-cover-tint { position: absolute; inset: 0; background: var(--ds-c); mix-blend-mode: soft-light; opacity: .45; }
+.ds-cover-tint { position: absolute; inset: 0; background: var(--ds-c); mix-blend-mode: soft-light; opacity: .16; }
 .ds-cover-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(250 250 248 / .94) 0%, rgb(250 250 248 / .7) 38%, rgb(250 250 248 / 0) 66%); }
 @media (min-width: 900px) { .ds-cover-media::after { background: linear-gradient(90deg, rgb(250 250 248 / .9) 0%, rgb(250 250 248 / .55) 34%, rgb(250 250 248 / 0) 58%); } }
 .ds-cover.is-video .ds-cover-text, .ds-cover.is-video .ds-cover-art { position: relative; z-index: 1; }
