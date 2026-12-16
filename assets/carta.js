@@ -1,21 +1,18 @@
 /* ==================== BANNERS (panel de la tienda) ====================
-   La tienda elige sus productos y obtiene UNA imagen con todos (fotos, precios, WhatsApp, dirección y
-   horario) para enviar a grupos, o una imagen por producto (1080 × 1350) para descargar o compartir. Todo se dibuja en el navegador con
+   La tienda elige un diseño y sus productos y obtiene UNA imagen con todos (fotos, precios, WhatsApp,
+   dirección y horario). Con 1 producto se usa el diseño de uno (1080 × 1350); con varios, su cuadrícula. Todo se dibuja en el navegador con
    <canvas>: no se sube nada al servidor. Para agregar un diseño nuevo, se suma un objeto a BANNER_TPLS. */
 
 const BN_W = 1080;
 const BN_H = 1350;
-const BN_MAX = 20;
+const BN_MAX = 12;
 let bnTpl = 'instagram';
 let bnSel = {}; // slug -> [ids de productos]
 let bnQuery = '';
 let bnUrls = [];
 let bnTimer = null;
 let bnRun = 0;
-let bnMode = 'uno'; // 'uno' = todos los productos en una sola imagen · 'cada' = una imagen por producto
-let bnLook = 'color';
 let bnTitle = '';
-const BN_MAX_UNO = 12;
 
 /* Íconos (trazos de Lucide, licencia ISC) para dibujar en el canvas */
 const BN_ICON = {
@@ -152,51 +149,7 @@ const BANNER_TPLS = [
       </span>`,
     draw(ctx, { cfg, p, photo, logo }) {
       const user = bnIgUser(cfg);
-      // Fondo con el degradado de Instagram
-      ctx.fillStyle = bnIgGrad(ctx, 0, 0, BN_W, BN_H);
-      ctx.fillRect(0, 0, BN_W, BN_H);
-      ctx.fillStyle = 'rgba(255,255,255,.08)';
-      ctx.beginPath(); ctx.arc(BN_W - 80, 90, 230, 0, Math.PI * 2); ctx.fill();
-
-      // Arriba: logo de Instagram + "Síguenos en Instagram" + @usuario
-      bnIgGlyph(ctx, 60, 50, 92, '#fff');
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.font = '600 30px Montserrat, Inter, sans-serif';
-      ctx.fillText('Síguenos en Instagram', 180, 88);
-      ctx.font = '800 44px Montserrat, Inter, sans-serif';
-      ctx.fillText(bnFit(ctx, '@' + user, BN_W - 240), 180, 138);
-
-      // Publicación (tarjeta blanca)
-      const X = 50; const W = BN_W - 100; const Y = 186; const H = BN_H - Y - 46;
-      ctx.save();
-      ctx.shadowColor = 'rgba(40,0,60,.35)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20;
-      ctx.fillStyle = '#fff';
-      bnRound(ctx, X, Y, W, H, 30); ctx.fill();
-      ctx.restore();
-
-      // Cabecera: foto de perfil con aro de colores, usuario, ubicación y "•••"
-      const ay = Y + 62; const ax = X + 62;
-      ctx.lineWidth = 6; ctx.strokeStyle = bnIgGrad(ctx, ax - 40, ay + 40, ax + 40, ay - 40);
-      ctx.beginPath(); ctx.arc(ax, ay, 38, 0, Math.PI * 2); ctx.stroke();
-      ctx.save();
-      ctx.beginPath(); ctx.arc(ax, ay, 31, 0, Math.PI * 2); ctx.fillStyle = '#F1F2F4'; ctx.fill(); ctx.clip();
-      if (logo) bnCover(ctx, logo, ax - 31, ay - 31, 62, 62);
-      else {
-        ctx.fillStyle = '#262626'; ctx.font = '800 30px Montserrat, Inter, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), ax, ay + 2);
-      }
-      ctx.restore();
-      const place = locationLabel(cfg);
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#262626';
-      ctx.font = '700 31px Montserrat, Inter, sans-serif';
-      ctx.fillText(bnFit(ctx, user, W - 230), ax + 58, place ? ay - 4 : ay + 11);
-      if (place) {
-        ctx.font = '500 25px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#5b5d64';
-        ctx.fillText(bnFit(ctx, place, W - 230), ax + 58, ay + 30);
-      }
-      ctx.fillStyle = '#262626';
-      [-14, 0, 14].forEach((d) => { ctx.beginPath(); ctx.arc(X + W - 52 + d, ay, 4.5, 0, Math.PI * 2); ctx.fill(); });
+      const { X, W, Y } = bnIgFrame(ctx, cfg, logo, BN_H);
 
       // Foto
       const py = Y + 124; const ph = 700;
@@ -423,40 +376,7 @@ const BANNER_TPLS = [
     draw(ctx, { cfg, p, photo, logo }) {
       const C = bnColors(cfg);
       const cx = BN_W / 2;
-      // Fondo del color de la tienda, con dos círculos suaves de decoración
-      ctx.fillStyle = C.prim;
-      ctx.fillRect(0, 0, BN_W, BN_H);
-      const shade = ctx.createLinearGradient(0, 0, 0, BN_H);
-      shade.addColorStop(0, 'rgba(255,255,255,.10)');
-      shade.addColorStop(1, 'rgba(0,0,0,.18)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(0, 0, BN_W, BN_H);
-      ctx.fillStyle = C.onPrim === '#FFFFFF' ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)';
-      ctx.beginPath(); ctx.arc(-40, 260, 260, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(BN_W + 30, 1040, 300, 0, Math.PI * 2); ctx.fill();
-
-      // Logo (o inicial) y nombre de la tienda
-      const ly = 112;
-      ctx.save();
-      ctx.beginPath(); ctx.arc(cx, ly, 46, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff'; ctx.fill();
-      if (logo) { ctx.clip(); bnCover(ctx, logo, cx - 46, ly - 46, 92, 92); }
-      else {
-        ctx.fillStyle = C.prim;
-        ctx.font = '800 44px Montserrat, Inter, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), cx, ly + 3);
-      }
-      ctx.restore();
-      ctx.fillStyle = C.onPrim;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      let fs = 42;
-      const setName = () => { ctx.font = `800 ${fs}px Montserrat, Inter, sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(fs * 0.14)}px`; };
-      const name = String(cfg.nombre || '').toUpperCase();
-      setName();
-      while (fs > 26 && ctx.measureText(name).width > 900) { fs -= 2; setName(); }
-      ctx.fillText(bnFit(ctx, name, 900), cx, 218);
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      bnAficheHead(ctx, cfg, logo, BN_H);
 
       // Foto redonda con aro blanco
       const py = 620; const r = 320;
@@ -509,43 +429,139 @@ const BANNER_TPLS = [
       const ny = lines.length > 1 ? 1050 : 1080;
       lines.forEach((l, i) => ctx.fillText(l, cx, ny + i * 66));
 
-      // Franja blanca con WhatsApp y distrito
-      const phone = bnPhone(cfg);
-      const place = locationLabel(cfg);
-      const fy = 1180; const fh = 104;
-      ctx.fillStyle = '#fff';
-      bnRound(ctx, 80, fy, BN_W - 160, fh, fh / 2); ctx.fill();
-      ctx.font = '700 32px Montserrat, Inter, sans-serif';
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      const parts = [];
-      if (phone) parts.push({ icon: 'phone', color: '#25A35A', text: phone });
-      if (place) parts.push({ icon: 'pin', color: '#E5333F', text: place });
-      if (!parts.length) parts.push({ icon: null, text: `cataloko.net.pe/${activeAdminSlug || ''}` });
-      const gap = 56; const maxW = BN_W - 240;
-      let widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
-      let total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
-      if (total > maxW && parts.length > 1) {
-        // Si no entra, se acorta el lugar
-        const room = maxW - widths[0] - gap - 50;
-        parts[1].text = bnFit(ctx, parts[1].text, room);
-        widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
-        total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
-      }
-      let x = cx - Math.min(total, maxW) / 2;
-      const my = fy + fh / 2;
-      parts.forEach((t, i) => {
-        if (i) {
-          ctx.fillStyle = '#D4D6DB';
-          ctx.fillRect(x - gap / 2 - 1, my - 22, 2, 44);
-        }
-        if (t.icon) { bnIcon(ctx, t.icon, x, my - 19, 38, { stroke: t.color, width: 2.2 }); x += 50; }
-        ctx.fillStyle = '#1f2024';
-        ctx.fillText(bnFit(ctx, t.text, maxW), x, my + 2);
-        x += ctx.measureText(t.text).width + gap;
-      });
+      bnAfichePill(ctx, cfg, 1180);
     }
   }
 ];
+
+/** Fondo, logo de Instagram arriba y la tarjeta de la publicación con su cabecera. */
+function bnIgFrame(ctx, cfg, logo, H) {
+  const user = bnIgUser(cfg);
+  // Fondo con el degradado de Instagram
+  ctx.fillStyle = bnIgGrad(ctx, 0, 0, BN_W, H);
+  ctx.fillRect(0, 0, BN_W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.08)';
+  ctx.beginPath(); ctx.arc(BN_W - 80, 90, 230, 0, Math.PI * 2); ctx.fill();
+
+  // Arriba: logo de Instagram + "Síguenos en Instagram" + @usuario
+  bnIgGlyph(ctx, 60, 50, 92, '#fff');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '600 30px Montserrat, Inter, sans-serif';
+  ctx.fillText('Síguenos en Instagram', 180, 88);
+  ctx.font = '800 44px Montserrat, Inter, sans-serif';
+  ctx.fillText(bnFit(ctx, '@' + user, BN_W - 240), 180, 138);
+
+  // Publicación (tarjeta blanca)
+  const X = 50; const W = BN_W - 100; const Y = 186; const CH = H - Y - 46;
+  ctx.save();
+  ctx.shadowColor = 'rgba(40,0,60,.35)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20;
+  ctx.fillStyle = '#fff';
+  bnRound(ctx, X, Y, W, CH, 30); ctx.fill();
+  ctx.restore();
+
+  // Cabecera: foto de perfil con aro de colores, usuario, ubicación y "•••"
+  const ay = Y + 62; const ax = X + 62;
+  ctx.lineWidth = 6; ctx.strokeStyle = bnIgGrad(ctx, ax - 40, ay + 40, ax + 40, ay - 40);
+  ctx.beginPath(); ctx.arc(ax, ay, 38, 0, Math.PI * 2); ctx.stroke();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(ax, ay, 31, 0, Math.PI * 2); ctx.fillStyle = '#F1F2F4'; ctx.fill(); ctx.clip();
+  if (logo) bnCover(ctx, logo, ax - 31, ay - 31, 62, 62);
+  else {
+    ctx.fillStyle = '#262626'; ctx.font = '800 30px Montserrat, Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), ax, ay + 2);
+  }
+  ctx.restore();
+  const place = locationLabel(cfg);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#262626';
+  ctx.font = '700 31px Montserrat, Inter, sans-serif';
+  ctx.fillText(bnFit(ctx, user, W - 230), ax + 58, place ? ay - 4 : ay + 11);
+  if (place) {
+    ctx.font = '500 25px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#5b5d64';
+    ctx.fillText(bnFit(ctx, place, W - 230), ax + 58, ay + 30);
+  }
+  ctx.fillStyle = '#262626';
+  [-14, 0, 14].forEach((d) => { ctx.beginPath(); ctx.arc(X + W - 52 + d, ay, 4.5, 0, Math.PI * 2); ctx.fill(); });
+  return { X, W, Y };
+}
+
+/** Fondo del color de la tienda, logo y nombre (diseño Afiche). */
+function bnAficheHead(ctx, cfg, logo, H) {
+  const C = bnColors(cfg);
+  const cx = BN_W / 2;
+  // Fondo del color de la tienda, con dos círculos suaves de decoración
+  ctx.fillStyle = C.prim;
+  ctx.fillRect(0, 0, BN_W, H);
+  const shade = ctx.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, 'rgba(255,255,255,.10)');
+  shade.addColorStop(1, 'rgba(0,0,0,.18)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, BN_W, H);
+  ctx.fillStyle = C.onPrim === '#FFFFFF' ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)';
+  ctx.beginPath(); ctx.arc(-40, 260, 260, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(BN_W + 30, H * 0.77, 300, 0, Math.PI * 2); ctx.fill();
+
+  // Logo (o inicial) y nombre de la tienda
+  const ly = 112;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, ly, 46, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff'; ctx.fill();
+  if (logo) { ctx.clip(); bnCover(ctx, logo, cx - 46, ly - 46, 92, 92); }
+  else {
+    ctx.fillStyle = C.prim;
+    ctx.font = '800 44px Montserrat, Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), cx, ly + 3);
+  }
+  ctx.restore();
+  ctx.fillStyle = C.onPrim;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  let fs = 42;
+  const setName = () => { ctx.font = `800 ${fs}px Montserrat, Inter, sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(fs * 0.14)}px`; };
+  const name = String(cfg.nombre || '').toUpperCase();
+  setName();
+  while (fs > 26 && ctx.measureText(name).width > 900) { fs -= 2; setName(); }
+  ctx.fillText(bnFit(ctx, name, 900), cx, 218);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+}
+
+/** Franja blanca redonda con WhatsApp y distrito (diseño Afiche). */
+function bnAfichePill(ctx, cfg, fy) {
+  const cx = BN_W / 2;
+  const phone = bnPhone(cfg);
+  const place = locationLabel(cfg);
+  const fh = 104;
+  ctx.fillStyle = '#fff';
+  bnRound(ctx, 80, fy, BN_W - 160, fh, fh / 2); ctx.fill();
+  ctx.font = '700 32px Montserrat, Inter, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const parts = [];
+  if (phone) parts.push({ icon: 'phone', color: '#25A35A', text: phone });
+  if (place) parts.push({ icon: 'pin', color: '#E5333F', text: place });
+  if (!parts.length) parts.push({ icon: null, text: `cataloko.net.pe/${activeAdminSlug || ''}` });
+  const gap = 56; const maxW = BN_W - 240;
+  let widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
+  let total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+  if (total > maxW && parts.length > 1) {
+    // Si no entra, se acorta el lugar
+    const room = maxW - widths[0] - gap - 50;
+    parts[1].text = bnFit(ctx, parts[1].text, room);
+    widths = parts.map((t) => (t.icon ? 50 : 0) + ctx.measureText(t.text).width);
+    total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1);
+  }
+  let x = cx - Math.min(total, maxW) / 2;
+  const my = fy + fh / 2;
+  parts.forEach((t, i) => {
+    if (i) {
+      ctx.fillStyle = '#D4D6DB';
+      ctx.fillRect(x - gap / 2 - 1, my - 22, 2, 44);
+    }
+    if (t.icon) { bnIcon(ctx, t.icon, x, my - 19, 38, { stroke: t.color, width: 2.2 }); x += 50; }
+    ctx.fillStyle = '#1f2024';
+    ctx.fillText(bnFit(ctx, t.text, maxW), x, my + 2);
+    x += ctx.measureText(t.text).width + gap;
+  });
+}
 
 /* -------- Carga de imágenes y fuentes -------- */
 const bnImgCache = new Map();
@@ -573,25 +589,8 @@ function bnFontsReady() {
   return bnFonts;
 }
 
-async function bnRender(tpl, cfg, p) {
-  await bnFontsReady();
-  const [photo, logo] = await Promise.all([
-    bnLoad(p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 1200) : ''),
-    bnLoad(cfg.logoUrl ? imgUrl(cfg.logoUrl, 160) : '')
-  ]);
-  const c = document.createElement('canvas');
-  c.width = BN_W;
-  c.height = BN_H;
-  tpl.draw(c.getContext('2d'), { cfg, p, photo, logo });
-  return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
-}
 
 /* -------- Todo en una imagen: varios productos con precios, WhatsApp, dirección y horario -------- */
-const BN_LOOKS = [
-  { id: 'color', name: 'Color de tu tienda', thumb: (C) => `background:${C.prim}` },
-  { id: 'claro', name: 'Claro', thumb: () => 'background:#F5F1EA' },
-  { id: 'oscuro', name: 'Oscuro', thumb: () => 'background:#17181C' }
-];
 
 /** "Lun a Sáb · 9 a. m. a 6 p. m." (vacío si la tienda no muestra horario). */
 function bnHorario(cfg) {
@@ -615,17 +614,20 @@ function bnDireccion(cfg) {
   return [u.direccion, lugar].filter(Boolean).join(' · ');
 }
 
-function bnLayout(n) {
+function bnLayout(n, areaW = BN_W - 96) {
   const cols = n <= 2 ? Math.max(1, n) : n === 4 ? 2 : 3;
   const rows = Math.ceil(n / cols);
   const pad = 48;
-  const gap = cols >= 3 ? 22 : 28;
-  const cardW = (BN_W - pad * 2 - gap * (cols - 1)) / cols;
-  const photoH = cols === 1 ? 700 : cols === 2 ? Math.round(cardW * 0.92) : Math.round(cardW);
-  const nameFS = cols >= 3 ? 27 : cols === 2 ? 33 : 40;
-  const priceFS = cols >= 3 ? 42 : cols === 2 ? 54 : 66;
+  const gap = cols >= 3 ? 20 : 26;
+  const cardW = (areaW - gap * (cols - 1)) / cols;
+  // Una sola fila de 3: fotos más altas para no dejar espacio vacío
+  const photoH = cols === 1 ? Math.min(700, Math.round(cardW * 0.75)) : cols === 2 ? Math.round(cardW * 0.92) : Math.round(cardW * (rows === 1 ? 1.4 : 1));
+  const k = Math.min(1, areaW / (BN_W - 96) + 0.06); // letras algo más chicas si el área es más angosta
+  const nameFS = Math.round((cols >= 3 ? 27 : cols === 2 ? 33 : 40) * k);
+  const priceFS = Math.round((cols >= 3 ? 42 : cols === 2 ? 54 : 66) * k);
   const textH = Math.round(nameFS * 1.22 * 2 + priceFS + 52);
-  return { cols, rows, pad, gap, cardW, photoH, nameFS, priceFS, cardH: photoH + textH };
+  const cardH = photoH + textH;
+  return { cols, rows, pad, gap, cardW, photoH, nameFS, priceFS, cardH, h: rows * cardH + (rows - 1) * gap };
 }
 
 const BN_HEAD = 330;
@@ -643,6 +645,71 @@ function bnComboHeight(n, cfg) {
   const L = bnLayout(n);
   const grid = L.rows * L.cardH + (L.rows - 1) * L.gap;
   return Math.max(BN_H, BN_HEAD + grid + 40 + bnFootH(cfg));
+}
+
+/** Tarjetas blancas de productos (foto, descuento, nombre y precio) en filas; la última fila va centrada. */
+function bnCards(ctx, items, x0, top, L, priceColor, { shadow = true } = {}) {
+  items.forEach(({ p, photo }, i) => {
+    const r = Math.floor(i / L.cols);
+    const inRow = Math.min(L.cols, items.length - r * L.cols);
+    const offset = (L.cols - inRow) * (L.cardW + L.gap) / 2; // última fila incompleta, centrada
+    const x = x0 + offset + (i % L.cols) * (L.cardW + L.gap);
+    const y = top + r * (L.cardH + L.gap);
+    const rad = L.cols >= 3 ? 22 : 28;
+    ctx.save();
+    if (shadow) { ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8; }
+    ctx.fillStyle = '#fff';
+    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.fill();
+    if (!shadow) { ctx.strokeStyle = '#E5E7EB'; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.restore();
+    // Foto
+    ctx.save();
+    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
+    if (photo) bnCover(ctx, photo, x, y, L.cardW, L.photoH);
+    else { ctx.fillStyle = '#EEF0F3'; ctx.fillRect(x, y, L.cardW, L.photoH); }
+    ctx.restore();
+    const pct = discountPct(p);
+    const agotado = p.estado === 'AGOTADO';
+    if (agotado) {
+      ctx.save();
+      bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x, y, L.cardW, L.photoH);
+      ctx.restore();
+    }
+    const tag = agotado ? 'AGOTADO' : pct ? `-${pct}%` : '';
+    if (tag) {
+      ctx.font = `800 ${L.cols >= 3 ? 24 : 30}px Montserrat, Inter, sans-serif`;
+      const w = ctx.measureText(tag).width + 30;
+      ctx.fillStyle = agotado ? '#475569' : '#E11D48';
+      bnRound(ctx, x + 14, y + 14, w, L.cols >= 3 ? 42 : 50, 21); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(tag, x + 29, y + 14 + (L.cols >= 3 ? 22 : 26));
+    }
+    // Nombre (2 renglones) y precio grande
+    const ix = x + 20;
+    const iw = L.cardW - 40;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#1f2024';
+    ctx.font = `600 ${L.nameFS}px Montserrat, Inter, sans-serif`;
+    const lines = bnWrap(ctx, prodName(p), iw, 2);
+    lines.forEach((ln, k) => ctx.fillText(ln, ix, y + L.photoH + 18 + L.nameFS * (k + 1) * 1.18));
+    const py = y + L.cardH - 24;
+    ctx.fillStyle = priceColor;
+    ctx.font = `800 ${L.priceFS}px Montserrat, Inter, sans-serif`;
+    const price = formatPEN(p.precio).replace(/\.00$/, '');
+    ctx.fillText(bnFit(ctx, price, iw), ix, py);
+    if (pct) {
+      const pw = ctx.measureText(price).width;
+      ctx.font = `500 ${Math.round(L.priceFS * 0.5)}px Montserrat, Inter, sans-serif`;
+      const old = formatPEN(p.precioAnterior).replace(/\.00$/, '');
+      const ow = ctx.measureText(old).width;
+      if (pw + 14 + ow <= iw) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(old, ix + pw + 14, py);
+        ctx.fillRect(ix + pw + 14, py - L.priceFS * 0.18, ow, 3);
+      }
+    }
+  });
 }
 
 function bnDrawCombo(ctx, { cfg, items, logo, look, title, H }) {
@@ -704,66 +771,7 @@ function bnDrawCombo(ctx, { cfg, items, logo, look, title, H }) {
   const L = bnLayout(items.length);
   const gridH = L.rows * L.cardH + (L.rows - 1) * L.gap;
   const top = BN_HEAD + Math.max(0, (H - BN_HEAD - bnFootH(cfg) - 40 - gridH) / 2);
-  items.forEach(({ p, photo }, i) => {
-    const r = Math.floor(i / L.cols);
-    const inRow = Math.min(L.cols, items.length - r * L.cols);
-    const offset = (L.cols - inRow) * (L.cardW + L.gap) / 2; // última fila incompleta, centrada
-    const x = L.pad + offset + (i % L.cols) * (L.cardW + L.gap);
-    const y = top + r * (L.cardH + L.gap);
-    const rad = L.cols >= 3 ? 22 : 28;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
-    ctx.fillStyle = '#fff';
-    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.fill();
-    ctx.restore();
-    // Foto
-    ctx.save();
-    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
-    if (photo) bnCover(ctx, photo, x, y, L.cardW, L.photoH);
-    else { ctx.fillStyle = '#EEF0F3'; ctx.fillRect(x, y, L.cardW, L.photoH); }
-    ctx.restore();
-    const pct = discountPct(p);
-    const agotado = p.estado === 'AGOTADO';
-    if (agotado) {
-      ctx.save();
-      bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
-      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x, y, L.cardW, L.photoH);
-      ctx.restore();
-    }
-    const tag = agotado ? 'AGOTADO' : pct ? `-${pct}%` : '';
-    if (tag) {
-      ctx.font = `800 ${L.cols >= 3 ? 24 : 30}px Montserrat, Inter, sans-serif`;
-      const w = ctx.measureText(tag).width + 30;
-      ctx.fillStyle = agotado ? '#475569' : '#E11D48';
-      bnRound(ctx, x + 14, y + 14, w, L.cols >= 3 ? 42 : 50, 21); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(tag, x + 29, y + 14 + (L.cols >= 3 ? 22 : 26));
-    }
-    // Nombre (2 renglones) y precio grande
-    const ix = x + 20;
-    const iw = L.cardW - 40;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#1f2024';
-    ctx.font = `600 ${L.nameFS}px Montserrat, Inter, sans-serif`;
-    const lines = bnWrap(ctx, prodName(p), iw, 2);
-    lines.forEach((ln, k) => ctx.fillText(ln, ix, y + L.photoH + 18 + L.nameFS * (k + 1) * 1.18));
-    const py = y + L.cardH - 24;
-    ctx.fillStyle = priceColor;
-    ctx.font = `800 ${L.priceFS}px Montserrat, Inter, sans-serif`;
-    const price = formatPEN(p.precio).replace(/\.00$/, '');
-    ctx.fillText(bnFit(ctx, price, iw), ix, py);
-    if (pct) {
-      const pw = ctx.measureText(price).width;
-      ctx.font = `500 ${Math.round(L.priceFS * 0.5)}px Montserrat, Inter, sans-serif`;
-      const old = formatPEN(p.precioAnterior).replace(/\.00$/, '');
-      const ow = ctx.measureText(old).width;
-      if (pw + 14 + ow <= iw) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(old, ix + pw + 14, py);
-        ctx.fillRect(ix + pw + 14, py - L.priceFS * 0.18, ow, 3);
-      }
-    }
-  });
+  bnCards(ctx, items, L.pad, top, L, priceColor);
 
   // Pie: WhatsApp grande, dirección, horario y enlace
   const fy = H - bnFootH(cfg) + 24;
@@ -802,17 +810,243 @@ function bnDrawCombo(ctx, { cfg, items, logo, look, title, H }) {
   ctx.fillText(`Mira todo el catálogo: ${storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, '')}`, cx, H - 26);
 }
 
-async function bnRenderCombo(cfg, list, look, title) {
+/* -------- Varios productos en una sola imagen, para cada diseño -------- */
+const bnTitleText = (t) => String(t || '').trim() || '¡Haz tu pedido hoy!';
+
+// Post de Instagram: la foto de la publicación se vuelve una cuadrícula con los productos
+const BN_IG_FOOT = 222;
+function bnIgMultiH(n) {
+  const L = bnLayout(n, BN_W - 148);
+  return Math.max(BN_H, 186 + 124 + L.h + 56 + BN_IG_FOOT + 46);
+}
+function bnIgMulti(ctx, { cfg, items, logo, H, title }) {
+  const user = bnIgUser(cfg);
+  const { X, W, Y } = bnIgFrame(ctx, cfg, logo, H);
+  const L = bnLayout(items.length, W - 48);
+  const gy = Y + 124;
+  const gh = H - 46 - BN_IG_FOOT - gy;
+  ctx.fillStyle = '#F2F2F2';
+  ctx.fillRect(X, gy, W, gh);
+  bnCards(ctx, items, X + 24, gy + (gh - L.h) / 2, L, '#262626', { shadow: false });
+  // Íconos de la publicación y puntitos de "varias fotos"
+  const iy = gy + gh + 26; const ix = X + 34;
+  bnIcon(ctx, 'heart', ix, iy, 52, { stroke: '#ED4956', fill: '#ED4956', width: 1.4 });
+  bnIcon(ctx, 'chat', ix + 82, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+  bnIcon(ctx, 'send', ix + 162, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+  bnIcon(ctx, 'bookmark', X + W - 84, iy + 1, 50, { stroke: '#262626', width: 1.8 });
+  [-24, -8, 8, 24].forEach((d, k) => { ctx.fillStyle = k ? '#C7C7C7' : '#3897F0'; ctx.beginPath(); ctx.arc(X + W / 2 + d, iy + 26, 5.5, 0, Math.PI * 2); ctx.fill(); });
+  // Texto de la publicación: usuario + frase, y WhatsApp
+  const tx = ix + 2; const tw = W - 72;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 34px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#262626';
+  const uw = Math.min(ctx.measureText(user).width, tw * 0.45);
+  ctx.fillText(bnFit(ctx, user, tw * 0.45), tx, iy + 112);
+  ctx.font = '500 34px Montserrat, Inter, sans-serif';
+  ctx.fillText(bnFit(ctx, bnTitleText(title), tw - uw - 14), tx + uw + 14, iy + 112);
+  const phone = bnPhone(cfg);
+  ctx.font = '700 34px Montserrat, Inter, sans-serif';
+  if (phone) {
+    bnIcon(ctx, 'phone', tx, iy + 136, 36, { stroke: '#16A34A', width: 2.2 });
+    ctx.fillStyle = '#16A34A';
+    ctx.fillText(`Pide por WhatsApp: ${phone}`, tx + 50, iy + 166);
+  } else {
+    ctx.fillStyle = '#00376B';
+    ctx.fillText(bnFit(ctx, storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, ''), tw), tx, iy + 166);
+  }
+}
+
+// Marco colgante: la tarjeta colgada crece y lleva los productos en cuadrícula
+const BN_CG = { X: 70, W: BN_W - 140, Y: 170, FOOT: 250 };
+function bnColgMultiH(n) {
+  const L = bnLayout(n, BN_CG.W - 80);
+  return Math.max(BN_H, BN_CG.Y + 190 + L.h + 40 + BN_CG.FOOT + 50);
+}
+function bnColgMulti(ctx, { cfg, items, logo, H, title }) {
+  const { X, W, Y, FOOT } = BN_CG;
+  const CH = H - Y - 50;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#F1F2F4'); bg.addColorStop(1, '#E1E3E7');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, BN_W, H);
+  const glow = ctx.createRadialGradient(BN_W * 0.3, 340, 40, BN_W * 0.3, 340, 700);
+  glow.addColorStop(0, 'rgba(255,255,255,.75)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, BN_W, H);
+  const hooks = [X + 130, X + W - 130];
+  const clip = (cx) => {
+    ctx.fillStyle = '#17181b';
+    ctx.beginPath(); ctx.moveTo(cx - 34, Y + 26); ctx.lineTo(cx - 28, Y - 16); ctx.lineTo(cx + 28, Y - 16); ctx.lineTo(cx + 34, Y + 26); ctx.closePath(); ctx.fill();
+  };
+  hooks.forEach((cx) => {
+    ctx.strokeStyle = '#3a3b40'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, Y - 58); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - 14, Y - 14); ctx.lineTo(cx - 6, Y - 58); ctx.lineTo(cx + 6, Y - 58); ctx.lineTo(cx + 14, Y - 14); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, Y - 62, 7, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,24,40,.22)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 34;
+  ctx.fillStyle = '#fff'; ctx.fillRect(X, Y, W, CH);
+  ctx.restore();
+  hooks.forEach(clip);
+  // Cabecera: logo, nombre en letra manuscrita y corazón
+  const hy = Y + 80; const lx = X + 60;
+  if (logo) {
+    ctx.save(); ctx.beginPath(); ctx.arc(lx + 32, hy, 34, 0, Math.PI * 2); ctx.clip();
+    bnCover(ctx, logo, lx - 2, hy - 34, 68, 68); ctx.restore();
+    ctx.strokeStyle = '#1f2024'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(lx + 32, hy, 35, 0, Math.PI * 2); ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#1f2024'; ctx.lineWidth = 4;
+    bnRound(ctx, lx, hy - 32, 64, 64, 16); ctx.stroke();
+    ctx.fillStyle = '#1f2024'; ctx.font = '800 34px Montserrat, Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), lx + 32, hy + 2);
+  }
+  let fs = 68;
+  ctx.font = `700 ${fs}px "Dancing Script", cursive`;
+  while (fs > 34 && ctx.measureText(cfg.nombre || '').width > 560) { fs -= 2; ctx.font = `700 ${fs}px "Dancing Script", cursive`; }
+  ctx.fillStyle = '#16171a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(bnFit(ctx, cfg.nombre || '', 560), X + W / 2, hy + 2);
+  bnIcon(ctx, 'heart', X + W - 112, hy - 24, 48, { width: 1.6 });
+  ctx.fillStyle = '#ECEDF0'; ctx.fillRect(X, Y + 156, W, 3);
+  // Productos
+  const L = bnLayout(items.length, W - 80);
+  const gy = Y + 190;
+  const gh = Y + CH - FOOT - 20 - gy;
+  bnCards(ctx, items, X + 40, gy + (gh - L.h) / 2, L, '#16171a');
+  ctx.fillStyle = '#ECEDF0'; ctx.fillRect(X, gy + gh + 20, W, 3);
+  // Íconos, frase y contacto
+  const iy = gy + gh + 50; const px = X + 40;
+  bnIcon(ctx, 'heart', px - 2, iy, 52, { stroke: '#E5333F', fill: '#E5333F', width: 1.4 });
+  bnIcon(ctx, 'chat', px + 76, iy + 2, 48, { width: 1.7 });
+  bnIcon(ctx, 'send', px + 150, iy + 2, 48, { width: 1.7 });
+  bnIcon(ctx, 'bookmark', X + W - 92, iy + 1, 50, { width: 1.7 });
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#16171a'; ctx.font = '800 44px Montserrat, Inter, sans-serif';
+  ctx.fillText(bnFit(ctx, bnTitleText(title), W - 80), px, iy + 118);
+  const phone = bnPhone(cfg); const place = locationLabel(cfg);
+  let cx = px; const ly = iy + 176;
+  ctx.font = '600 30px Montserrat, Inter, sans-serif'; ctx.fillStyle = '#3f4147';
+  if (phone) {
+    bnIcon(ctx, 'phone', cx, ly - 28, 32, { stroke: '#25A35A', width: 2 });
+    ctx.fillText(phone, cx + 44, ly);
+    cx += 44 + ctx.measureText(phone).width + 36;
+  }
+  if (place) {
+    bnIcon(ctx, 'pin', cx, ly - 29, 32, { stroke: '#E5333F', width: 2 });
+    ctx.fillText(bnFit(ctx, place, X + W - 40 - cx - 44), cx + 44, ly);
+  }
+}
+
+// Afiche de color: fotos redondas con su etiqueta de precio, en filas
+function bnAfLayout(n) {
+  const cols = n <= 2 ? Math.max(1, n) : n === 3 || n === 4 ? 2 : 3; // 3 fotos: 2 arriba y 1 abajo, más grandes
+  const rows = Math.ceil(n / cols);
+  const gap = cols >= 3 ? 26 : 40;
+  const tw = (BN_W - 120 - gap * (cols - 1)) / cols;
+  const d = Math.min(tw - 24, cols === 2 ? 400 : 290);
+  const nameFS = cols >= 3 ? 28 : 36;
+  const tileH = Math.round(d + 30 + nameFS * 1.2 * 2);
+  return { cols, rows, gap, tw, d, nameFS, tileH, h: rows * tileH + (rows - 1) * gap };
+}
+function bnAfMultiH(n) { return Math.max(BN_H, 330 + bnAfLayout(n).h + 50 + 104 + 60); }
+function bnAfMulti(ctx, { cfg, items, logo, H, title }) {
+  const C = bnColors(cfg);
+  const cx = BN_W / 2;
+  bnAficheHead(ctx, cfg, logo, H);
+  ctx.font = '700 30px Montserrat, Inter, sans-serif';
+  const tt = bnFit(ctx, bnTitleText(title).toUpperCase(), BN_W - 220);
+  const tw0 = ctx.measureText(tt).width + 60;
+  ctx.fillStyle = C.acc; bnRound(ctx, cx - tw0 / 2, 246, tw0, 54, 27); ctx.fill();
+  ctx.fillStyle = C.onAcc; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(tt, cx, 284);
+  const L = bnAfLayout(items.length);
+  const top = 330 + Math.max(0, (H - 330 - 214 - L.h) / 2);
+  items.forEach(({ p, photo }, i) => {
+    const r = Math.floor(i / L.cols);
+    const inRow = Math.min(L.cols, items.length - r * L.cols);
+    const offset = (L.cols - inRow) * (L.tw + L.gap) / 2;
+    const tx = 60 + offset + (i % L.cols) * (L.tw + L.gap) + L.tw / 2;
+    const rad = L.d / 2;
+    const ty = top + r * (L.tileH + L.gap) + rad;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 14;
+    ctx.beginPath(); ctx.arc(tx, ty, rad + 9, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(tx, ty, rad, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = '#F1F2F4'; ctx.fillRect(tx - rad, ty - rad, L.d, L.d);
+    if (photo) bnCover(ctx, photo, tx - rad, ty - rad, L.d, L.d);
+    if (p.estado === 'AGOTADO') { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(tx - rad, ty - rad, L.d, L.d); }
+    ctx.restore();
+    // Etiqueta redonda del precio
+    const br = Math.round(L.d * 0.25);
+    const bx = tx + rad * 0.6; const by = ty + rad * 0.62;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = C.acc; ctx.fill();
+    ctx.restore();
+    const amount = formatPEN(p.precio).replace(/^S\/\s*/, '').replace(/\.00$/, '');
+    ctx.fillStyle = C.onAcc; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `700 ${Math.round(br * 0.3)}px Montserrat, Inter, sans-serif`;
+    ctx.fillText('S/', bx, by - br * 0.22);
+    let ps = Math.round(br * 0.62);
+    ctx.font = `800 ${ps}px Montserrat, Inter, sans-serif`;
+    while (ps > 16 && ctx.measureText(amount).width > br * 1.6) { ps -= 2; ctx.font = `800 ${ps}px Montserrat, Inter, sans-serif`; }
+    ctx.fillText(amount, bx, by + br * 0.42);
+    const pct = discountPct(p);
+    if (pct || p.estado === 'AGOTADO') {
+      const tag = p.estado === 'AGOTADO' ? 'AGOTADO' : `-${pct}%`;
+      ctx.font = `800 ${L.cols >= 3 ? 22 : 28}px Montserrat, Inter, sans-serif`;
+      const w = ctx.measureText(tag).width + 26;
+      ctx.fillStyle = p.estado === 'AGOTADO' ? '#475569' : '#E11D48';
+      bnRound(ctx, tx - rad * 0.95, ty - rad * 0.95, w, L.cols >= 3 ? 40 : 48, 20); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(tag, tx - rad * 0.95 + 13, ty - rad * 0.95 + (L.cols >= 3 ? 21 : 25));
+    }
+    // Nombre
+    ctx.fillStyle = C.onPrim; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `700 ${L.nameFS}px Montserrat, Inter, sans-serif`;
+    bnWrap(ctx, prodName(p), L.tw, 2).forEach((ln, k) => ctx.fillText(ln, tx, ty + rad + 18 + L.nameFS * 1.18 * (k + 1)));
+  });
+  bnAfichePill(ctx, cfg, H - 60 - 104);
+}
+
+/* Cada diseño sabe dibujar 1 producto (draw) y varios (multi, con su alto). */
+Object.assign(BANNER_TPLS.find((t) => t.id === 'instagram'), { height: bnIgMultiH, multi: bnIgMulti });
+Object.assign(BANNER_TPLS.find((t) => t.id === 'colgante'), { height: bnColgMultiH, multi: bnColgMulti });
+Object.assign(BANNER_TPLS.find((t) => t.id === 'afiche'), { height: bnAfMultiH, multi: bnAfMulti });
+const bnLookThumb = (bg) => `
+      <span class="absolute inset-0" style="background:${bg}"></span>
+      <span class="absolute left-1/2 top-[7%] h-[10%] w-[18%] -translate-x-1/2 rounded-full bg-white"></span>
+      <span class="absolute inset-x-[10%] top-[24%] grid grid-cols-2 gap-[6%]"><span class="aspect-[3/4] rounded bg-white"></span><span class="aspect-[3/4] rounded bg-white"></span></span>
+      <span class="absolute inset-x-[10%] bottom-[7%] h-[14%] rounded bg-white"><span class="absolute inset-x-[10%] top-[22%] h-[40%] rounded-full bg-green-600"></span></span>`;
+[
+  ['color', 'Color de tu tienda', 'var(--bn-p)'],
+  ['claro', 'Claro', '#F5F1EA'],
+  ['oscuro', 'Oscuro', '#17181C']
+].forEach(([id, name, bg]) => BANNER_TPLS.push({
+  id, name,
+  desc: 'Tarjetas con foto y precio, y abajo tu WhatsApp en grande, dirección y horario',
+  thumb: bnLookThumb(bg),
+  height: (n, cfg) => bnComboHeight(n, cfg),
+  multi: (ctx, a) => bnDrawCombo(ctx, { ...a, look: id })
+}));
+
+/** Dibuja el banner con los productos elegidos: 1 producto usa el diseño de uno; 2 o más, la versión en cuadrícula. */
+async function bnRenderOne(tpl, cfg, list, title) {
   await bnFontsReady();
+  const many = list.length > 1 || !tpl.draw;
   const [logo, ...photos] = await Promise.all([
     bnLoad(cfg.logoUrl ? imgUrl(cfg.logoUrl, 200) : ''),
-    ...list.map((p) => bnLoad(p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], list.length > 2 ? 600 : 1000) : ''))
+    ...list.map((p) => bnLoad(p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], list.length > 2 ? 600 : 1200) : ''))
   ]);
-  const H = bnComboHeight(list.length, cfg);
+  const H = many ? tpl.height(list.length, cfg) : BN_H;
   const c = document.createElement('canvas');
   c.width = BN_W;
   c.height = H;
-  bnDrawCombo(c.getContext('2d'), { cfg, items: list.map((p, i) => ({ p, photo: photos[i] })), logo, look, title, H });
+  const ctx = c.getContext('2d');
+  if (many) tpl.multi(ctx, { cfg, items: list.map((p, i) => ({ p, photo: photos[i] })), logo, H, title });
+  else tpl.draw(ctx, { cfg, p: list[0], photo: photos[0], logo });
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/jpeg', 0.92));
 }
 
@@ -828,44 +1062,31 @@ function renderBannersPanel() {
   const box = $('panelStoreBanners');
   if (!box || !adminStoreData) return;
   if (!bnSel[activeAdminSlug]) {
-    // Al entrar por primera vez se proponen los destacados (o los primeros 3)
+    // Al entrar por primera vez se proponen los destacados (o los primeros)
     const all = bnProducts().filter((p) => p.estado !== 'AGOTADO');
     const star = all.filter((p) => p.destacado);
-    bnSel[activeAdminSlug] = (star.length ? star : all).slice(0, 6).map((p) => p.id);
+    bnSel[activeAdminSlug] = (star.length ? star : all).slice(0, 4).map((p) => p.id);
   }
   const cfg = adminStoreData.config || {};
   const falta = [!cfg.whatsapp && 'tu WhatsApp', !bnDireccion(cfg) && 'tu dirección'].filter(Boolean);
-  const modeBtn = (id, icon, t, d) => `
-    <button type="button" onclick="bnPickMode('${id}')" aria-pressed="${bnMode === id}"
-      class="flex items-start gap-3 rounded-xl border-2 p-3 text-left transition ${bnMode === id ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
-      <i data-lucide="${icon}" class="mt-0.5 h-5 w-5 shrink-0 text-slate-700"></i>
-      <span><span class="block text-sm font-bold text-slate-900">${t}</span><span class="block text-xs text-slate-500">${d}</span></span>
-    </button>`;
   box.innerHTML = `
     <div class="mb-4">
       <h2 class="text-lg font-bold text-slate-900">Banners para enviar</h2>
-      <p class="text-xs text-slate-500">Elige tus productos y te armamos una imagen con fotos, precios, tu WhatsApp, dirección y horario. Envíala a tus grupos o súbela a tus estados.</p>
+      <p class="text-xs text-slate-500">Elige un diseño y tus productos: te armamos una sola imagen con fotos, precios, tu WhatsApp y dónde atiendes. Si eliges un producto, sale uno; si eliges varios, salen todos juntos.</p>
     </div>
     ${falta.length ? `<p class="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"><i data-lucide="info" class="h-4 w-4"></i>Para que salga en el banner, agrega ${esc(falta.join(' y '))}. <button type="button" onclick="goPanelPart('data','tienda')" class="font-bold underline underline-offset-2">Completar</button></p>` : ''}
     <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div class="space-y-5">
         <section class="card p-4">
-          <h3 class="text-sm font-bold text-slate-900">1. ¿Cómo lo quieres?</h3>
-          <div class="mt-3 grid gap-2">
-            ${modeBtn('uno', 'layout-grid', 'Todos en una sola imagen', 'Ideal para grupos de WhatsApp y estados (hasta 12 productos).')}
-            ${modeBtn('cada', 'images', 'Uno por uno (estilo Instagram)', 'Una imagen por producto, como un post de Instagram, para publicar o subir a estados.')}
-          </div>
-        </section>
-        <section class="card p-4">
-          <h3 class="text-sm font-bold text-slate-900">2. Diseño</h3>
-          <div id="bnTpls" class="mt-3 grid grid-cols-2 gap-2"></div>
-          <label id="bnTitleRow" class="mt-3 block ${bnMode === 'uno' ? '' : 'hidden'}"><span class="label">Frase de arriba</span>
+          <h3 class="text-sm font-bold text-slate-900">1. Diseño</h3>
+          <div id="bnTpls" class="mt-3 grid grid-cols-3 gap-2"></div>
+          <label class="mt-3 block"><span class="label">Frase (cuando eliges varios productos)</span>
             <input id="bnTitle" maxlength="40" class="input" placeholder="¡Haz tu pedido hoy!" value="${esc(bnTitle)}" oninput="bnTitle = this.value; clearTimeout(bnTimer); bnTimer = setTimeout(bnOutRender, 400)">
           </label>
         </section>
         <section class="card p-4">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold text-slate-900">3. Productos <span id="bnCount" class="text-xs font-semibold text-slate-400"></span></h3>
+            <h3 class="text-sm font-bold text-slate-900">2. Productos <span id="bnCount" class="text-xs font-semibold text-slate-400"></span></h3>
             <button type="button" onclick="bnClear()" class="text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-slate-900">Quitar todos</button>
           </div>
           <input id="bnSearch" type="search" placeholder="Buscar producto…" value="${esc(bnQuery)}" oninput="bnQuery = this.value; bnListRender()" class="input mt-3">
@@ -873,11 +1094,8 @@ function renderBannersPanel() {
         </section>
       </div>
       <section class="card p-4 lg:sticky lg:top-36">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-bold text-slate-900">4. Tu banner</h3>
-          <button type="button" id="bnAll" onclick="bnDownloadAll()" class="btn-dark px-4 py-2 text-xs"><i data-lucide="download" class="h-4 w-4"></i>Descargar todos</button>
-        </div>
-        <div id="bnOut" class="mt-4 grid grid-cols-2 gap-3"></div>
+        <h3 class="text-sm font-bold text-slate-900">3. Tu banner</h3>
+        <div id="bnOut" class="mt-4"></div>
       </section>
     </div>`;
   bnTplsRender();
@@ -889,49 +1107,15 @@ function renderBannersPanel() {
 function bnTplsRender() {
   const box = $('bnTpls');
   if (!box) return;
-  if (bnMode === 'uno') {
-    const C = bnColors(adminStoreData.config || {});
-    box.className = 'mt-3 grid grid-cols-3 gap-2';
-    box.innerHTML = BN_LOOKS.map((l) => `
-      <button type="button" onclick="bnPickLook('${l.id}')" aria-pressed="${l.id === bnLook}"
-        class="rounded-xl border-2 p-1.5 text-center transition ${l.id === bnLook ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
-        <span class="relative block aspect-[4/5] w-full overflow-hidden rounded-lg" style="${esc(l.thumb(C))}" aria-hidden="true">
-          <span class="absolute left-1/2 top-[7%] h-[10%] w-[18%] -translate-x-1/2 rounded-full bg-white"></span>
-          <span class="absolute inset-x-[10%] top-[24%] grid grid-cols-2 gap-[6%]"><span class="aspect-[3/4] rounded bg-white"></span><span class="aspect-[3/4] rounded bg-white"></span></span>
-          <span class="absolute inset-x-[10%] bottom-[7%] h-[14%] rounded bg-white"><span class="absolute inset-x-[10%] top-[22%] h-[40%] rounded-full bg-green-600"></span></span>
-        </span>
-        <span class="mt-1.5 block text-[11px] font-bold leading-tight text-slate-900">${esc(l.name)}</span>
-      </button>`).join('');
-    return;
-  }
-  box.className = 'mt-3 grid grid-cols-2 gap-2';
+  const C = bnColors(adminStoreData.config || {});
   box.innerHTML = BANNER_TPLS.map((t) => `
     <button type="button" onclick="bnPickTpl('${t.id}')" aria-pressed="${t.id === bnTpl}" title="${esc(t.desc)}"
-      class="rounded-xl border-2 p-2 text-left transition ${t.id === bnTpl ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
-      <span class="relative mx-auto block aspect-[4/5] w-full overflow-hidden rounded-lg" style="--bn-p:${esc(bnColors(adminStoreData.config || {}).prim)};--bn-a:${esc(bnColors(adminStoreData.config || {}).acc)}" aria-hidden="true">
+      class="rounded-xl border-2 p-1.5 text-center transition ${t.id === bnTpl ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
+      <span class="relative mx-auto block aspect-[4/5] w-full overflow-hidden rounded-lg" style="--bn-p:${esc(C.prim)};--bn-a:${esc(C.acc)}" aria-hidden="true">
         ${t.thumb}
       </span>
-      <span class="mt-2 block text-xs font-bold text-slate-900">${esc(t.name)}</span>
-    </button>`).join('') + `
-    <div class="flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-2 text-center text-[11px] font-semibold text-slate-400">Pronto más diseños</div>`;
-}
-
-function bnMax() { return bnMode === 'uno' ? BN_MAX_UNO : BN_MAX; }
-
-function bnPickMode(id) {
-  bnMode = id;
-  const sel = bnSel[activeAdminSlug] || [];
-  if (sel.length > bnMax()) {
-    bnSel[activeAdminSlug] = sel.slice(0, bnMax());
-    showToast(`En una sola imagen entran hasta ${bnMax()} productos: dejamos los primeros ${bnMax()}.`, 'info');
-  }
-  renderBannersPanel();
-}
-
-function bnPickLook(id) {
-  bnLook = id;
-  bnTplsRender();
-  bnOutRender();
+      <span class="mt-1.5 block text-[11px] font-bold leading-tight text-slate-900">${esc(t.name)}</span>
+    </button>`).join('');
 }
 
 function bnPickTpl(id) {
@@ -946,7 +1130,7 @@ function bnListRender() {
   const sel = bnSel[activeAdminSlug] || [];
   const q = bnQuery.trim().toLowerCase();
   const list = bnProducts().filter((p) => !q || prodName(p).toLowerCase().includes(q));
-  $('bnCount').textContent = `(${sel.length} de ${bnMax()})`;
+  $('bnCount').textContent = `(${sel.length} de ${BN_MAX})`;
   ul.innerHTML = list.length ? list.map((p) => {
     const on = sel.includes(p.id);
     const img = p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 120) : '';
@@ -967,7 +1151,7 @@ function bnListRender() {
 function bnToggle(id, on) {
   let sel = bnSel[activeAdminSlug] || [];
   if (on && !sel.includes(id)) {
-    if (sel.length >= bnMax()) { showToast(bnMode === 'uno' ? `En una sola imagen entran hasta ${bnMax()} productos.` : `Puedes elegir hasta ${bnMax()} productos a la vez.`, 'error'); bnListRender(); return; }
+    if (sel.length >= BN_MAX) { showToast(`En un banner entran hasta ${BN_MAX} productos.`, 'error'); bnListRender(); return; }
     sel = [...sel, id];
   }
   if (!on) sel = sel.filter((x) => x !== id);
@@ -988,89 +1172,54 @@ async function bnOutRender() {
   if (!out) return;
   const run = ++bnRun;
   const tpl = BANNER_TPLS.find((t) => t.id === bnTpl) || BANNER_TPLS[0];
-  const cfg = adminStoreData.config || {};
   const list = bnSelected();
   bnUrls.forEach((u) => URL.revokeObjectURL(u));
   bnUrls = [];
-  $('bnAll').hidden = bnMode === 'uno' || list.length < 2;
   if (!list.length) {
-    out.innerHTML = '<p class="col-span-full rounded-xl bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Marca uno o más productos para crear tu banner.</p>';
+    out.innerHTML = '<p class="rounded-xl bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Marca uno o más productos para crear tu banner.</p>';
     return;
   }
-  if (bnMode === 'uno') {
-    out.className = 'mt-4';
-    out.innerHTML = `
-      <div class="mx-auto max-w-md">
-        <div id="bnUnoImg" class="aspect-[4/5] w-full animate-pulse rounded-xl bg-slate-100"></div>
-        <div class="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" class="btn-whatsapp justify-center px-3 py-2.5 text-sm" onclick="bnShare(0)"><i data-lucide="share-2" class="h-4 w-4"></i>Compartir</button>
-          <button type="button" class="btn-soft justify-center px-3 py-2.5 text-sm" onclick="bnDownload(0)"><i data-lucide="download" class="h-4 w-4"></i>Descargar</button>
-        </div>
-        <p class="mt-2 text-center text-[11px] text-slate-500">En el celular, “Compartir” te deja enviarla directo a WhatsApp.</p>
-      </div>`;
-    refreshIcons();
-    const blob = await bnRenderCombo(adminStoreData.config || {}, list, bnLook, bnTitle);
-    if (run !== bnRun) return;
-    const url = blob ? URL.createObjectURL(blob) : '';
-    bnUrls[0] = url;
-    const ph = $('bnUnoImg');
-    if (ph && url) ph.outerHTML = `<img id="bnUnoImg" src="${url}" alt="Banner con ${list.length} productos" class="w-full rounded-xl border border-slate-200 bg-white shadow-sm">`;
-    return;
-  }
-  out.className = 'mt-4 grid grid-cols-2 gap-3';
-  out.innerHTML = list.map((p, i) => `
-    <figure class="m-0" data-i="${i}">
-      <div class="aspect-[4/5] w-full animate-pulse overflow-hidden rounded-xl bg-slate-100"></div>
-      <figcaption class="mt-2">
-        <p class="truncate text-xs font-semibold text-slate-700">${esc(prodName(p))}</p>
-        <div class="mt-1.5 flex gap-1.5">
-          <button type="button" class="btn-soft shrink-0 px-2.5 py-1.5 text-xs" onclick="bnShare(${i})" aria-label="Compartir ${esc(prodName(p))}"><i data-lucide="share-2" class="h-4 w-4"></i></button>
-          <button type="button" class="btn-primary min-w-0 flex-1 justify-center px-2 py-1.5 text-xs" onclick="bnDownload(${i})"><i data-lucide="download" class="h-4 w-4"></i>Descargar</button>
-        </div>
-      </figcaption>
-    </figure>`).join('');
+  out.innerHTML = `
+    <div class="mx-auto max-w-md">
+      <div id="bnImg" class="aspect-[4/5] w-full animate-pulse rounded-xl bg-slate-100"></div>
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" class="btn-whatsapp justify-center px-3 py-2.5 text-sm" onclick="bnShare()"><i data-lucide="share-2" class="h-4 w-4"></i>Compartir</button>
+        <button type="button" class="btn-soft justify-center px-3 py-2.5 text-sm" onclick="bnDownload()"><i data-lucide="download" class="h-4 w-4"></i>Descargar</button>
+      </div>
+      <p class="mt-2 text-center text-[11px] text-slate-500">En el celular, “Compartir” te deja enviarla directo a WhatsApp o Instagram.</p>
+    </div>`;
   refreshIcons();
-  for (let i = 0; i < list.length; i++) {
-    const blob = await bnRender(tpl, cfg, list[i]);
-    if (run !== bnRun) return; // se cambió la selección mientras se dibujaba
-    const url = blob ? URL.createObjectURL(blob) : '';
-    bnUrls[i] = url;
-    const fig = out.querySelector(`figure[data-i="${i}"] > div`);
-    if (fig && url) fig.outerHTML = `<img src="${url}" alt="Banner de ${esc(prodName(list[i]))}" class="aspect-[4/5] w-full rounded-xl border border-slate-200 bg-white object-cover shadow-sm">`;
-  }
+  const blob = await bnRenderOne(tpl, adminStoreData.config || {}, list, bnTitle);
+  if (run !== bnRun) return; // se cambió algo mientras se dibujaba
+  const url = blob ? URL.createObjectURL(blob) : '';
+  bnUrls[0] = url;
+  const ph = $('bnImg');
+  if (ph && url) ph.outerHTML = `<img id="bnImg" src="${url}" alt="Banner con ${list.length} producto${list.length > 1 ? 's' : ''}" class="w-full rounded-xl border border-slate-200 bg-white shadow-sm">`;
 }
 
-function bnFileName(i) {
-  if (bnMode === 'uno') return `${(typeof slugify === 'function' ? slugify(activeAdminSlug) : '') || 'tienda'}-banner.jpg`;
-  const p = bnSelected()[i];
-  const base = typeof slugify === 'function' ? slugify(`${activeAdminSlug}-${p ? prodName(p) : 'banner'}`) : 'banner';
-  return `${base || 'banner'}.png`;
+function bnFileName() {
+  const list = bnSelected();
+  const base = typeof slugify === 'function' ? slugify(`${activeAdminSlug}-${list.length === 1 ? prodName(list[0]) : 'banner'}`) : 'banner';
+  return `${base || 'banner'}.jpg`;
 }
 
-function bnDownload(i) {
-  const url = bnUrls[i];
+function bnDownload() {
+  const url = bnUrls[0];
   if (!url) { showToast('El banner aún se está preparando.', 'info'); return; }
   const a = document.createElement('a');
   a.href = url;
-  a.download = bnFileName(i);
+  a.download = bnFileName();
   document.body.appendChild(a);
   a.click();
   a.remove();
 }
 
-async function bnDownloadAll() {
-  for (let i = 0; i < bnSelected().length; i++) {
-    bnDownload(i);
-    await new Promise((r) => setTimeout(r, 400));
-  }
-}
-
-async function bnShare(i) {
-  const url = bnUrls[i];
+async function bnShare() {
+  const url = bnUrls[0];
   if (!url) { showToast('El banner aún se está preparando.', 'info'); return; }
   try {
     const blob = await (await fetch(url)).blob();
-    const file = new File([blob], bnFileName(i), { type: blob.type || 'image/png' });
+    const file = new File([blob], bnFileName(), { type: blob.type || 'image/jpeg' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file] });
       return;
@@ -1079,6 +1228,6 @@ async function bnShare(i) {
     if (e && e.name === 'AbortError') return;
   }
   // Computadoras sin "compartir": se descarga
-  bnDownload(i);
+  bnDownload();
   showToast('Se descargó la imagen para que la compartas.', 'info');
 }
