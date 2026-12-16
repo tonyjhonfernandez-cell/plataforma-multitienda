@@ -2873,14 +2873,43 @@ function dsCutout(img) {
       if (y < H - 1) push(x, y + 1);
     }
     if (removed < W * H * 0.08) return done('');
-    for (let k = 0; k < W * H; k++) {
-      if (seen[k]) { d[k * 4 + 3] = 0; continue; }
-      // Borde suave: los píxeles junto al fondo quitado quedan medio transparentes
-      const x = k % W;
-      if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < W * H && seen[k + W])) d[k * 4 + 3] = 150;
+    // Se comen los bordes claros que quedaron pegados al fondo quitado (halo blanco)
+    const light = (k) => { const i = k * 4; const mn = Math.min(d[i], d[i + 1], d[i + 2]); const mx = Math.max(d[i], d[i + 1], d[i + 2]); return mn > 205 && mx - mn < 34; };
+    for (let pass = 0; pass < 3; pass++) {
+      const add = [];
+      for (let k = 0; k < W * H; k++) {
+        if (seen[k] || !light(k)) continue;
+        const x = k % W;
+        if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < W * H && seen[k + W])) add.push(k);
+      }
+      add.forEach((k) => { seen[k] = 1; });
+      if (!add.length) break;
     }
+    // Manchitas blancas sueltas (menos de 2 vecinos sólidos) también se quitan
+    let minX = W, minY = H, maxX = -1, maxY = -1;
+    for (let k = 0; k < W * H; k++) {
+      const x = k % W; const y = (k - x) / W;
+      if (seen[k]) { d[k * 4 + 3] = 0; continue; }
+      let n = 0;
+      if (x > 0 && seen[k - 1]) n++;
+      if (x < W - 1 && seen[k + 1]) n++;
+      if (k >= W && seen[k - W]) n++;
+      if (k + W < W * H && seen[k + W]) n++;
+      if (n >= 3) { d[k * 4 + 3] = 0; continue; }
+      if (n) d[k * 4 + 3] = n === 1 ? 190 : 110; // borde suave
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    if (maxX < 0) return done('');
     g.putImageData(im, 0, 0);
-    c.toBlob((blob) => {
+    // Se recorta el espacio vacío para que el producto se vea grande
+    const m = Math.round(Math.max(maxX - minX, maxY - minY) * 0.02);
+    const cx = Math.max(0, minX - m); const cy = Math.max(0, minY - m);
+    const cw = Math.min(W, maxX + m + 1) - cx; const ch = Math.min(H, maxY + m + 1) - cy;
+    const c2 = document.createElement('canvas');
+    c2.width = cw; c2.height = ch;
+    c2.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
+    c2.toBlob((blob) => {
       if (!blob) return done('');
       const url = URL.createObjectURL(blob);
       dsCutCache.set(src, url);
