@@ -2514,6 +2514,8 @@ function giStop() {
 const giPad = (n) => String(n).padStart(2, '0');
 let giWheel = null;
 let giWheelAt = 0;
+let giWheelSum = 0;
+let giWheelLast = 0;
 
 /** ¿Se puede pasar al producto siguiente (1) o anterior (-1)? */
 function giCanMove(d) {
@@ -2783,7 +2785,17 @@ const TplGiro = {
       if (!giCanMove(d)) return; // en el primero o el último producto la página sigue normal
       e.preventDefault();
       const now = Date.now();
-      if (now - giWheelAt < 750) { giWheelAt = now; return; }
+      // Rueda de mouse: cada "clic" de la rueda cambia de producto, con una pausa corta.
+      // Touchpad: muchos movimientos pequeños seguidos (inercia); se suman y se espera a que se calme.
+      const notch = e.deltaMode === 1 || Math.abs(e.deltaY) >= 50;
+      if (now - giWheelAt < (notch ? 420 : 650)) { if (!notch) giWheelAt = now; return; }
+      if (!notch) {
+        if (now - giWheelLast > 250 || Math.sign(giWheelSum) !== d) giWheelSum = 0;
+        giWheelLast = now;
+        giWheelSum += e.deltaY;
+        if (Math.abs(giWheelSum) < 30) return;
+      }
+      giWheelSum = 0;
       giWheelAt = now;
       giMove(d);
     };
