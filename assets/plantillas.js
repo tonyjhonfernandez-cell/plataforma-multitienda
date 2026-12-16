@@ -2836,6 +2836,92 @@ function dsShare(id) {
 /* Foto con fondo blanco liso: se quita el blanco que toca los bordes (recorte automático),
    así el producto queda sobre el color sin un cuadro blanco. Solo en el navegador; la foto guardada no cambia. */
 const dsCutCache = new Map();
+/** Quita el fondo blanco/claro parejo de una foto (pone alfa en `d`). Devuelve el recuadro del producto,
+    o null si la foto no tiene ese tipo de fondo. Es estricto con el color: la crema, el merengue o el
+    bizcocho claro no se confunden con el fondo. */
+function dsCutMask(d, W, H) {
+  const N = W * H;
+  // Color del fondo = mediana de los píxeles del borde
+  const rs = [], gs = [], bs = [];
+  const pick = (k) => { const i = k * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]); };
+  for (let x = 0; x < W; x += 2) { pick(x); pick((H - 1) * W + x); }
+  for (let y = 0; y < H; y += 2) { pick(y * W); pick(y * W + W - 1); }
+  const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+  const bg = [med(rs), med(gs), med(bs)];
+  // Solo fondos claros y parejos (blanco, gris claro, crema muy claro)
+  if (Math.min(...bg) < 225 || Math.max(...bg) - Math.min(...bg) > 18) return null;
+  const dist = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const i = k * 4;
+    dist[k] = d[i + 3] < 200 ? 0 : Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
+  }
+  let edge = 0, near = 0;
+  for (let x = 0; x < W; x += 3) { edge += 2; near += (dist[x] <= 10) + (dist[(H - 1) * W + x] <= 10); }
+  for (let y = 0; y < H; y += 3) { edge += 2; near += (dist[y * W] <= 10) + (dist[y * W + W - 1] <= 10); }
+  if (near < edge * 0.85) return null;
+  // Relleno desde los bordes: solo píxeles casi iguales al fondo (tolerancia baja),
+  // así la crema, el merengue o el bizcocho claro no se borran.
+  const T = 3;
+  const seen = new Uint8Array(N);
+  const stack = [];
+  const push = (k) => { if (!seen[k] && dist[k] <= T) { seen[k] = 1; stack.push(k); } };
+  for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+  let removed = 0;
+  while (stack.length) {
+    const k = stack.pop(); removed++;
+    const x = k % W;
+    if (x > 0) push(k - 1);
+    if (x < W - 1) push(k + 1);
+    if (k >= W) push(k - W);
+    if (k + W < N) push(k + W);
+  }
+  if (removed < N * 0.08) return null;
+  // Dos pasadas finas por el contorno: se quita el ruido casi blanco de la compresión
+  for (let pass = 0; pass < 2; pass++) {
+    const add = [];
+    for (let k = 0; k < N; k++) {
+      if (seen[k] || dist[k] > 12) continue;
+      const x = k % W;
+      if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < N && seen[k + W])) add.push(k);
+    }
+    add.forEach((k) => { seen[k] = 1; });
+  }
+  // Puntitos blancos sueltos rodeados de fondo
+  for (let k = W; k < N - W; k++) {
+    if (seen[k] || dist[k] > 40) continue;
+    const x = k % W;
+    if (x === 0 || x === W - 1) continue;
+    if (seen[k - 1] + seen[k + 1] + seen[k - W] + seen[k + W] + seen[k - W - 1] + seen[k - W + 1] + seen[k + W - 1] + seen[k + W + 1] >= 6) seen[k] = 1;
+  }
+  // Borde suave: los píxeles del contorno que se parecen al fondo quedan semitransparentes
+  // (en vez de borrarse), para que no quede un halo blanco ni se coma el producto.
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  const S = 30;
+  for (let k = 0; k < N; k++) {
+    if (seen[k]) { d[k * 4 + 3] = 0; continue; }
+    const x = k % W; const y = (k - x) / W;
+    let n = 0;
+    if (x > 0 && seen[k - 1]) n++;
+    if (x < W - 1 && seen[k + 1]) n++;
+    if (k >= W && seen[k - W]) n++;
+    if (k + W < N && seen[k + W]) n++;
+    if (n) {
+      const a = Math.max(n >= 3 ? 0 : 0.2, Math.min(1, (dist[k] - T) / (S - T)));
+      const i = k * 4;
+      // Se le quita el blanco mezclado al color del borde (evita el contorno claro)
+      if (a > 0 && a < 1) for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - (1 - a) * bg[c]) / a)));
+      d[i + 3] = Math.round(d[i + 3] * a);
+    }
+    if (d[k * 4 + 3] > 0) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return null;
+  return { minX, minY, maxX, maxY };
+}
+
 function dsCutout(img) {
   const src = img.currentSrc || img.src;
   const apply = (url) => { if (url && img.src !== url) img.src = url; img.classList.add('is-ready'); };
@@ -2853,57 +2939,9 @@ function dsCutout(img) {
     g.drawImage(img, 0, 0);
     const im = g.getImageData(0, 0, W, H);
     const d = im.data;
-    const bgLike = (i) => d[i + 3] > 200 && Math.min(d[i], d[i + 1], d[i + 2]) > 236 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 20;
-    // ¿El borde es casi todo blanco? Si no, la foto se deja como está
-    let edge = 0; let white = 0;
-    for (let x = 0; x < W; x += 3) { edge += 2; white += bgLike(x * 4) + bgLike(((H - 1) * W + x) * 4); }
-    for (let y = 0; y < H; y += 3) { edge += 2; white += bgLike(y * W * 4) + bgLike((y * W + W - 1) * 4); }
-    if (white < edge * 0.85) return done('');
-    // Relleno desde los bordes por los píxeles blancos conectados
-    const seen = new Uint8Array(W * H);
-    const stack = [];
-    const push = (x, y) => { const k = y * W + x; if (!seen[k] && bgLike(k * 4)) { seen[k] = 1; stack.push(k); } };
-    for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
-    for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
-    let removed = 0;
-    while (stack.length) {
-      const k = stack.pop();
-      removed++;
-      const x = k % W; const y = (k - x) / W;
-      if (x > 0) push(x - 1, y);
-      if (x < W - 1) push(x + 1, y);
-      if (y > 0) push(x, y - 1);
-      if (y < H - 1) push(x, y + 1);
-    }
-    if (removed < W * H * 0.08) return done('');
-    // Se comen los bordes claros que quedaron pegados al fondo quitado (halo blanco)
-    const light = (k) => { const i = k * 4; const mn = Math.min(d[i], d[i + 1], d[i + 2]); const mx = Math.max(d[i], d[i + 1], d[i + 2]); return mn > 205 && mx - mn < 34; };
-    for (let pass = 0; pass < 3; pass++) {
-      const add = [];
-      for (let k = 0; k < W * H; k++) {
-        if (seen[k] || !light(k)) continue;
-        const x = k % W;
-        if ((x > 0 && seen[k - 1]) || (x < W - 1 && seen[k + 1]) || (k >= W && seen[k - W]) || (k + W < W * H && seen[k + W])) add.push(k);
-      }
-      add.forEach((k) => { seen[k] = 1; });
-      if (!add.length) break;
-    }
-    // Manchitas blancas sueltas (menos de 2 vecinos sólidos) también se quitan
-    let minX = W, minY = H, maxX = -1, maxY = -1;
-    for (let k = 0; k < W * H; k++) {
-      const x = k % W; const y = (k - x) / W;
-      if (seen[k]) { d[k * 4 + 3] = 0; continue; }
-      let n = 0;
-      if (x > 0 && seen[k - 1]) n++;
-      if (x < W - 1 && seen[k + 1]) n++;
-      if (k >= W && seen[k - W]) n++;
-      if (k + W < W * H && seen[k + W]) n++;
-      if (n >= 3) { d[k * 4 + 3] = 0; continue; }
-      if (n) d[k * 4 + 3] = n === 1 ? 190 : 110; // borde suave
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (y < minY) minY = y; if (y > maxY) maxY = y;
-    }
-    if (maxX < 0) return done('');
+    const box = dsCutMask(d, W, H);
+    if (!box) return done('');
+    const { minX, minY, maxX, maxY } = box;
     g.putImageData(im, 0, 0);
     // Se recorta el espacio vacío para que el producto se vea grande
     const m = Math.round(Math.max(maxX - minX, maxY - minY) * 0.02);
