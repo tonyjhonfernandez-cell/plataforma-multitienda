@@ -1,6 +1,6 @@
 /* ==================== BANNERS (panel de la tienda) ====================
-   La tienda elige un diseño y los productos, y obtiene una imagen por producto (1080 × 1350, formato de
-   publicación de redes) para descargar o compartir por WhatsApp. Todo se dibuja en el navegador con
+   La tienda elige sus productos y obtiene UNA imagen con todos (fotos, precios, WhatsApp, dirección y
+   horario) para enviar a grupos, o una imagen por producto (1080 × 1350) para descargar o compartir. Todo se dibuja en el navegador con
    <canvas>: no se sube nada al servidor. Para agregar un diseño nuevo, se suma un objeto a BANNER_TPLS. */
 
 const BN_W = 1080;
@@ -12,6 +12,10 @@ let bnQuery = '';
 let bnUrls = [];
 let bnTimer = null;
 let bnRun = 0;
+let bnMode = 'uno'; // 'uno' = todos los productos en una sola imagen · 'cada' = una imagen por producto
+let bnLook = 'color';
+let bnTitle = '';
+const BN_MAX_UNO = 12;
 
 /* Íconos (trazos de Lucide, licencia ISC) para dibujar en el canvas */
 const BN_ICON = {
@@ -20,6 +24,8 @@ const BN_ICON = {
   send: 'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z M21.854 2.147l-10.94 10.939',
   bookmark: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z',
   phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+  clock: 'M12 6v6l4 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+  link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   pin: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
 };
 
@@ -63,7 +69,8 @@ function bnCover(ctx, img, x, y, w, h) {
 
 /** Parte un texto en hasta `lines` renglones que entren en `max` px (el último con "…" si sobra). */
 function bnWrap(ctx, text, max, lines) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
+  // "250 g", "1 kg": el número y su unidad no se separan de renglón
+  const words = String(text || '').replace(/(\d)\s+(g|gr|kg|ml|l|lt|cm|m|oz|und|un|uds)\b/gi, '$1\u00A0$2').split(/[ \t\n]+/).filter(Boolean);
   const out = [];
   let cur = '';
   words.forEach((w) => {
@@ -434,6 +441,236 @@ async function bnRender(tpl, cfg, p) {
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
 }
 
+/* -------- Todo en una imagen: varios productos con precios, WhatsApp, dirección y horario -------- */
+const BN_LOOKS = [
+  { id: 'color', name: 'Color de tu tienda', thumb: (C) => `background:${C.prim}` },
+  { id: 'claro', name: 'Claro', thumb: () => 'background:#F5F1EA' },
+  { id: 'oscuro', name: 'Oscuro', thumb: () => 'background:#17181C' }
+];
+
+/** "Lun a Sáb · 9 a. m. a 6 p. m." (vacío si la tienda no muestra horario). */
+function bnHorario(cfg) {
+  if (typeof storeHorario !== 'function') return '';
+  const h = storeHorario(cfg);
+  if (!h.activo) return '';
+  const abiertos = h.dias.map((d, i) => ({ ...d, i })).filter((d) => !d.cerrado);
+  if (!abiertos.length) return '';
+  const corto = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const seguidos = abiertos.every((d, k) => !k || d.i === abiertos[k - 1].i + 1);
+  let dias = abiertos.length === 7 ? 'Todos los días'
+    : seguidos && abiertos.length > 2 ? `${corto[abiertos[0].i]} a ${corto[abiertos[abiertos.length - 1].i]}`
+      : abiertos.map((d) => corto[d.i]).join(', ');
+  const mismo = abiertos.every((d) => d.abre === abiertos[0].abre && d.cierra === abiertos[0].cierra);
+  return mismo ? `${dias} · ${fmtHora(abiertos[0].abre)} a ${fmtHora(abiertos[0].cierra)}` : dias;
+}
+
+function bnDireccion(cfg) {
+  const u = storeLocation(cfg);
+  const lugar = locationLabel(cfg);
+  return [u.direccion, lugar].filter(Boolean).join(' · ');
+}
+
+function bnLayout(n) {
+  const cols = n <= 2 ? Math.max(1, n) : n === 4 ? 2 : 3;
+  const rows = Math.ceil(n / cols);
+  const pad = 48;
+  const gap = cols >= 3 ? 22 : 28;
+  const cardW = (BN_W - pad * 2 - gap * (cols - 1)) / cols;
+  const photoH = cols === 1 ? 700 : cols === 2 ? Math.round(cardW * 0.92) : Math.round(cardW);
+  const nameFS = cols >= 3 ? 27 : cols === 2 ? 33 : 40;
+  const priceFS = cols >= 3 ? 42 : cols === 2 ? 54 : 66;
+  const textH = Math.round(nameFS * 1.22 * 2 + priceFS + 52);
+  return { cols, rows, pad, gap, cardW, photoH, nameFS, priceFS, cardH: photoH + textH };
+}
+
+const BN_HEAD = 330;
+
+/** Renglones del pie (dirección, horario; si no hay ninguno, el enlace de la tienda). */
+function bnFootRows(cfg) {
+  const rows = [['pin', bnDireccion(cfg)], ['clock', bnHorario(cfg)]].filter((x) => x[1]);
+  if (!rows.length) rows.push(['link', storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, '')]);
+  return rows;
+}
+const bnFootCard = (cfg) => 26 + 112 + 30 + bnFootRows(cfg).length * 48 + 6;
+const bnFootH = (cfg) => 24 + bnFootCard(cfg) + 64;
+
+function bnComboHeight(n, cfg) {
+  const L = bnLayout(n);
+  const grid = L.rows * L.cardH + (L.rows - 1) * L.gap;
+  return Math.max(BN_H, BN_HEAD + grid + 40 + bnFootH(cfg));
+}
+
+function bnDrawCombo(ctx, { cfg, items, logo, look, title, H }) {
+  const C = bnColors(cfg);
+  const T = look === 'claro'
+    ? { bg1: '#FBF8F3', bg2: '#EFE8DC', text: '#16171a', soft: 'rgba(22,23,26,.62)', deco: 'rgba(0,0,0,.035)' }
+    : look === 'oscuro'
+      ? { bg1: '#22242A', bg2: '#121317', text: '#FFFFFF', soft: 'rgba(255,255,255,.72)', deco: 'rgba(255,255,255,.04)' }
+      : { bg1: C.prim, bg2: C.prim, text: C.onPrim, soft: C.onPrim === '#FFFFFF' ? 'rgba(255,255,255,.8)' : 'rgba(22,23,26,.7)', deco: C.onPrim === '#FFFFFF' ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)' };
+  // Color del precio sobre tarjeta blanca: el de la tienda si se lee bien, si no, casi negro
+  const priceColor = luminance(hexToRgb(C.prim)) < 0.45 ? C.prim : '#16171a';
+  const cx = BN_W / 2;
+
+  // Fondo
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, T.bg1);
+  bg.addColorStop(1, T.bg2);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, BN_W, H);
+  if (look === 'color') {
+    const sh = ctx.createLinearGradient(0, 0, 0, H);
+    sh.addColorStop(0, 'rgba(255,255,255,.10)');
+    sh.addColorStop(1, 'rgba(0,0,0,.20)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, 0, BN_W, H);
+  }
+  ctx.fillStyle = T.deco;
+  ctx.beginPath(); ctx.arc(-60, 180, 280, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(BN_W + 40, H * 0.55, 320, 0, Math.PI * 2); ctx.fill();
+
+  // Encabezado: logo + nombre + título en etiqueta
+  const ly = 92;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, ly, 58, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = look === 'claro' ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.5)'; ctx.stroke();
+  if (logo) { ctx.clip(); bnCover(ctx, logo, cx - 58, ly - 58, 116, 116); }
+  else {
+    ctx.fillStyle = C.prim;
+    ctx.font = '800 54px Montserrat, Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(cfg.nombre || 'T').trim().charAt(0).toUpperCase(), cx, ly + 3);
+  }
+  ctx.restore();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = T.text;
+  ctx.font = '800 54px Montserrat, Inter, sans-serif';
+  ctx.fillText(bnFit(ctx, cfg.nombre || 'Mi tienda', BN_W - 120), cx, 212);
+  const t = String(title || '').trim() || '¡Haz tu pedido hoy!';
+  ctx.font = '700 32px Montserrat, Inter, sans-serif';
+  const tt = bnFit(ctx, t.toUpperCase(), BN_W - 220);
+  const tw = ctx.measureText(tt).width + 64;
+  ctx.fillStyle = look === 'color' ? C.acc : C.prim;
+  bnRound(ctx, cx - tw / 2, 236, tw, 58, 29); ctx.fill();
+  ctx.fillStyle = look === 'color' ? C.onAcc : C.onPrim;
+  ctx.fillText(tt, cx, 276);
+
+  // Tarjetas de productos
+  const L = bnLayout(items.length);
+  const gridH = L.rows * L.cardH + (L.rows - 1) * L.gap;
+  const top = BN_HEAD + Math.max(0, (H - BN_HEAD - bnFootH(cfg) - 40 - gridH) / 2);
+  items.forEach(({ p, photo }, i) => {
+    const r = Math.floor(i / L.cols);
+    const inRow = Math.min(L.cols, items.length - r * L.cols);
+    const offset = (L.cols - inRow) * (L.cardW + L.gap) / 2; // última fila incompleta, centrada
+    const x = L.pad + offset + (i % L.cols) * (L.cardW + L.gap);
+    const y = top + r * (L.cardH + L.gap);
+    const rad = L.cols >= 3 ? 22 : 28;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = '#fff';
+    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.fill();
+    ctx.restore();
+    // Foto
+    ctx.save();
+    bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
+    if (photo) bnCover(ctx, photo, x, y, L.cardW, L.photoH);
+    else { ctx.fillStyle = '#EEF0F3'; ctx.fillRect(x, y, L.cardW, L.photoH); }
+    ctx.restore();
+    const pct = discountPct(p);
+    const agotado = p.estado === 'AGOTADO';
+    if (agotado) {
+      ctx.save();
+      bnRound(ctx, x, y, L.cardW, L.cardH, rad); ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x, y, L.cardW, L.photoH);
+      ctx.restore();
+    }
+    const tag = agotado ? 'AGOTADO' : pct ? `-${pct}%` : '';
+    if (tag) {
+      ctx.font = `800 ${L.cols >= 3 ? 24 : 30}px Montserrat, Inter, sans-serif`;
+      const w = ctx.measureText(tag).width + 30;
+      ctx.fillStyle = agotado ? '#475569' : '#E11D48';
+      bnRound(ctx, x + 14, y + 14, w, L.cols >= 3 ? 42 : 50, 21); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(tag, x + 29, y + 14 + (L.cols >= 3 ? 22 : 26));
+    }
+    // Nombre (2 renglones) y precio grande
+    const ix = x + 20;
+    const iw = L.cardW - 40;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#1f2024';
+    ctx.font = `600 ${L.nameFS}px Montserrat, Inter, sans-serif`;
+    const lines = bnWrap(ctx, prodName(p), iw, 2);
+    lines.forEach((ln, k) => ctx.fillText(ln, ix, y + L.photoH + 18 + L.nameFS * (k + 1) * 1.18));
+    const py = y + L.cardH - 24;
+    ctx.fillStyle = priceColor;
+    ctx.font = `800 ${L.priceFS}px Montserrat, Inter, sans-serif`;
+    const price = formatPEN(p.precio).replace(/\.00$/, '');
+    ctx.fillText(bnFit(ctx, price, iw), ix, py);
+    if (pct) {
+      const pw = ctx.measureText(price).width;
+      ctx.font = `500 ${Math.round(L.priceFS * 0.5)}px Montserrat, Inter, sans-serif`;
+      const old = formatPEN(p.precioAnterior).replace(/\.00$/, '');
+      const ow = ctx.measureText(old).width;
+      if (pw + 14 + ow <= iw) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(old, ix + pw + 14, py);
+        ctx.fillRect(ix + pw + 14, py - L.priceFS * 0.18, ow, 3);
+      }
+    }
+  });
+
+  // Pie: WhatsApp grande, dirección, horario y enlace
+  const fy = H - bnFootH(cfg) + 24;
+  const fx = 48;
+  const fw = BN_W - 96;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = '#fff';
+  bnRound(ctx, fx, fy, fw, bnFootCard(cfg), 34); ctx.fill();
+  ctx.restore();
+  const tel = bnPhone(cfg);
+  // Botón verde de WhatsApp
+  const by = fy + 26;
+  ctx.fillStyle = '#16A34A';
+  bnRound(ctx, fx + 26, by, fw - 52, 112, 56); ctx.fill();
+  bnIcon(ctx, 'phone', fx + 62, by + 32, 48, { stroke: '#fff', width: 2.2 });
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+  ctx.font = '600 26px Montserrat, Inter, sans-serif';
+  ctx.fillText(tel ? 'Pedidos por WhatsApp' : 'Haz tu pedido en', fx + 134, by + 44);
+  ctx.font = `800 ${tel ? 50 : 34}px Montserrat, Inter, sans-serif`;
+  ctx.fillText(bnFit(ctx, tel || storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, ''), fw - 190), fx + 134, by + 94);
+  // Dirección y horario
+  let ry = by + 112 + 52;
+  const rows = bnFootRows(cfg);
+  ctx.font = '600 28px Montserrat, Inter, sans-serif';
+  rows.slice(0, 2).forEach(([ic, txt]) => {
+    bnIcon(ctx, ic, fx + 40, ry - 27, 34, { stroke: priceColor, width: 2.2 });
+    ctx.fillStyle = '#334155';
+    ctx.fillText(bnFit(ctx, txt, fw - 120), fx + 90, ry);
+    ry += 48;
+  });
+  // Enlace a la tienda, discreto, debajo de la tarjeta
+  ctx.textAlign = 'center';
+  ctx.fillStyle = T.soft;
+  ctx.font = '600 24px Montserrat, Inter, sans-serif';
+  ctx.fillText(`Mira todo el catálogo: ${storeUrl(cfg.slug || activeAdminSlug).replace(/^https?:\/\//, '')}`, cx, H - 26);
+}
+
+async function bnRenderCombo(cfg, list, look, title) {
+  await bnFontsReady();
+  const [logo, ...photos] = await Promise.all([
+    bnLoad(cfg.logoUrl ? imgUrl(cfg.logoUrl, 200) : ''),
+    ...list.map((p) => bnLoad(p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], list.length > 2 ? 600 : 1000) : ''))
+  ]);
+  const H = bnComboHeight(list.length, cfg);
+  const c = document.createElement('canvas');
+  c.width = BN_W;
+  c.height = H;
+  bnDrawCombo(c.getContext('2d'), { cfg, items: list.map((p, i) => ({ p, photo: photos[i] })), logo, look, title, H });
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/jpeg', 0.92));
+}
+
 /* -------- Panel -------- */
 function bnProducts() { return (adminStoreData && adminStoreData.productos) || []; }
 function bnSelected() {
@@ -449,31 +686,50 @@ function renderBannersPanel() {
     // Al entrar por primera vez se proponen los destacados (o los primeros 3)
     const all = bnProducts().filter((p) => p.estado !== 'AGOTADO');
     const star = all.filter((p) => p.destacado);
-    bnSel[activeAdminSlug] = (star.length ? star : all).slice(0, 3).map((p) => p.id);
+    bnSel[activeAdminSlug] = (star.length ? star : all).slice(0, 6).map((p) => p.id);
   }
+  const cfg = adminStoreData.config || {};
+  const falta = [!cfg.whatsapp && 'tu WhatsApp', !bnDireccion(cfg) && 'tu dirección'].filter(Boolean);
+  const modeBtn = (id, icon, t, d) => `
+    <button type="button" onclick="bnPickMode('${id}')" aria-pressed="${bnMode === id}"
+      class="flex items-start gap-3 rounded-xl border-2 p-3 text-left transition ${bnMode === id ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
+      <i data-lucide="${icon}" class="mt-0.5 h-5 w-5 shrink-0 text-slate-700"></i>
+      <span><span class="block text-sm font-bold text-slate-900">${t}</span><span class="block text-xs text-slate-500">${d}</span></span>
+    </button>`;
   box.innerHTML = `
     <div class="mb-4">
-      <h2 class="text-lg font-bold text-slate-900">Banners para redes</h2>
-      <p class="text-xs text-slate-500">Elige un diseño y tus productos: te damos una imagen de cada uno con el precio, tu WhatsApp y tu distrito, lista para publicar o enviar.</p>
+      <h2 class="text-lg font-bold text-slate-900">Banners para enviar</h2>
+      <p class="text-xs text-slate-500">Elige tus productos y te armamos una imagen con fotos, precios, tu WhatsApp, dirección y horario. Envíala a tus grupos o súbela a tus estados.</p>
     </div>
+    ${falta.length ? `<p class="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"><i data-lucide="info" class="h-4 w-4"></i>Para que salga en el banner, agrega ${esc(falta.join(' y '))}. <button type="button" onclick="goPanelPart('data','tienda')" class="font-bold underline underline-offset-2">Completar</button></p>` : ''}
     <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div class="space-y-5">
         <section class="card p-4">
-          <h3 class="text-sm font-bold text-slate-900">1. Diseño</h3>
+          <h3 class="text-sm font-bold text-slate-900">1. ¿Cómo lo quieres?</h3>
+          <div class="mt-3 grid gap-2">
+            ${modeBtn('uno', 'layout-grid', 'Todos en una sola imagen', 'Ideal para grupos de WhatsApp y estados (hasta 12 productos).')}
+            ${modeBtn('cada', 'images', 'Una imagen por producto', 'Para publicar cada producto por separado.')}
+          </div>
+        </section>
+        <section class="card p-4">
+          <h3 class="text-sm font-bold text-slate-900">2. Diseño</h3>
           <div id="bnTpls" class="mt-3 grid grid-cols-2 gap-2"></div>
+          <label id="bnTitleRow" class="mt-3 block ${bnMode === 'uno' ? '' : 'hidden'}"><span class="label">Frase de arriba</span>
+            <input id="bnTitle" maxlength="40" class="input" placeholder="¡Haz tu pedido hoy!" value="${esc(bnTitle)}" oninput="bnTitle = this.value; clearTimeout(bnTimer); bnTimer = setTimeout(bnOutRender, 400)">
+          </label>
         </section>
         <section class="card p-4">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold text-slate-900">2. Productos <span id="bnCount" class="text-xs font-semibold text-slate-400"></span></h3>
+            <h3 class="text-sm font-bold text-slate-900">3. Productos <span id="bnCount" class="text-xs font-semibold text-slate-400"></span></h3>
             <button type="button" onclick="bnClear()" class="text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-slate-900">Quitar todos</button>
           </div>
           <input id="bnSearch" type="search" placeholder="Buscar producto…" value="${esc(bnQuery)}" oninput="bnQuery = this.value; bnListRender()" class="input mt-3">
           <ul id="bnList" class="mt-3 max-h-[26rem] space-y-1 overflow-y-auto pr-1"></ul>
         </section>
       </div>
-      <section class="card p-4">
+      <section class="card p-4 lg:sticky lg:top-36">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-bold text-slate-900">3. Tus banners</h3>
+          <h3 class="text-sm font-bold text-slate-900">4. Tu banner</h3>
           <button type="button" id="bnAll" onclick="bnDownloadAll()" class="btn-dark px-4 py-2 text-xs"><i data-lucide="download" class="h-4 w-4"></i>Descargar todos</button>
         </div>
         <div id="bnOut" class="mt-4 grid grid-cols-2 gap-3"></div>
@@ -488,6 +744,22 @@ function renderBannersPanel() {
 function bnTplsRender() {
   const box = $('bnTpls');
   if (!box) return;
+  if (bnMode === 'uno') {
+    const C = bnColors(adminStoreData.config || {});
+    box.className = 'mt-3 grid grid-cols-3 gap-2';
+    box.innerHTML = BN_LOOKS.map((l) => `
+      <button type="button" onclick="bnPickLook('${l.id}')" aria-pressed="${l.id === bnLook}"
+        class="rounded-xl border-2 p-1.5 text-center transition ${l.id === bnLook ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
+        <span class="relative block aspect-[4/5] w-full overflow-hidden rounded-lg" style="${esc(l.thumb(C))}" aria-hidden="true">
+          <span class="absolute left-1/2 top-[7%] h-[10%] w-[18%] -translate-x-1/2 rounded-full bg-white"></span>
+          <span class="absolute inset-x-[10%] top-[24%] grid grid-cols-2 gap-[6%]"><span class="aspect-[3/4] rounded bg-white"></span><span class="aspect-[3/4] rounded bg-white"></span></span>
+          <span class="absolute inset-x-[10%] bottom-[7%] h-[14%] rounded bg-white"><span class="absolute inset-x-[10%] top-[22%] h-[40%] rounded-full bg-green-600"></span></span>
+        </span>
+        <span class="mt-1.5 block text-[11px] font-bold leading-tight text-slate-900">${esc(l.name)}</span>
+      </button>`).join('');
+    return;
+  }
+  box.className = 'mt-3 grid grid-cols-2 gap-2';
   box.innerHTML = BANNER_TPLS.map((t) => `
     <button type="button" onclick="bnPickTpl('${t.id}')" aria-pressed="${t.id === bnTpl}" title="${esc(t.desc)}"
       class="rounded-xl border-2 p-2 text-left transition ${t.id === bnTpl ? 'border-primary bg-primary/5' : 'border-slate-200 hover:border-slate-300'}">
@@ -497,6 +769,24 @@ function bnTplsRender() {
       <span class="mt-2 block text-xs font-bold text-slate-900">${esc(t.name)}</span>
     </button>`).join('') + `
     <div class="flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-2 text-center text-[11px] font-semibold text-slate-400">Pronto más diseños</div>`;
+}
+
+function bnMax() { return bnMode === 'uno' ? BN_MAX_UNO : BN_MAX; }
+
+function bnPickMode(id) {
+  bnMode = id;
+  const sel = bnSel[activeAdminSlug] || [];
+  if (sel.length > bnMax()) {
+    bnSel[activeAdminSlug] = sel.slice(0, bnMax());
+    showToast(`En una sola imagen entran hasta ${bnMax()} productos: dejamos los primeros ${bnMax()}.`, 'info');
+  }
+  renderBannersPanel();
+}
+
+function bnPickLook(id) {
+  bnLook = id;
+  bnTplsRender();
+  bnOutRender();
 }
 
 function bnPickTpl(id) {
@@ -511,7 +801,7 @@ function bnListRender() {
   const sel = bnSel[activeAdminSlug] || [];
   const q = bnQuery.trim().toLowerCase();
   const list = bnProducts().filter((p) => !q || prodName(p).toLowerCase().includes(q));
-  $('bnCount').textContent = `(${sel.length} de ${BN_MAX})`;
+  $('bnCount').textContent = `(${sel.length} de ${bnMax()})`;
   ul.innerHTML = list.length ? list.map((p) => {
     const on = sel.includes(p.id);
     const img = p.imagenes && p.imagenes[0] ? imgUrl(p.imagenes[0], 120) : '';
@@ -532,7 +822,7 @@ function bnListRender() {
 function bnToggle(id, on) {
   let sel = bnSel[activeAdminSlug] || [];
   if (on && !sel.includes(id)) {
-    if (sel.length >= BN_MAX) { showToast(`Puedes elegir hasta ${BN_MAX} productos a la vez.`, 'error'); bnListRender(); return; }
+    if (sel.length >= bnMax()) { showToast(bnMode === 'uno' ? `En una sola imagen entran hasta ${bnMax()} productos.` : `Puedes elegir hasta ${bnMax()} productos a la vez.`, 'error'); bnListRender(); return; }
     sel = [...sel, id];
   }
   if (!on) sel = sel.filter((x) => x !== id);
@@ -557,11 +847,32 @@ async function bnOutRender() {
   const list = bnSelected();
   bnUrls.forEach((u) => URL.revokeObjectURL(u));
   bnUrls = [];
-  $('bnAll').hidden = list.length < 2;
+  $('bnAll').hidden = bnMode === 'uno' || list.length < 2;
   if (!list.length) {
-    out.innerHTML = '<p class="col-span-full rounded-xl bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Marca uno o más productos para crear sus banners.</p>';
+    out.innerHTML = '<p class="col-span-full rounded-xl bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Marca uno o más productos para crear tu banner.</p>';
     return;
   }
+  if (bnMode === 'uno') {
+    out.className = 'mt-4';
+    out.innerHTML = `
+      <div class="mx-auto max-w-md">
+        <div id="bnUnoImg" class="aspect-[4/5] w-full animate-pulse rounded-xl bg-slate-100"></div>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" class="btn-whatsapp justify-center px-3 py-2.5 text-sm" onclick="bnShare(0)"><i data-lucide="share-2" class="h-4 w-4"></i>Compartir</button>
+          <button type="button" class="btn-soft justify-center px-3 py-2.5 text-sm" onclick="bnDownload(0)"><i data-lucide="download" class="h-4 w-4"></i>Descargar</button>
+        </div>
+        <p class="mt-2 text-center text-[11px] text-slate-500">En el celular, “Compartir” te deja enviarla directo a WhatsApp.</p>
+      </div>`;
+    refreshIcons();
+    const blob = await bnRenderCombo(adminStoreData.config || {}, list, bnLook, bnTitle);
+    if (run !== bnRun) return;
+    const url = blob ? URL.createObjectURL(blob) : '';
+    bnUrls[0] = url;
+    const ph = $('bnUnoImg');
+    if (ph && url) ph.outerHTML = `<img id="bnUnoImg" src="${url}" alt="Banner con ${list.length} productos" class="w-full rounded-xl border border-slate-200 bg-white shadow-sm">`;
+    return;
+  }
+  out.className = 'mt-4 grid grid-cols-2 gap-3';
   out.innerHTML = list.map((p, i) => `
     <figure class="m-0" data-i="${i}">
       <div class="aspect-[4/5] w-full animate-pulse overflow-hidden rounded-xl bg-slate-100"></div>
@@ -585,6 +896,7 @@ async function bnOutRender() {
 }
 
 function bnFileName(i) {
+  if (bnMode === 'uno') return `${(typeof slugify === 'function' ? slugify(activeAdminSlug) : '') || 'tienda'}-banner.jpg`;
   const p = bnSelected()[i];
   const base = typeof slugify === 'function' ? slugify(`${activeAdminSlug}-${p ? prodName(p) : 'banner'}`) : 'banner';
   return `${base || 'banner'}.png`;
@@ -613,7 +925,7 @@ async function bnShare(i) {
   if (!url) { showToast('El banner aún se está preparando.', 'info'); return; }
   try {
     const blob = await (await fetch(url)).blob();
-    const file = new File([blob], bnFileName(i), { type: 'image/png' });
+    const file = new File([blob], bnFileName(i), { type: blob.type || 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file] });
       return;
