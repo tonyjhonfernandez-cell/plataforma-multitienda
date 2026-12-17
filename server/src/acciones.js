@@ -10,7 +10,7 @@ import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSes
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
 
 /** Plantillas que solo puede usar una tienda premium. */
-export const PLANTILLAS_PREMIUM = ['giro', 'desfile'];
+export const PLANTILLAS_PREMIUM = ['giro', 'desfile', 'relato'];
 
 const ok = (obj = {}) => ({ ok: true, ...obj });
 const err = (error, extra = {}) => ({ ok: false, error, ...extra });
@@ -43,6 +43,7 @@ const mapearProducto = (p, conEstado = false) => {
     imagenes: Array.isArray(p.imagenes) ? p.imagenes : [],
     destacado: !!p.destacado
   };
+  if (p.video) o.video = p.video; // video corto del producto (lo usan las plantillas que lo muestran)
   if (conEstado) { o.fecha = p.fecha instanceof Date ? p.fecha.toISOString() : p.fecha; o.estado = p.estado; }
   return o;
 };

@@ -17,6 +17,7 @@ const PLANTILLAS = [
   { id: 'orbita', name: 'Órbita', desc: 'Tu nombre en grande y un carrusel de cristal que gira con tus destacados', font: 'Fraunces' },
   { id: 'foco', name: 'Foco', desc: 'Para pocos productos: el que eliges se pone verde y más grande', font: 'Plus Jakarta Sans' },
   { id: 'desfile', name: 'Desfile', desc: 'Premium: un producto por pantalla con un color vivo; la rueda del mouse pasa al siguiente', font: 'Montserrat', premium: true },
+  { id: 'relato', name: 'Relato', desc: 'Premium: tu tienda contada como una historia; cada producto con video corto y varias fotos', font: 'Cormorant', premium: true },
   { id: 'giro', name: 'Giro', desc: 'Premium: foto grande que gira al cambiar de producto, con miniaturas al centro', font: 'Playfair Display', premium: true },
   { id: 'clasico', name: 'Clásico', desc: 'Cuadrícula limpia y clara' },
   { id: 'neon', name: 'Neón', desc: 'Oscura, botones con relieve y luz neón', glass: true,
@@ -199,6 +200,9 @@ function applyPlantilla(cfg) {
   } else if (tpl.id === 'desfile') {
     bg = '#ffffff';
     bd.style.cssText = 'background:#ffffff';
+  } else if (tpl.id === 'relato') {
+    bg = '#F4ECE0';
+    bd.style.cssText = 'background:#F4ECE0';
   } else if (tpl.id === 'giro') {
     bg = '#E4DFD8';
     bd.style.cssText = 'background:#E4DFD8';
@@ -242,6 +246,7 @@ function clearPlantilla() {
   fcStop();
   giStop();
   dsStop();
+  rlStop();
   document.documentElement.classList.remove('ds-noscroll');
   document.body.style.removeProperty('--or-gold');
   clearTplColors();
@@ -1127,6 +1132,7 @@ const TPL_PORTADA = {
   grano: { fotos: 0, figura: true, titulo: 'el nombre grande de arriba', texto: 'debajo del nombre', boton: 'Ver productos' },
   orbita: { fotos: 0, figura: true, titulo: 'el nombre grande junto a la imagen', texto: 'debajo del nombre', boton: false },
   foco: { fotos: 0, titulo: 'el nombre grande de arriba', texto: 'debajo del nombre', boton: false },
+  relato: { fotos: 'relato', titulo: 'el nombre grande sobre el video', texto: 'debajo del nombre', boton: 'Ver la carta' },
   giro: { fotos: 0, titulo: 'el nombre en el panel de texto', texto: 'debajo del nombre', boton: false },
   desfile: { fotos: 'desfile', figura: true, titulo: 'el nombre de la primera pantalla', texto: 'debajo del nombre', boton: false },
   neon: { fotos: 'una', titulo: 'el nombre grande', texto: 'debajo del nombre', boton: 'Ver catálogo' },
@@ -3391,6 +3397,440 @@ function dsFitHeight() {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', later);
 }
 
+/* =============================================================================
+   RELATO (premium) · la tienda se cuenta como una historia al bajar.
+   Portada con video, cinta con lo que ofrece, frase que se ilumina al leer, índice que sigue
+   la lectura, un capítulo por categoría con productos que se mueven (video corto) y fotos
+   que cambian, una franja de su tierra y un cierre para pedir. Detalle a pantalla completa
+   con galería (video + fotos). Tipografías: Cormorant (títulos) y Jost (textos).
+   ========================================================================== */
+let rlIO = null;          // aparición de bloques
+let rlVidIO = null;       // videos de las tarjetas (solo los que se ven)
+let rlOnScroll = null;
+let rlOnKey = null;
+let rlOnPop = null;
+let rlTick = 0;
+let rlSheetId = '';
+
+const RL_VIDEO_OK = /^\/(uploads\/[a-z0-9-]+|assets\/demo\/[a-z0-9-]+)\/[\w.-]+\.(mp4|webm)$/;
+const rlVideo = (p) => (p && typeof p.video === 'string' && RL_VIDEO_OK.test(p.video) ? p.video : '');
+/** Nombre bonito: "PASTA DE CACAO 100g" → "Pasta de cacao 100g" (si casi todo está en mayúsculas). */
+function rlName(p) {
+  const t = String((p && p.nombre) || '').trim();
+  const letras = t.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '');
+  const may = letras.replace(/[^A-ZÁÉÍÓÚÑ]/g, '').length;
+  if (letras.length > 3 && may / letras.length > 0.75) {
+    const m = t.toLowerCase().replace(/\b(\d+)\s?(g|kg|ml|l|cl)\b/g, '$1 $2');
+    return m.charAt(0).toUpperCase() + m.slice(1);
+  }
+  return t;
+}
+const rlReduced = () => atReduced() || (navigator.connection && navigator.connection.saveData);
+const RL_ICON = {
+  bag: '<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  wa: '<path d="M4.5 19.5l1.2-3.6A7.8 7.8 0 1 1 8.6 18.6z"/><path d="M9.3 9.2c.2 2.2 2.3 4.4 4.6 4.8l1-1.1 1.7.8-.3 1.4c-3.6.4-7.4-3.4-7-7l1.4-.3.8 1.7z"/>',
+  share: '<circle cx="17.5" cy="6" r="2.2"/><circle cx="6.5" cy="12" r="2.2"/><circle cx="17.5" cy="18" r="2.2"/><path d="M8.5 11l7-4M8.5 13l7 4"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  ig: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17" cy="7" r=".6" fill="currentColor"/>',
+  tt: '<path d="M14 4v10.5a3.5 3.5 0 1 1-3-3.46"/><path d="M14 4c.4 2.3 1.9 3.8 4.5 4"/>',
+  fb: '<path d="M14.5 8H16V4.5h-2a4 4 0 0 0-4 4V11H8v3.5h2V20h3.5v-5.5H16l.5-3.5h-3V9a1 1 0 0 1 1-1z"/>'
+};
+const rlSvg = (n, cls = 'rl-ic') => `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RL_ICON[n] || ''}</svg>`;
+
+function rlStop() {
+  if (rlIO) rlIO.disconnect();
+  if (rlVidIO) rlVidIO.disconnect();
+  if (rlOnScroll) { window.removeEventListener('scroll', rlOnScroll); window.removeEventListener('resize', rlOnScroll); }
+  if (rlOnKey) document.removeEventListener('keydown', rlOnKey);
+  if (rlOnPop) window.removeEventListener('popstate', rlOnPop);
+  rlIO = rlVidIO = rlOnScroll = rlOnKey = rlOnPop = null;
+  cancelAnimationFrame(rlTick);
+  ['rlBar', 'rlSheet', 'rlDock'].forEach((id) => { const el = $(id); if (el) el.remove(); });
+  document.documentElement.classList.remove('rl-lock');
+  rlSheetId = '';
+}
+
+/** Nombre partido en palabras; la palabra del medio (o la segunda) va en cursiva. */
+function rlTitleWords(text) {
+  const w = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const k = w.length >= 3 ? Math.floor(w.length / 2) : w.length === 2 ? 1 : -1;
+  return w.map((x, i) => `<span class="rl-w"><span style="--d:${i}">${i === k ? `<em>${esc(x)}</em>` : esc(x)}</span></span>`).join(' ');
+}
+
+/** Descripción en una línea (para la tarjeta): las líneas se unen con un punto medio. */
+const rlLine = (p) => String(p.descripcion || '').split(/\n+/).map((s) => s.replace(/^[-–•✨\s]+|[✨\s]+$/g, '').trim()).filter(Boolean).join(' · ');
+
+/** Capítulos: una categoría por capítulo, en el orden de la tienda; lo que no tiene categoría va al final. */
+function rlChapters() {
+  const list = tplFilteredProducts();
+  const cats = (storeData.categorias || []).slice().sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  const out = cats.map((c) => ({ id: c.id, name: niceName(c.nombre), items: list.filter((p) => p.idCat === c.id) })).filter((c) => c.items.length);
+  const rest = list.filter((p) => !out.some((c) => c.id === p.idCat));
+  if (rest.length) out.push({ id: '_otros', name: out.length ? 'Más productos' : 'Nuestros productos', items: rest });
+  return out;
+}
+
+/** Botón de compra: "Agregar" o el − cantidad + cuando ya está en el pedido. */
+function rlBuy(p, big = false) {
+  const q = cartQtyOf(p.id);
+  const n = esc(rlName(p));
+  if (q) {
+    return `<div class="rl-step${big ? ' is-big' : ''}" role="group" aria-label="Cantidad de ${n}">
+      <button type="button" onclick="event.stopPropagation(); tplStep(${jsArg(p.id)}, -1)" aria-label="Quitar uno">${rlSvg('minus')}</button>
+      <output aria-live="polite">${q}</output>
+      <button type="button" onclick="event.stopPropagation(); tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar uno">${rlSvg('plus')}</button>
+    </div>`;
+  }
+  return big
+    ? `<button type="button" class="rl-add is-big" onclick="event.stopPropagation(); tplStep(${jsArg(p.id)}, 1)">${rlSvg('bag')}<span>Agregar al pedido</span></button>`
+    : `<button type="button" class="rl-add" onclick="event.stopPropagation(); tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar ${n} al pedido">${rlSvg('plus')}</button>`;
+}
+
+function rlCard(p, i, lead) {
+  const imgs = p.imagenes || [];
+  const pct = discountPct(p);
+  const v = rlVideo(p);
+  const line = rlLine(p);
+  return `
+    <article class="rl-card rl-rv${lead ? ' is-lead' : ''}" data-id="${esc(p.id)}" style="--i:${i % 2}">
+      <button type="button" class="rl-media" onclick="rlOpen(${jsArg(p.id)})" aria-label="Ver ${esc(rlName(p))}">
+        ${imgs[0] ? `<img class="rl-img" src="${esc(imgUrl(imgs[0], 900))}" alt="${esc(rlName(p))}" loading="lazy" decoding="async" onerror="fallbackImg(this)">` : '<span class="rl-nophoto">Sin foto</span>'}
+        ${imgs[1] ? `<img class="rl-img2" src="${esc(imgUrl(imgs[1], 900))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
+        ${v ? `<video class="rl-vid" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true" data-src="${esc(v)}"></video>` : ''}
+        ${pct ? `<span class="rl-off">−${pct}%</span>` : ''}
+        ${imgs.length > 1 || v ? `<span class="rl-count">${v ? '<i class="rl-live" aria-hidden="true"></i>' : ''}${v ? 'Video · ' : ''}${imgs.length} ${imgs.length === 1 ? 'foto' : 'fotos'}</span>` : ''}
+      </button>
+      <div class="rl-info">
+        <h3 class="rl-name"><button type="button" onclick="rlOpen(${jsArg(p.id)})">${esc(rlName(p))}</button></h3>
+        ${line ? `<p class="rl-line">${esc(line)}</p>` : ''}
+        <div class="rl-row">
+          <p class="rl-price">${formatPEN(p.precio)}${pct ? ` <s>${formatPEN(p.precioAnterior)}</s>` : ''}</p>
+          <div class="rl-buy" data-buy="${esc(p.id)}">${rlBuy(p)}</div>
+        </div>
+      </div>
+    </article>`;
+}
+
+/** Cinta que corre: dónde está, qué hace y cómo se pide (solo datos reales de la tienda). */
+function rlRibbon(cfg) {
+  const place = locationLabel(cfg);
+  const cats = rlChapters().map((c) => c.name);
+  const items = [place && `Desde ${place}`, ...cats, normalizeWhatsapp(cfg.whatsapp) && 'Pedidos por WhatsApp'].filter(Boolean);
+  if (!items.length) return '';
+  const row = items.map((t) => `<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join('');
+  return `<div class="rl-ribbon" aria-label="${esc(items.join(' · '))}"><div class="rl-ribbon-in" aria-hidden="true">${row}${row}</div></div>`;
+}
+
+const TplRelato = {
+  hero(cfg) {
+    rlStop();
+    const cv = tplCover(cfg, 'Ver la carta');
+    const port = (cfg.redes && cfg.redes.portada) || {};
+    const vid = typeof port.video === 'string' && RL_VIDEO_OK.test(port.video) ? port.video : '';
+    const fotos = storePortadas(cfg);
+    const poster = fotos[0] ? esc(imgUrl(fotos[0], 1600)) : '';
+    const place = locationLabel(cfg);
+    const phone = normalizeWhatsapp(cfg.whatsapp);
+    const logo = cfg.logoUrl ? `<img src="${esc(cfg.logoUrl)}" alt="" class="rl-logo" onerror="this.remove()">` : '';
+    const band = fotos[1] || fotos[0] || '';
+    const socials = socialLinks(cfg).map((s) => {
+      const k = /instagram/.test(s.url) ? 'ig' : /tiktok/.test(s.url) ? 'tt' : 'fb';
+      return `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.label)}">${rlSvg(k)}</a>`;
+    }).join('');
+    const media = vid && !rlReduced()
+      ? `<video class="rl-hero-vid" autoplay muted loop playsinline preload="auto" disablepictureinpicture ${poster ? `poster="${poster}"` : ''}><source src="${esc(vid)}" type="video/${vid.endsWith('.webm') ? 'webm' : 'mp4'}"></video>`
+      : poster ? `<img class="rl-hero-vid" src="${poster}" alt="" fetchpriority="high">` : '';
+
+    // Barra de arriba: logo, nombre, índice (computadora) y pedido. Fija y fuera del contenido.
+    const bar = document.createElement('header');
+    bar.id = 'rlBar';
+    bar.className = 'rl-bar';
+    bar.innerHTML = `
+      <a href="#rlTop" class="rl-brand" onclick="event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' })">${logo}<span>${esc(cfg.nombre)}</span></a>
+      <nav class="rl-nav" id="rlNav" aria-label="Capítulos"></nav>
+      <button type="button" class="rl-bag" onclick="openCartDrawer()" aria-label="Ver mi pedido">${rlSvg('bag')}<span class="rl-bag-t">Pedido</span><b id="rlBagN">0</b></button>
+      <span class="rl-progress" aria-hidden="true"><i id="rlProgress"></i></span>`;
+    document.body.appendChild(bar);
+
+    $('heroContainer').innerHTML = `
+      <div class="rl" id="rlTop">
+        <section class="rl-hero" aria-label="${esc(cfg.nombre)}">
+          <div class="rl-hero-media" id="rlHeroMedia">${media}</div>
+          <div class="rl-hero-shade" aria-hidden="true"></div>
+          <div class="rl-hero-in">
+            ${place ? `<p class="rl-kicker rl-in" style="--d:0">${esc(place)}</p>` : ''}
+            <h1 class="rl-hero-t">${rlTitleWords(cv.titulo)}</h1>
+            ${cv.texto ? `<p class="rl-hero-p rl-in" style="--d:4">${esc(cv.texto)}</p>` : ''}
+            <div class="rl-hero-cta rl-in" style="--d:5">
+              <a href="#rlCarta" class="rl-btn" onclick="event.preventDefault(); rlGo('rlCarta')">${esc(cv.boton)}</a>
+              ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="rl-btn is-ghost">${rlSvg('wa')}<span>WhatsApp</span></a>` : ''}
+            </div>
+          </div>
+          <a href="#rlCarta" class="rl-scroll" onclick="event.preventDefault(); rlGo('rlCarta')" aria-label="Bajar a la carta"><span>Desliza</span><i aria-hidden="true"></i></a>
+        </section>
+        ${rlRibbon(cfg)}
+        ${cfg.slogan ? `
+        <section class="rl-intro" aria-label="Sobre ${esc(cfg.nombre)}">
+          <p class="rl-eyebrow rl-rv">${esc(cfg.nombre)}</p>
+          <p class="rl-manifest" id="rlManifest">${esc(cfg.slogan).split(/\s+/).map((w) => `<span>${w}</span>`).join(' ')}</p>
+          <dl class="rl-facts rl-rv" id="rlFacts"></dl>
+        </section>` : ''}
+        <div class="rl-index" id="rlIndexWrap"><nav class="rl-index-in" id="rlIndex" aria-label="Categorías"></nav></div>
+        <div id="rlCarta" class="rl-carta"></div>
+        ${band ? `
+        <section class="rl-land" aria-label="${esc(place || cfg.nombre)}">
+          <div class="rl-land-img" id="rlLand"><img src="${esc(imgUrl(band, 1600))}" alt="" loading="lazy" decoding="async"></div>
+          <div class="rl-land-in rl-rv">
+            <p class="rl-eyebrow">Hecho en casa</p>
+            <h2>${place ? `Desde <em>${esc(place)}</em>` : esc(cfg.nombre)}</h2>
+            ${openStatusPill(cfg, 'rl-pill')}
+          </div>
+        </section>` : ''}
+        <section class="rl-end" aria-label="Haz tu pedido">
+          <p class="rl-eyebrow rl-rv">Tu pedido</p>
+          <h2 class="rl-rv">¿Se te antojó <em>algo</em>?</h2>
+          <p class="rl-end-p rl-rv">Elige aquí lo que quieras y envía tu pedido por WhatsApp.</p>
+          <div class="rl-end-cta rl-rv">
+            <button type="button" class="rl-btn is-dark" onclick="openCartDrawer()">${rlSvg('bag')}<span>Ver mi pedido</span></button>
+            ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="rl-btn is-line">${rlSvg('wa')}<span>Escribir por WhatsApp</span></a>` : ''}
+          </div>
+          ${socials ? `<div class="rl-social rl-rv">${socials}</div>` : ''}
+        </section>
+      </div>`;
+
+    const dock = document.createElement('div');
+    dock.id = 'rlDock';
+    dock.className = 'rl-dock';
+    dock.innerHTML = `<button type="button" onclick="openCartDrawer()"><span id="rlDockT"></span><b>Ver pedido</b></button>`;
+    document.body.appendChild(dock);
+
+    // Al bajar: barra sólida, barra de progreso, frase que se ilumina, índice activo y paralaje suave
+    rlOnScroll = () => {
+      cancelAnimationFrame(rlTick);
+      rlTick = requestAnimationFrame(rlFrame);
+    };
+    window.addEventListener('scroll', rlOnScroll, { passive: true });
+    window.addEventListener('resize', rlOnScroll, { passive: true });
+    rlOnKey = (e) => {
+      if (!rlSheetId) return;
+      if (e.key === 'Escape') rlClose();
+      if (e.key === 'ArrowRight') rlGal(1);
+      if (e.key === 'ArrowLeft') rlGal(-1);
+    };
+    document.addEventListener('keydown', rlOnKey);
+    rlOnPop = () => { if (rlSheetId) rlClose(true); };
+    window.addEventListener('popstate', rlOnPop);
+    rlFrame();
+  },
+
+  categories() {
+    show('categorySection', false);
+  },
+
+  products() {
+    const box = $('rlCarta');
+    if (!box) return;
+    const chapters = rlChapters();
+    const sig = chapters.map((c) => c.id + ':' + c.items.map((p) => p.id).join(',')).join('|');
+    rlCartUi();
+    // Solo cambió el pedido: se cambian los botones, sin volver a dibujar (los videos siguen)
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    const total = chapters.reduce((n, c) => n + c.items.length, 0);
+    box.innerHTML = chapters.length ? chapters.map((c, ci) => `
+      <section class="rl-ch" id="rlCh${ci}" aria-labelledby="rlChT${ci}">
+        <header class="rl-ch-head rl-rv">
+          <span class="rl-ch-n">${giPad(ci + 1)}</span>
+          <h2 class="rl-ch-t" id="rlChT${ci}">${rlTitleWords(c.name)}</h2>
+          <p class="rl-ch-c">${c.items.length} ${c.items.length === 1 ? 'producto' : 'productos'}</p>
+        </header>
+        <div class="rl-grid${c.items.length === 1 ? ' is-one' : ''}">${c.items.map((p, i) => rlCard(p, i, i === 0 && c.items.length !== 2)).join('')}</div>
+      </section>`).join('') : `<div class="rl-empty">${tplEmpty()}</div>`;
+
+    // Índice: arriba (computadora) y cinta de capítulos (bajo la portada)
+    const links = chapters.map((c, ci) => `<a href="#rlCh${ci}" data-ch="${ci}" onclick="event.preventDefault(); rlGo('rlCh${ci}')">${esc(c.name)}</a>`).join('');
+    $('rlIndex').innerHTML = chapters.length > 1 ? links : '';
+    $('rlIndexWrap').hidden = chapters.length < 2;
+    const nav = $('rlNav');
+    if (nav) nav.innerHTML = chapters.length > 1 ? links : '';
+    const facts = $('rlFacts');
+    if (facts) {
+      const place = locationLabel(storeData.config);
+      facts.innerHTML = [[total, total === 1 ? 'producto' : 'productos'], [chapters.length, chapters.length === 1 ? 'categoría' : 'categorías'], place ? [place.split(',')[0], (place.split(',')[1] || '').trim() || 'Perú'] : null]
+        .filter(Boolean).map(([a, b]) => `<div><dt>${esc(String(a))}</dt><dd>${esc(b)}</dd></div>`).join('');
+    }
+    rlWatch();
+    rlFrame();
+  }
+};
+
+/** Pedido: cantidades en tarjetas, detalle, barra y botón de abajo. */
+function rlCartUi() {
+  const { qty, total } = cartTotals();
+  const n = $('rlBagN');
+  if (n) { if (n.textContent !== String(qty) && qty) { n.classList.remove('is-bump'); void n.offsetWidth; n.classList.add('is-bump'); } n.textContent = String(qty); }
+  const dock = $('rlDock');
+  if (dock) { dock.classList.toggle('is-on', qty > 0); const t = $('rlDockT'); if (t) t.textContent = `${qty} ${qty === 1 ? 'producto' : 'productos'} · ${formatPEN(total)}`; }
+  document.querySelectorAll('.rl-buy[data-buy]').forEach((el) => {
+    const p = (storeData.productos || []).find((x) => x.id === el.dataset.buy);
+    if (p) el.innerHTML = rlBuy(p, el.classList.contains('is-big'));
+  });
+}
+
+/** Aparición al entrar en pantalla y videos que se mueven solo cuando se ven. */
+function rlWatch() {
+  if (rlIO) rlIO.disconnect();
+  if (rlVidIO) rlVidIO.disconnect();
+  const els = document.querySelectorAll('.rl .rl-rv:not(.is-in)');
+  if (!('IntersectionObserver' in window) || rlReduced()) {
+    els.forEach((el) => el.classList.add('is-in'));
+  } else {
+    rlIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('is-in'); rlIO.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+    els.forEach((el) => rlIO.observe(el));
+  }
+  if (rlReduced() || !('IntersectionObserver' in window)) return;
+  rlVidIO = new IntersectionObserver((es) => es.forEach((e) => {
+    const v = e.target;
+    if (e.isIntersecting && e.intersectionRatio >= 0.55) {
+      if (!v.src) { v.src = v.dataset.src; v.addEventListener('playing', () => v.closest('.rl-media').classList.add('is-live'), { once: true }); }
+      const pr = v.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    } else if (!v.paused) v.pause();
+  }), { threshold: [0, 0.55] });
+  document.querySelectorAll('.rl-card .rl-vid').forEach((v) => rlVidIO.observe(v));
+}
+
+/** Lo que se mueve con el scroll (una vez por cuadro). */
+function rlFrame() {
+  const y = window.scrollY;
+  const vh = window.innerHeight || 1;
+  const bar = $('rlBar');
+  if (bar) bar.classList.toggle('is-solid', y > vh * 0.72);
+  const max = document.documentElement.scrollHeight - vh;
+  const pr = $('rlProgress');
+  if (pr) pr.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+  if (rlReduced()) return;
+  // Portada: el video baja más lento y se oscurece un poco
+  const hm = $('rlHeroMedia');
+  if (hm && y < vh * 1.2) hm.style.transform = `translate3d(0, ${(y * 0.32).toFixed(1)}px, 0) scale(${(1 + y / vh * 0.06).toFixed(4)})`;
+  // Frase: se ilumina palabra por palabra mientras se lee
+  const m = $('rlManifest');
+  if (m) {
+    const r = m.getBoundingClientRect();
+    const k = Math.max(0, Math.min(1, (vh * 0.86 - r.top) / (r.height + vh * 0.42)));
+    const words = m.children;
+    const on = Math.round(k * words.length);
+    for (let i = 0; i < words.length; i++) words[i].classList.toggle('is-on', i < on);
+  }
+  // Índice: el capítulo que se está leyendo
+  const chs = document.querySelectorAll('.rl-ch');
+  let cur = -1;
+  chs.forEach((c, i) => { if (c.getBoundingClientRect().top < vh * 0.42) cur = i; });
+  document.querySelectorAll('[data-ch]').forEach((a) => a.classList.toggle('is-on', Number(a.dataset.ch) === cur));
+  const idx = $('rlIndex');
+  const on = idx && idx.querySelector('.is-on');
+  if (on && idx.dataset.cur !== String(cur)) { idx.dataset.cur = String(cur); idx.scrollTo({ left: on.offsetLeft - 16, behavior: 'smooth' }); }
+  // Franja de su tierra: la foto se desplaza más lento que la página
+  const land = $('rlLand');
+  if (land) {
+    const r = land.parentElement.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < vh) land.style.transform = `translate3d(0, ${((r.top + r.height / 2 - vh / 2) * -0.18).toFixed(1)}px, 0)`;
+  }
+}
+
+function rlGo(id) {
+  const el = $(id);
+  if (!el) return;
+  const off = ($('rlBar') ? $('rlBar').offsetHeight : 0) + ($('rlIndexWrap') && !$('rlIndexWrap').hidden ? 44 : 0);
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off + 2, behavior: rlReduced() ? 'auto' : 'smooth' });
+}
+
+/* ---------- Detalle a pantalla completa ---------- */
+function rlOpen(id) {
+  const p = (storeData.productos || []).find((x) => x.id === id);
+  if (!p) return;
+  const old = $('rlSheet');
+  if (old) old.remove();
+  const imgs = p.imagenes || [];
+  const v = rlVideo(p);
+  const slides = [
+    ...(v ? [`<div class="rl-slide"><video src="${esc(v)}" muted loop playsinline autoplay disablepictureinpicture ${imgs[0] ? `poster="${esc(imgUrl(imgs[0], 900))}"` : ''}></video></div>`] : []),
+    ...imgs.map((u, i) => `<div class="rl-slide"><img src="${esc(imgUrl(u, 1600))}" alt="${i ? '' : esc(rlName(p))}" ${i < 2 ? '' : 'loading="lazy"'} decoding="async" onerror="this.parentElement.remove()"></div>`)
+  ];
+  const n = slides.length;
+  const phone = normalizeWhatsapp(storeData.config.whatsapp);
+  const wa = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, me interesa: ${rlName(p)} (${formatPEN(p.precio)})`)}` : '';
+  const pct = discountPct(p);
+  const cat = catName(p);
+  const desc = String(p.descripcion || '').trim();
+  const sh = document.createElement('div');
+  sh.id = 'rlSheet';
+  sh.className = 'rl-sheet';
+  sh.setAttribute('role', 'dialog');
+  sh.setAttribute('aria-modal', 'true');
+  sh.setAttribute('aria-label', rlName(p));
+  sh.innerHTML = `
+    <div class="rl-sheet-bg" onclick="rlClose()"></div>
+    <div class="rl-sheet-in">
+      <button type="button" class="rl-x" onclick="rlClose()" aria-label="Cerrar">${rlSvg('x')}</button>
+      <div class="rl-gal">
+        <div class="rl-track" id="rlTrack" tabindex="0" aria-label="Fotos de ${esc(rlName(p))}">${slides.join('') || '<div class="rl-slide"><span class="rl-nophoto">Sin foto</span></div>'}</div>
+        ${n > 1 ? `
+        <button type="button" class="rl-arrow is-l" onclick="rlGal(-1)" aria-label="Anterior">${rlSvg('left')}</button>
+        <button type="button" class="rl-arrow is-r" onclick="rlGal(1)" aria-label="Siguiente">${rlSvg('right')}</button>
+        <div class="rl-dots" id="rlDots">${slides.map((_, i) => `<button type="button" onclick="rlGal(0, ${i})" aria-label="Ver ${i + 1} de ${n}"${i ? '' : ' aria-current="true"'}></button>`).join('')}</div>` : ''}
+      </div>
+      <div class="rl-txt">
+        ${cat ? `<p class="rl-eyebrow">${esc(cat)}</p>` : ''}
+        <h2 class="rl-sheet-t">${esc(rlName(p))}</h2>
+        <p class="rl-price is-big">${formatPEN(p.precio)}${pct ? ` <s>${formatPEN(p.precioAnterior)}</s> <span class="rl-off is-inline">−${pct}%</span>` : ''}</p>
+        ${desc ? `<div class="rl-desc">${esc(desc)}</div>` : ''}
+        <div class="rl-buy is-big" data-buy="${esc(p.id)}">${rlBuy(p, true)}</div>
+        <div class="rl-more">
+          ${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener">${rlSvg('wa')}<span>Preguntar por WhatsApp</span></a>` : ''}
+          <button type="button" onclick="dsShare(${jsArg(p.id)})">${rlSvg('share')}<span>Compartir</span></button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(sh);
+  document.documentElement.classList.add('rl-lock');
+  const tr = $('rlTrack');
+  tr.addEventListener('scroll', () => {
+    const i = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+    document.querySelectorAll('#rlDots button').forEach((b, k) => { if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  }, { passive: true });
+  if (!rlSheetId) { try { history.pushState({ rlSheet: 1 }, ''); } catch (e) {} }
+  rlSheetId = id;
+  requestAnimationFrame(() => sh.classList.add('is-open'));
+  setTimeout(() => { const x = sh.querySelector('.rl-x'); if (x) x.focus({ preventScroll: true }); }, 60);
+}
+
+function rlGal(d, to) {
+  const tr = $('rlTrack');
+  if (!tr) return;
+  const w = tr.clientWidth;
+  const n = tr.children.length;
+  const cur = Math.round(tr.scrollLeft / Math.max(1, w));
+  const i = to !== undefined ? to : (cur + d + n) % n;
+  tr.scrollTo({ left: i * w, behavior: rlReduced() ? 'auto' : 'smooth' });
+}
+
+function rlClose(fromHistory) {
+  const sh = $('rlSheet');
+  const id = rlSheetId;
+  rlSheetId = '';
+  document.documentElement.classList.remove('rl-lock');
+  if (sh) { sh.classList.remove('is-open'); setTimeout(() => sh.remove(), 420); }
+  if (!fromHistory) { try { if (history.state && history.state.rlSheet) history.back(); } catch (e) {} }
+  const card = id && document.querySelector(`.rl-card[data-id="${CSS.escape(id)}"] .rl-media`);
+  if (card) card.focus({ preventScroll: true });
+}
+
 /* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
    Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno
    (redes.tplColores[plantilla][clave] = '#rrggbb'); si no, van los originales. */
@@ -3465,6 +3905,7 @@ function clearTplColors() {
 }
 
 const TPL_RENDER = {
+  relato: TplRelato,
   desfile: TplDesfile,
   giro: TplGiro,
   grano: TplGrano,
@@ -3487,6 +3928,7 @@ const tplRenderer = () => TPL_RENDER[activeTpl.id] || null;
 function openTplDetail(id) {
   if (activeTpl.id === 'vitrina' && customElements.get('glass-product-detail-card')) return openGlassDetail(id);
   if (activeTpl.id === 'artesanal' && customElements.get('artisan-curved-hero')) return TplArtesanal.detail(id);
+  if (activeTpl.id === 'relato' && $('rlCarta')) return rlOpen(id);
   openProductDetailModal(id);
 }
 
@@ -3579,6 +4021,7 @@ function tplChrome() {
   const dock = $('tplDock');
   if (dock) show(dock, false);
   // Desfile tiene su propio botón "Mi pedido" arriba
+  if (activeTpl.id === 'relato') { if (storeData) rlCartUi(); return true; }
   if (activeTpl.id === 'desfile') { const n = $('dsCartN'); if (n && storeData) n.textContent = String(qty); return true; }
   return false;
 }

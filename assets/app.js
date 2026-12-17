@@ -2898,6 +2898,13 @@ function tplThumb(t, variante, colors) {
         ${sq('right-[22%] top-[16%] h-[70%] w-6 rounded-t-lg rounded-b-md bg-white/90 shadow-lg')}${sq('right-[25.5%] top-[8%] h-3 w-2.5 rounded-sm bg-white/90')}
         ${[0, 1, 2, 3].map((k) => sq('right-1.5 h-2.5 w-2.5 rounded-full border border-white/70', `top:${30 + k * 16}px`)).join('')}
         <span class="absolute left-1.5 bottom-1.5 rounded-md bg-[#181a21] px-1.5 py-0.5 text-[9px] font-semibold text-[#E9D6B8]">✦ Premium</span>`;
+    case 'relato':
+      return `<span class="absolute inset-0 bg-[#F4ECE0]"></span>${sq('inset-x-0 top-0 h-[56%] bg-gradient-to-b from-[#3a2a22] to-[#1d130e]')}
+        <span class="absolute left-2.5 top-[16%] text-[8px] uppercase tracking-[.2em] text-[#e9d6b8]/80" style="font-family:'Jost',sans-serif">Rioja</span>
+        <span class="absolute left-2.5 top-[26%] text-[17px] leading-none text-[#F4ECE0]" style="font-family:'Cormorant',Georgia,serif">Mi <i class="text-[#d8b27e]">tienda</i></span>
+        ${sq('left-2.5 top-[45%] h-1 w-10 rounded bg-[#F4ECE0]/40')}
+        ${sq('left-2.5 bottom-2 h-[34%] w-[28%] rounded-md bg-[#c9a27a]')}${sq('left-[36%] bottom-4 h-[34%] w-[28%] rounded-md bg-[#7a2030]')}${sq('left-[69%] bottom-2 h-[34%] w-[24%] rounded-md bg-[#b8884b]')}
+        <span class="absolute right-1.5 top-1.5 rounded-md bg-[#F4ECE0] px-1.5 py-0.5 text-[9px] font-semibold text-[#2b1b14]">✦ Premium</span>`;
     case 'giro':
       return `<span class="absolute inset-0 bg-[#F6F1E9]"></span>${sq('inset-y-0 left-0 w-1/2 bg-[#E9DCCB]')}
         ${sq('left-[25%] top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40')}
@@ -3204,6 +3211,7 @@ function renderPortadaPanel() {
     una: ['Foto de portada', '', `${nombre} usa solo la primera foto. También sale al compartir tu tienda.`],
     marca: ['Foto de “La marca”', '', `En ${nombre} la primera foto sale en la sección “La marca”. También sale al compartir tu tienda.`],
     desfile: ['Foto de la primera pantalla', '', 'Va la primera foto. También sale al compartir tu tienda.'],
+    relato: ['Fotos de portada', '(hasta 6)', 'La primera va detrás del nombre (o mientras carga tu video). La segunda sale en la franja “Desde …” más abajo. La primera también sale al compartir tu tienda.'],
     0: ['Foto para compartir tu tienda', '', `${nombre} no muestra fotos en la portada. La primera foto se usa solo cuando compartes tu enlace (WhatsApp, Facebook).`],
   }[p.fotos] || ['Fotos de portada', '(hasta 6)', ''];
   $('cfgCoversTitle').textContent = fotos[0];
@@ -3284,12 +3292,15 @@ function resetDsPos() {
 })();
 function renderDsVideo() {
   if (!$('cfgDsVideoRow')) return;
-  show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'desfile' && $('cfgDsCover').value === 'video');
+  const rl = typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'relato';
+  show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && ((configTpl.id === 'desfile' && $('cfgDsCover').value === 'video') || rl));
   dsPanelMode();
-  $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.' : 'Va el video de la plantilla (tela con luz).';
+  $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.'
+    : rl ? 'Sin video: detrás del nombre va tu primera foto de portada.' : 'Va el video de la plantilla (tela con luz).';
   $('cfgDsVideoLabel').textContent = configDsVideo ? 'Cambiar video' : 'Subir tu video';
   show('cfgDsVideoRemove', !!configDsVideo);
-  // Celular de muestra con el video que va (el propio o el de la plantilla)
+  // Celular de muestra con el video que va (el propio o el de la plantilla); Relato no lo usa
+  if (rl) return;
   const v = $('cfgDsPhoneVideo');
   const src = configDsVideo || '/assets/video/desfile-tela.mp4?v=2';
   if (v && v.getAttribute('src') !== src) {
@@ -3306,7 +3317,11 @@ function renderDsVideo() {
 function dsPanelMode() {
   if (!$('cfgDsBox') || typeof configTpl === 'undefined' || !configTpl) return;
   const ds = configTpl.id === 'desfile';
-  show('cfgDsBox', ds);
+  const rl = configTpl.id === 'relato'; // Relato: solo el video de portada (va detrás del nombre)
+  show('cfgDsBox', ds || rl);
+  show('cfgDsCoverRow', ds);
+  show('cfgDsPosBox', ds);
+  if (rl) { show('cfgFigBox', false); show('cfgCoversWrap', true); show('cfgDsModeHint', false); return; }
   if (!ds) return;
   const mode = $('cfgDsCover').value;
   show('cfgFigBox', mode === 'figura');

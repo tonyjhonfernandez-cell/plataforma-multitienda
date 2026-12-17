@@ -438,6 +438,58 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
 });
 
+test('migración 015: /prueba estrena Relato con fotos nuevas y videos, sin tocar Sabores ni borrar fotos', async () => {
+  const mig = (await import('../migrations/015_prueba_relato.js')).default;
+  const up = fs.mkdtempSync(path.join(os.tmpdir(), 'cataloko-015-'));
+  await db.query('BEGIN');
+  try {
+    await db.query(`INSERT INTO tiendas (slug, nombre, banner_url, redes) VALUES ('prueba', 'Sabores', '/uploads/prueba/banner.webp',
+      '{"plantilla":"atelier","portadas":["/uploads/prueba/b2.webp"],"portada":{"titulo":"Hola"}}')`);
+    await db.query("INSERT INTO tiendas (slug, nombre, redes) VALUES ('sabores-artesanales-l-s', 'Sabores', '{\"plantilla\":\"principal\"}')");
+    await db.query(`INSERT INTO productos (id, slug, nombre, imagenes) VALUES
+      ('PROD-1796145154149-p', 'prueba', 'Uvachado', '["/uploads/prueba/u1.webp"]'),
+      ('PROD-1796145154149', 'sabores-artesanales-l-s', 'Uvachado', '["/uploads/sabores-artesanales-l-s/u1.webp"]')`);
+    const antes = JSON.stringify((await db.query("SELECT * FROM productos WHERE slug = 'sabores-artesanales-l-s'")).rows);
+    await mig(db, { uploadsDir: up });
+    const t = (await db.query("SELECT banner_url, redes FROM tiendas WHERE slug = 'prueba'")).rows[0];
+    assert.equal(t.redes.plantilla, 'relato');
+    assert.equal(t.redes.portada.titulo, 'Hola'); // lo que la tienda escribió se conserva
+    assert.equal(t.redes.portada.video, '/uploads/prueba/video_sabores-portada.mp4');
+    assert.equal(t.banner_url, '/uploads/prueba/portada_sabores.webp');
+    assert.deepEqual(t.redes.portadas, ['/uploads/prueba/portada_rioja.webp', '/uploads/prueba/banner.webp', '/uploads/prueba/b2.webp']);
+    for (const f of ['video_sabores-portada.mp4', 'portada_sabores.webp', 'portada_sabores-w500.webp', 'portada_rioja-w900.webp']) {
+      assert.ok(fs.existsSync(path.join(up, 'prueba', f)), f);
+    }
+    const p = (await db.query("SELECT imagenes, video FROM productos WHERE id = 'PROD-1796145154149-p'")).rows[0];
+    assert.equal(p.video, '/assets/demo/sabores/sabores-p02.mp4');
+    assert.equal(p.imagenes[0], '/assets/demo/sabores/sabores-p02-a.webp');
+    assert.equal(p.imagenes.at(-1), '/uploads/prueba/u1.webp'); // la foto de antes queda detrás
+    for (const u of [p.video, ...p.imagenes.slice(0, -1)]) assert.ok(fs.existsSync(new URL(`../..${u}`, import.meta.url)), u);
+    assert.equal(JSON.stringify((await db.query("SELECT * FROM productos WHERE slug = 'sabores-artesanales-l-s'")).rows), antes);
+    assert.equal((await db.query("SELECT redes->>'plantilla' p FROM tiendas WHERE slug = 'sabores-artesanales-l-s'")).rows[0].p, 'principal');
+    await mig(db, { uploadsDir: up }); // una segunda vez no hace nada
+    assert.equal((await db.query("SELECT jsonb_array_length(imagenes) n FROM productos WHERE id = 'PROD-1796145154149-p'")).rows[0].n, 4);
+    // La API entrega el video del producto
+    await db.query("INSERT INTO usuarios (id, slug, rol, usuario, password_hash) VALUES ('USR-T015', 'prueba', 'TIENDA', 'u015', 'x')");
+    await db.query('COMMIT');
+    const r = await (await fetch(`${B}/api/tienda?slug=prueba`)).json();
+    assert.equal(r.productos[0].video, '/assets/demo/sabores/sabores-p02.mp4');
+  } finally {
+    await db.query('ROLLBACK').catch(() => {});
+    await db.query("DELETE FROM usuarios WHERE id = 'USR-T015'");
+    await db.query("DELETE FROM productos WHERE slug IN ('prueba', 'sabores-artesanales-l-s')");
+    await db.query("DELETE FROM tiendas WHERE slug IN ('prueba', 'sabores-artesanales-l-s')");
+    fs.rmSync(up, { recursive: true, force: true });
+  }
+});
+
+test('migración 014: columna de video y /prueba recupera nombre y logo de Sabores', async () => {
+  const sql = fs.readFileSync(new URL('../migrations/014_video_producto_y_sabores.sql', import.meta.url), 'utf8');
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS video/);
+  assert.match(sql, /WHERE p\.slug = 'prueba' AND o\.slug = 'sabores-artesanales-l-s'/);
+  assert.doesNotMatch(sql, /DELETE/i);
+});
+
 test('migración 013: el logo nuevo solo cambia en la tienda /prueba', async () => {
   const sql = fs.readFileSync(new URL('../migrations/013_prueba_logo.sql', import.meta.url), 'utf8');
   assert.match(sql, /WHERE slug = 'prueba';/);
