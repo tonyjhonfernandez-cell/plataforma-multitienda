@@ -438,6 +438,50 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
 });
 
+test('migración 011: Dulce Aurora pasa a /dulce-aurora y /prueba es copia de Sabores sin tocar el original', async () => {
+  const mig = (await import('../migrations/011_dulce_aurora_y_prueba.js')).default;
+  const up = fs.mkdtempSync(path.join(os.tmpdir(), 'cataloko-011-'));
+  for (const [d, f] of [['prueba', 'prod_a.webp'], ['sabores-artesanales-l-s', 'prod_b.webp'], ['sabores-artesanales-l-s', 'logo.webp']]) {
+    fs.mkdirSync(path.join(up, d), { recursive: true });
+    fs.writeFileSync(path.join(up, d, f), f);
+  }
+  const foto = (s, f) => JSON.stringify([`/uploads/${s}/${f}`]);
+  const leer = async (slug) => JSON.stringify((await db.query(`SELECT t.*, (SELECT json_agg(x ORDER BY x.id) FROM productos x WHERE x.slug = t.slug) prods,
+      (SELECT json_agg(x ORDER BY x.id) FROM categorias x WHERE x.slug = t.slug) cats FROM tiendas t WHERE t.slug = $1`, [slug])).rows[0]);
+  await db.query('BEGIN');
+  try {
+    await db.query("INSERT INTO tiendas (slug, nombre, whatsapp) VALUES ('prueba', 'Dulce Aurora', '51900000001')");
+    await db.query("INSERT INTO usuarios (id, slug, rol, usuario, password_hash) VALUES ('USR-T011', 'prueba', 'TIENDA', 'u011', 'hash-prueba')");
+    await db.query("INSERT INTO productos (id, slug, nombre, imagenes) VALUES ('P-A', 'prueba', 'Torta', $1)", [foto('prueba', 'prod_a.webp')]);
+    await db.query("INSERT INTO tiendas (slug, nombre, whatsapp, logo_url, en_vitrina) VALUES ('sabores-artesanales-l-s', 'Sabores', '51900000002', '/uploads/sabores-artesanales-l-s/logo.webp', true)");
+    await db.query("INSERT INTO categorias (id, slug, nombre) VALUES ('C-B', 'sabores-artesanales-l-s', 'Panes')");
+    await db.query("INSERT INTO productos (id, slug, nombre, id_cat, imagenes) VALUES ('P-B', 'sabores-artesanales-l-s', 'Pan', 'C-B', $1)", [foto('sabores-artesanales-l-s', 'prod_b.webp')]);
+    const antes = await leer('sabores-artesanales-l-s');
+    await mig(db, { uploadsDir: up });
+    assert.equal(await leer('sabores-artesanales-l-s'), antes, 'la tienda original queda igual');
+    const da = (await db.query("SELECT imagenes FROM productos WHERE slug = 'dulce-aurora'")).rows;
+    assert.deepEqual(da.map((r) => r.imagenes), [['/uploads/dulce-aurora/prod_a.webp']]);
+    assert.equal((await db.query("SELECT slug FROM usuarios WHERE id = 'USR-T011'")).rows[0].slug, 'dulce-aurora');
+    const t = (await db.query("SELECT * FROM tiendas WHERE slug = 'prueba'")).rows[0];
+    assert.equal(t.nombre, 'Sabores');
+    assert.equal(t.logo_url, '/uploads/prueba/logo.webp');
+    assert.equal(t.whatsapp, '51900000001'); // los pedidos de prueba no llegan a la dueña de Sabores
+    assert.equal(t.en_vitrina, false);
+    const p = (await db.query("SELECT id, id_cat, imagenes FROM productos WHERE slug = 'prueba'")).rows;
+    assert.deepEqual(p, [{ id: 'P-B-p', id_cat: 'C-B-p', imagenes: ['/uploads/prueba/prod_b.webp'] }]);
+    assert.equal((await db.query("SELECT password_hash FROM usuarios WHERE usuario = 'prueba'")).rows[0].password_hash, 'hash-prueba');
+    // Fotos: todo copiado, nada borrado
+    for (const f of ['dulce-aurora/prod_a.webp', 'prueba/prod_a.webp', 'prueba/prod_b.webp', 'prueba/logo.webp', 'sabores-artesanales-l-s/prod_b.webp', 'sabores-artesanales-l-s/logo.webp']) {
+      assert.ok(fs.existsSync(path.join(up, f)), f);
+    }
+    await mig(db, { uploadsDir: up }); // una segunda vez no hace nada
+    assert.equal((await db.query("SELECT count(*)::int n FROM tiendas WHERE slug IN ('prueba', 'dulce-aurora')")).rows[0].n, 2);
+  } finally {
+    await db.query('ROLLBACK');
+    fs.rmSync(up, { recursive: true, force: true });
+  }
+});
+
 test('migración 010: fotos nuevas de /prueba van primero y conservan las anteriores', async () => {
   const fs = await import('node:fs/promises');
   const sql = await fs.readFile(new URL('../migrations/010_dulce_aurora_fotos.sql', import.meta.url), 'utf8');
