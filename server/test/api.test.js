@@ -438,6 +438,11 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
 });
 
+test('migración 012: solo cambia el nombre de la tienda /prueba', async () => {
+  const sql = fs.readFileSync(new URL('../migrations/012_prueba_nombre.sql', import.meta.url), 'utf8');
+  assert.match(sql, /SET nombre = 'Prueba'.* WHERE slug = 'prueba';/);
+});
+
 test('migración 011: Dulce Aurora pasa a /dulce-aurora y /prueba es copia de Sabores sin tocar el original', async () => {
   const mig = (await import('../migrations/011_dulce_aurora_y_prueba.js')).default;
   const up = fs.mkdtempSync(path.join(os.tmpdir(), 'cataloko-011-'));
