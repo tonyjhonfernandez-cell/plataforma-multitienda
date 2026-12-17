@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="c"><circle cx="256" cy="256" r="214"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#255b4a"/><stop offset="1" stop-color="#173d32"/>
+    </linearGradient>
+  </defs>
+  <!-- disco exterior -->
+  <circle cx="256" cy="256" r="250" fill="#1f4d3f"/>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="#c9a46a" stroke-width="6"/>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <!-- grano de café como sol -->
+    <g transform="translate(256 188) rotate(-28)">
+      <ellipse rx="66" ry="90" fill="#d1ac70"/>
+      <path d="M-4 -86 C -34 -34, 30 30, 4 86" fill="none" stroke="#1f4d3f" stroke-width="12" stroke-linecap="round"/>
+    </g>
+    <!-- montañas lejanas -->
+    <path d="M-10 372 L96 262 L150 312 L226 232 L300 318 L360 270 L522 380 L522 522 L-10 522 Z" fill="#2f6b57"/>
+    <!-- montaña principal con nieve -->
+    <path d="M-10 420 L150 286 L214 336 L300 252 L420 360 L522 300 L522 522 L-10 522 Z" fill="#f3ead8"/>
+    <path d="M-10 436 L150 312 L214 360 L300 280 L420 382 L522 324 L522 522 L-10 522 Z" fill="#a8783f"/>
+    <path d="M300 252 L276 276 L290 272 L300 286 L312 270 L326 276 Z" fill="#f3ead8"/>
+    <!-- surcos del cafetal -->
+    <g fill="none" stroke="#7d5427" stroke-width="7" stroke-linecap="round" opacity=".7">
+      <path d="M60 470 Q 200 410 340 452"/>
+      <path d="M150 500 Q 290 440 470 470"/>
+    </g>
+  </g>
+</svg>

@@ -438,6 +438,15 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
 });
 
+test('migración 009: el logo nuevo solo cambia en la tienda /cafe', async () => {
+  const fs = await import('node:fs/promises');
+  const sql = await fs.readFile(new URL('../migrations/009_cafe_logo.sql', import.meta.url), 'utf8');
+  assert.match(sql, /WHERE slug = 'cafe';/);
+  const m = sql.match(/'(\/assets\/demo\/cafe\/[\w-]+\.webp)'/);
+  assert.ok(m, 'la migración apunta a un logo en /assets/demo/cafe/');
+  await fs.access(new URL(`../..${m[1]}`, import.meta.url)); // el logo existe en el repo
+});
+
 test('migración 008: fotos de la tienda de ejemplo /cafe solo cambian en esa tienda', async () => {
   const fs = await import('node:fs/promises');
   const sql = await fs.readFile(new URL('../migrations/008_cafe_fotos_reales.sql', import.meta.url), 'utf8');
