@@ -3370,8 +3370,26 @@ const TplDesfile = {
     } else dsSlides().forEach((s) => s.classList.add('is-in'));
     // El imán de pantallas (celular) se activa recién con los productos dibujados
     requestAnimationFrame(() => document.documentElement.classList.toggle('ds-snap', dsGroups.length > 0));
+    dsFitHeight();
   }
 };
+
+/** Cada pantalla mide justo lo que se ve. En iPhone la barra de Safari crece y se achica al bajar:
+ *  con una altura fija asomaba un pedazo del producto siguiente. */
+let dsFitOn = false;
+function dsFitHeight() {
+  const set = () => {
+    const h = window.innerHeight; // no visualViewport: con zoom de dedos se achica y cortaría la pantalla
+    document.documentElement.style.setProperty('--ds-vh', `${h}px`);
+  };
+  set();
+  if (dsFitOn) return;
+  dsFitOn = true;
+  let t = 0;
+  const later = () => { cancelAnimationFrame(t); t = requestAnimationFrame(set); };
+  window.addEventListener('resize', later);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', later);
+}
 
 /* ==================== COLORES PROPIOS DE CADA PLANTILLA ====================
    Textil, Arco, Órbita y Grano traen sus colores. La tienda puede cambiarlos uno por uno

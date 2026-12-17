@@ -1602,7 +1602,7 @@ html.ds-noscroll { overflow: hidden; }
 @media (max-width: 899px) { .ds-bottle { height: min(34svh, 19rem); } .ds-bimg { max-height: min(34svh, 19rem); } }
 /* Desfile en celular: cada producto ocupa exactamente una pantalla y el deslizamiento se detiene en cada uno */
 @media (max-width: 899px) {
-  .ds-slide { height: 100vh; height: 100svh; min-height: 0; scroll-snap-stop: always; }
+  .ds-slide { height: 100vh; height: 100svh; height: var(--ds-vh, 100svh); min-height: 0; scroll-snap-stop: always; }
   .ds-right { flex: 1 1 auto; min-height: 0; padding-top: 4.25rem; }
   .ds-slide:has(.ds-sizes:not(:empty)) .ds-right { padding-top: 7.25rem; }
   .ds-bottle, .ds-bimg { height: 100%; max-height: 100%; }
