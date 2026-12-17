@@ -65,3 +65,8 @@ Todo lo que generes para que luego lo revise Claude va en **`material/<tema>/`**
 5. Cambios pequeños y claros. Mensaje de commit en español que diga qué cambió y por qué.
 6. Servicios de pago o que escalen solos: no. Presupuesto S/ 0; servidor ARM64 compartido con otras apps
    (no toques nada fuera de Cataloko).
+7. **Sin textos que expliquen lo obvio** en las tiendas: no pongas etiquetas, pies de foto ni avisos que
+   aclaren lo que ya se ve (“Video · 4 fotos”, “3 productos”, “10 productos · 4 categorías”, “Desliza”,
+   “Elige aquí…”, “Pedidos por WhatsApp”). El diseño debe entenderse solo; usa iconos o nada.
+8. **Fotos generadas con IA**: cada ingrediente debe verse real e inconfundible para alguien del Perú
+   (ej.: cacao = granos de cacao o chocolate; nada de frutos raros que parezcan otra cosa). Si dudas, no lo pongas.

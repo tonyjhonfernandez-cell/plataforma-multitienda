@@ -3503,7 +3503,6 @@ function rlCard(p, i, lead) {
         ${imgs[1] ? `<img class="rl-img2" src="${esc(imgUrl(imgs[1], 900))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
         ${v ? `<video class="rl-vid" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true" data-src="${esc(v)}"></video>` : ''}
         ${pct ? `<span class="rl-off">−${pct}%</span>` : ''}
-        ${imgs.length > 1 || v ? `<span class="rl-count">${v ? '<i class="rl-live" aria-hidden="true"></i>' : ''}${v ? 'Video · ' : ''}${imgs.length} ${imgs.length === 1 ? 'foto' : 'fotos'}</span>` : ''}
       </button>
       <div class="rl-info">
         <h3 class="rl-name"><button type="button" onclick="rlOpen(${jsArg(p.id)})">${esc(rlName(p))}</button></h3>
@@ -3520,7 +3519,7 @@ function rlCard(p, i, lead) {
 function rlRibbon(cfg) {
   const place = locationLabel(cfg);
   const cats = rlChapters().map((c) => c.name);
-  const items = [place && `Desde ${place}`, ...cats, normalizeWhatsapp(cfg.whatsapp) && 'Pedidos por WhatsApp'].filter(Boolean);
+  const items = [place && `Desde ${place}`, ...cats].filter(Boolean);
   if (!items.length) return '';
   const row = items.map((t) => `<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join('');
   return `<div class="rl-ribbon" aria-label="${esc(items.join(' · '))}"><div class="rl-ribbon-in" aria-hidden="true">${row}${row}</div></div>`;
@@ -3571,14 +3570,12 @@ const TplRelato = {
               ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="rl-btn is-ghost">${rlSvg('wa')}<span>WhatsApp</span></a>` : ''}
             </div>
           </div>
-          <a href="#rlCarta" class="rl-scroll" onclick="event.preventDefault(); rlGo('rlCarta')" aria-label="Bajar a la carta"><span>Desliza</span><i aria-hidden="true"></i></a>
+          <a href="#rlCarta" class="rl-scroll" onclick="event.preventDefault(); rlGo('rlCarta')" aria-label="Bajar a la carta"><i aria-hidden="true"></i></a>
         </section>
         ${rlRibbon(cfg)}
         ${cfg.slogan ? `
         <section class="rl-intro" aria-label="Sobre ${esc(cfg.nombre)}">
-          <p class="rl-eyebrow rl-rv">${esc(cfg.nombre)}</p>
           <p class="rl-manifest" id="rlManifest">${esc(cfg.slogan).split(/\s+/).map((w) => `<span>${w}</span>`).join(' ')}</p>
-          <dl class="rl-facts rl-rv" id="rlFacts"></dl>
         </section>` : ''}
         <div class="rl-index" id="rlIndexWrap"><nav class="rl-index-in" id="rlIndex" aria-label="Categorías"></nav></div>
         <div id="rlCarta" class="rl-carta"></div>
@@ -3592,9 +3589,7 @@ const TplRelato = {
           </div>
         </section>` : ''}
         <section class="rl-end" aria-label="Haz tu pedido">
-          <p class="rl-eyebrow rl-rv">Tu pedido</p>
           <h2 class="rl-rv">¿Se te antojó <em>algo</em>?</h2>
-          <p class="rl-end-p rl-rv">Elige aquí lo que quieras y envía tu pedido por WhatsApp.</p>
           <div class="rl-end-cta rl-rv">
             <button type="button" class="rl-btn is-dark" onclick="openCartDrawer()">${rlSvg('bag')}<span>Ver mi pedido</span></button>
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="rl-btn is-line">${rlSvg('wa')}<span>Escribir por WhatsApp</span></a>` : ''}
@@ -3641,13 +3636,11 @@ const TplRelato = {
     // Solo cambió el pedido: se cambian los botones, sin volver a dibujar (los videos siguen)
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
-    const total = chapters.reduce((n, c) => n + c.items.length, 0);
     box.innerHTML = chapters.length ? chapters.map((c, ci) => `
       <section class="rl-ch" id="rlCh${ci}" aria-labelledby="rlChT${ci}">
         <header class="rl-ch-head rl-rv">
           <span class="rl-ch-n">${giPad(ci + 1)}</span>
           <h2 class="rl-ch-t" id="rlChT${ci}">${rlTitleWords(c.name)}</h2>
-          <p class="rl-ch-c">${c.items.length} ${c.items.length === 1 ? 'producto' : 'productos'}</p>
         </header>
         <div class="rl-grid${c.items.length === 1 ? ' is-one' : ''}">${c.items.map((p, i) => rlCard(p, i, i === 0 && c.items.length !== 2)).join('')}</div>
       </section>`).join('') : `<div class="rl-empty">${tplEmpty()}</div>`;
@@ -3658,12 +3651,6 @@ const TplRelato = {
     $('rlIndexWrap').hidden = chapters.length < 2;
     const nav = $('rlNav');
     if (nav) nav.innerHTML = chapters.length > 1 ? links : '';
-    const facts = $('rlFacts');
-    if (facts) {
-      const place = locationLabel(storeData.config);
-      facts.innerHTML = [[total, total === 1 ? 'producto' : 'productos'], [chapters.length, chapters.length === 1 ? 'categoría' : 'categorías'], place ? [place.split(',')[0], (place.split(',')[1] || '').trim() || 'Perú'] : null]
-        .filter(Boolean).map(([a, b]) => `<div><dt>${esc(String(a))}</dt><dd>${esc(b)}</dd></div>`).join('');
-    }
     rlWatch();
     rlFrame();
   }
@@ -3717,7 +3704,9 @@ function rlFrame() {
   if (rlReduced()) return;
   // Portada: el video baja más lento y se oscurece un poco
   const hm = $('rlHeroMedia');
-  if (hm && y < vh * 1.2) hm.style.transform = `translate3d(0, ${(y * 0.32).toFixed(1)}px, 0) scale(${(1 + y / vh * 0.06).toFixed(4)})`;
+  // Solo con mouse: en celular el desplazamiento por código va atrasado y se ve temblar
+  const fino = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (fino && hm && y < vh * 1.2) hm.style.transform = `translate3d(0, ${(y * 0.3).toFixed(1)}px, 0)`;
   // Frase: se ilumina palabra por palabra mientras se lee
   const m = $('rlManifest');
   if (m) {
@@ -3737,7 +3726,7 @@ function rlFrame() {
   if (on && idx.dataset.cur !== String(cur)) { idx.dataset.cur = String(cur); idx.scrollTo({ left: on.offsetLeft - 16, behavior: 'smooth' }); }
   // Franja de su tierra: la foto se desplaza más lento que la página
   const land = $('rlLand');
-  if (land) {
+  if (land && fino) {
     const r = land.parentElement.getBoundingClientRect();
     if (r.bottom > 0 && r.top < vh) land.style.transform = `translate3d(0, ${((r.top + r.height / 2 - vh / 2) * -0.18).toFixed(1)}px, 0)`;
   }

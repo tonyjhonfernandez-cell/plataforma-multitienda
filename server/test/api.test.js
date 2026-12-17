@@ -483,6 +483,40 @@ test('migración 015: /prueba estrena Relato con fotos nuevas y videos, sin toca
   }
 });
 
+test('migración 016: /prueba cambia el cacao de IA por fotos reales y estrena videos -v2', async () => {
+  const mig = (await import('../migrations/016_prueba_cacao_real.js')).default;
+  const up = fs.mkdtempSync(path.join(os.tmpdir(), 'cataloko-016-'));
+  const A = '/assets/demo/sabores/sabores-';
+  try {
+    await db.query(`INSERT INTO tiendas (slug, nombre, banner_url, redes) VALUES ('prueba', 'Sabores', '/uploads/prueba/portada_sabores.webp',
+      '{"plantilla":"relato","portada":{"titulo":"Hola","video":"/uploads/prueba/video_sabores-portada.mp4"}}')`);
+    await db.query("INSERT INTO tiendas (slug, nombre, redes) VALUES ('sabores-artesanales-l-s', 'Sabores', '{}')");
+    await db.query(`INSERT INTO productos (id, slug, nombre, imagenes, video) VALUES
+      ('PROD-1797195579905611-p', 'prueba', 'Bombón', $1, '${A}p09.mp4'),
+      ('PROD-1797195579905611', 'sabores-artesanales-l-s', 'Bombón', '["/uploads/sabores-artesanales-l-s/b.webp"]', '')`,
+    [JSON.stringify([`${A}p09-a.webp`, `${A}p09-b.webp`, `${A}amb-cacao-fruto.webp`, '/uploads/prueba/b.webp'])]);
+    const antes = JSON.stringify((await db.query("SELECT * FROM productos WHERE slug = 'sabores-artesanales-l-s'")).rows);
+    await mig(db, { uploadsDir: up });
+    await mig(db, { uploadsDir: up }); // repetir no cambia nada
+    const t = (await db.query("SELECT banner_url, redes FROM tiendas WHERE slug = 'prueba'")).rows[0];
+    assert.equal(t.banner_url, '/uploads/prueba/portada_sabores-v2.webp');
+    assert.equal(t.redes.portada.video, '/uploads/prueba/video_sabores-portada-v2.mp4');
+    assert.equal(t.redes.portada.titulo, 'Hola');
+    for (const f of ['video_sabores-portada-v2.mp4', 'portada_sabores-v2.webp', 'portada_sabores-v2-w160.webp', 'portada_sabores-v2-w900.webp']) {
+      assert.ok(fs.existsSync(path.join(up, 'prueba', f)), f);
+    }
+    const p = (await db.query("SELECT imagenes, video FROM productos WHERE id = 'PROD-1797195579905611-p'")).rows[0];
+    assert.equal(p.video, `${A}p09-v2.mp4`);
+    assert.deepEqual(p.imagenes, [`${A}p09-a.webp`, `${A}p09-b-v2.webp`, `${A}real-abierto.webp`, '/uploads/prueba/b.webp']);
+    for (const u of [p.video, ...p.imagenes.slice(0, -1)]) assert.ok(fs.existsSync(new URL(`../..${u}`, import.meta.url)), u);
+    assert.equal(JSON.stringify((await db.query("SELECT * FROM productos WHERE slug = 'sabores-artesanales-l-s'")).rows), antes);
+  } finally {
+    await db.query("DELETE FROM productos WHERE slug IN ('prueba', 'sabores-artesanales-l-s')");
+    await db.query("DELETE FROM tiendas WHERE slug IN ('prueba', 'sabores-artesanales-l-s')");
+    fs.rmSync(up, { recursive: true, force: true });
+  }
+});
+
 test('migración 014: columna de video y /prueba recupera nombre y logo de Sabores', async () => {
   const sql = fs.readFileSync(new URL('../migrations/014_video_producto_y_sabores.sql', import.meta.url), 'utf8');
   assert.match(sql, /ADD COLUMN IF NOT EXISTS video/);
