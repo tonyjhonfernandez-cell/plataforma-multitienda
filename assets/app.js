@@ -1621,7 +1621,7 @@ function renderStoreProducts() {
   $('catalogTitle').textContent = searchTerm
     ? 'Resultados'
     : selectedCatId === 'all' ? 'Catálogo' : getStoreCategoryName(selectedCatId) || 'Catálogo';
-  $('storeProductCount').textContent = `${filtered.length} producto${filtered.length === 1 ? '' : 's'}`;
+  $('storeProductCount').textContent = ''; // sin contador: se ve solo (AGENTS.md regla 7)
 
   if (filtered.length === 0) {
     grid.innerHTML = `

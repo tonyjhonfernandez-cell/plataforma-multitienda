@@ -395,7 +395,7 @@ function flaggedProducts(max = 10) {
 function tplSetHeading(count) {
   const name = selectedCatId === FAV_CAT ? 'Tus favoritos' : selectedCatId === 'all' ? 'Catálogo' : niceName(getStoreCategoryName(selectedCatId)) || 'Catálogo';
   $('catalogTitle').textContent = searchTerm ? 'Resultados' : name;
-  $('storeProductCount').textContent = `${count} producto${count === 1 ? '' : 's'}`;
+  $('storeProductCount').textContent = ''; // sin contador: se ve solo (AGENTS.md regla 7)
 }
 
 function tplEmpty() {
@@ -417,11 +417,11 @@ function waLink(cfg, cls, label = 'Escribir por WhatsApp') {
   return phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="${cls}">${label}</a>` : '';
 }
 
-function tplTextTabs(itemCls, onCls, withCount = false) {
+function tplTextTabs(itemCls, onCls) {
   const items = tplCategoryItems();
   show('categorySection', items.length > 0);
   $('categoryChips').innerHTML = items.map((c) => `
-    <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="${itemCls} ${selectedCatId === c.id ? onCls : ''}">${esc(c.name)}${withCount ? ` <span class="tpl-count">${c.count}</span>` : ''}</button>`).join('');
+    <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="${itemCls} ${selectedCatId === c.id ? onCls : ''}">${esc(c.name)}</button>`).join('');
 }
 
 /** Cinta de texto en movimiento (Boutique y Editorial). */
@@ -440,22 +440,16 @@ const TplNeon = {
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo' });
     const phone = normalizeWhatsapp(cfg.whatsapp);
-    const total = (storeData.productos || []).length;
-    const cats = (storeData.categorias || []).filter((c) => (storeData.productos || []).some((p) => p.idCat === c.id)).length;
     $('heroContainer').innerHTML = `
       <section class="nx-hero">
         <div class="nx-hero-copy">
-          <div class="flex flex-wrap items-center gap-2"><p class="nx-status"><span class="nx-led" aria-hidden="true"></span>Catálogo en línea</p>${openStatusPill(cfg, 'on-dark')}</div>
+          <div class="flex flex-wrap items-center gap-2">${openStatusPill(cfg, 'on-dark')}</div>
           <div class="mt-5 flex items-center gap-4">
             ${logo ? `<div class="nx-ring shrink-0">${logo}</div>` : ''}
             <h1 class="nx-title">${esc(cv.titulo)}</h1>
           </div>
           ${cv.texto ? `<p class="nx-slogan">${esc(cv.texto)}</p>` : ''}
-          <dl class="nx-stats">
-            <div><dt>Productos</dt><dd>${total}</dd></div>
-            ${cats > 1 ? `<div><dt>Categorías</dt><dd>${cats}</dd></div>` : ''}
-            ${place ? `<div class="min-w-0"><dt>Ubicación</dt><dd class="truncate">${esc(place)}</dd></div>` : ''}
-          </dl>
+          ${place ? `<dl class="nx-stats"><div class="min-w-0"><dt>Ubicación</dt><dd class="truncate">${esc(place)}</dd></div></dl>` : ''}
           <div class="mt-6 flex flex-wrap items-center gap-3">
             ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="nx-hold nx-hold-lg">
               <span class="nx-hold-txt"><b>WhatsApp</b><small>Escríbenos</small></span>
@@ -472,7 +466,7 @@ const TplNeon = {
     if (list.length < 2) return '';
     return `
       <section class="mt-8">
-        <div class="nx-section-head"><h2>${title}</h2><span>${list.length}</span></div>
+        <div class="nx-section-head"><h2>${title}</h2></div>
         <div class="nx-rail no-scrollbar">${list.map((p) => `
           <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="nx-mini" aria-label="Ver ${esc(prodName(p))}">
             <span class="nx-mini-img">${imgTag(p, 300, 'h-full w-full object-cover')}</span>
@@ -485,7 +479,7 @@ const TplNeon = {
     const items = tplCategoryItems();
     show('categorySection', items.length > 0);
     $('categoryChips').innerHTML = items.length ? `<div class="nx-track" role="group" aria-label="Categorías">${items.map((c) => `
-      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="nx-seg ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.name)}<span class="nx-seg-n">${c.count}</span></button>`).join('')}</div>` : '';
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="nx-seg ${selectedCatId === c.id ? 'is-on' : ''}">${esc(c.name)}</button>`).join('')}</div>` : '';
   },
   products() {
     const list = tplFilteredProducts();
@@ -538,7 +532,6 @@ const TplVitrina = {
         <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
           ${logo ? `<div class="vt-logo shrink-0">${logo}</div>` : ''}
           <div class="min-w-0">
-            <p class="vt-kicker">Catálogo online</p>
             <h1 class="vt-title">${esc(cv.titulo)}</h1>
             ${cv.texto ? `<p class="vt-soft mt-2 max-w-xl text-base">${esc(cv.texto)}</p>` : ''}
           </div>
@@ -546,7 +539,6 @@ const TplVitrina = {
         <div class="mt-5 flex flex-wrap items-center gap-2">
           ${openStatusPill(cfg, 'vt-chip')}
           ${place ? `<span class="vt-chip vt-chip-static">${esc(place)}</span>` : ''}
-          <span class="vt-chip vt-chip-static">${(storeData.productos || []).length} productos</span>
           ${waLink(cfg, 'vt-cta', 'Escribir por WhatsApp')}
         </div>
       </section>
@@ -554,7 +546,7 @@ const TplVitrina = {
     if (!featured) return;
     const h = document.createElement('glass-product-hero');
     const cat = catName(featured);
-    const feats = [cat, featured.imagenes.length > 1 ? `${featured.imagenes.length} fotos` : '', 'Pedido por WhatsApp'].filter(Boolean);
+    const feats = [cat].filter(Boolean);
     Object.entries({
       theme: tpl.theme,
       'product-id': featured.id,
@@ -809,7 +801,7 @@ const TplBoutique = {
         <div class="bq-hero-shade"></div>
         <div class="relative flex min-h-[inherit] flex-col items-center justify-end px-6 pb-12 text-center text-white sm:pb-16">
           ${logo ? `<div class="bq-logo mb-5">${logo}</div>` : ''}
-          <p class="bq-eyebrow">${esc(place || 'Catálogo online')}</p>
+          ${place ? `<p class="bq-eyebrow">${esc(place)}</p>` : ''}
           <h1 class="font-tpl mt-3 text-[2.6rem] font-medium leading-[1.02] sm:text-7xl">${esc(cv.titulo)}</h1>
           ${cv.texto ? `<p class="font-tpl mt-3 max-w-lg text-lg italic text-white/85 sm:text-xl">${esc(cv.texto)}</p>` : ''}
           ${openStatusPill(cfg, 'mt-4 on-dark')}
@@ -875,7 +867,7 @@ const TplBoutique = {
     }).join('') : tplEmpty();
   },
   topbar(cfg) {
-    return tickerMarkup([cfg.slogan || cfg.nombre, 'Pedidos por WhatsApp', locationLabel(cfg)], 'bq-ticker');
+    return tickerMarkup([cfg.slogan || cfg.nombre, locationLabel(cfg)], 'bq-ticker');
   }
 };
 
@@ -902,7 +894,6 @@ const TplMercado = {
             <div class="mt-3 flex flex-wrap gap-2 text-xs font-extrabold">
               ${openStatusPill(cfg)}
               ${place ? `<span class="mk-info">${esc(place)}</span>` : ''}
-              <span class="mk-info mk-info-p">Pedidos por WhatsApp</span>
             </div>
           </div>
           ${waLink(cfg, 'mk-wa', 'Escribir por WhatsApp')}
@@ -910,7 +901,7 @@ const TplMercado = {
       </section>
       ${offers.length >= 2 ? `
       <section class="mt-7">
-        <div class="mb-3 flex items-end justify-between"><h2 class="font-tpl text-xl font-black text-slate-900">${offersTitle}</h2><span class="text-xs font-bold text-slate-500">Desliza</span></div>
+        <div class="mb-3 flex items-end justify-between"><h2 class="font-tpl text-xl font-black text-slate-900">${offersTitle}</h2></div>
         <div class="mk-rail no-scrollbar">${offers.map((p) => `
           <article class="mk-tile">
             <button type="button" onclick="openProductDetailModal(${jsArg(p.id)})" class="block aspect-square w-full overflow-hidden rounded-2xl bg-slate-100" aria-label="Ver ${esc(prodName(p))}">${imgTag(p, 360, 'h-full w-full object-cover')}</button>
@@ -923,7 +914,7 @@ const TplMercado = {
         </div>
       </section>` : ''}`;
   },
-  categories() { tplTextTabs('mk-pill', 'is-on', true); },
+  categories() { tplTextTabs('mk-pill', 'is-on'); },
   products() {
     const list = tplFilteredProducts();
     tplSetHeading(list.length);
@@ -968,30 +959,29 @@ const TplEditorial = {
     const cv = tplCover(cfg);
     const place = locationLabel(cfg);
     const logo = logoMarkup(cfg, 'hero', { defaultForma: 'circulo', px: { normal: 72, grande: 96, xl: 120 }[storeLogo(cfg).tamano] });
-    const total = (storeData.productos || []).length;
     const d = new Date();
     const fecha = d.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' });
     $('heroContainer').innerHTML = `
       <section class="ed-hero">
-        <div class="ed-meta"><span>Catálogo · ${esc(fecha)}</span><span>${total} productos</span></div>
+        <div class="ed-meta"><span>${esc(fecha)}</span></div>
         <div class="mt-5 flex flex-col items-start gap-4 sm:flex-row">
           ${logo ? `<div class="shrink-0">${logo}</div>` : ''}
           <h1 class="ed-title">${esc(cv.titulo)}</h1>
         </div>
         <div class="ed-rule mt-6 grid gap-4 pt-4 text-sm sm:grid-cols-3">
-          <p class="text-base font-medium leading-snug">${esc(cv.texto || 'Catálogo online con pedidos por WhatsApp.')}</p>
-          <div><p class="ed-mono">${esc(place || 'Pedidos por WhatsApp')}</p>${openStatusPill(cfg, 'mt-2')}</div>
+          <p class="text-base font-medium leading-snug">${esc(cv.texto || '')}</p>
+          <div><p class="ed-mono">${esc(place || '')}</p>${openStatusPill(cfg, 'mt-2')}</div>
           <p class="sm:text-right">${waLink(cfg, 'ed-cta', 'Escribir por WhatsApp →')}</p>
         </div>
-        ${cfg.bannerUrl ? `<figure class="ed-banner mt-6"><img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"><figcaption>Fig. 01 — ${esc(cfg.nombre)}</figcaption></figure>` : ''}
+        ${cfg.bannerUrl ? `<figure class="ed-banner mt-6"><img src="${esc(imgUrl(cfg.bannerUrl, 1600))}" alt="" class="h-full w-full object-cover" onerror="this.parentNode.remove()"></figure>` : ''}
       </section>
-      ${tickerMarkup([cfg.nombre, ...((storeData.categorias || []).filter((c) => (storeData.productos || []).some((p) => p.idCat === c.id)).map((c) => niceName(c.nombre))), 'Pedidos por WhatsApp'], 'ed-ticker')}`;
+      ${tickerMarkup([cfg.nombre, ...((storeData.categorias || []).filter((c) => (storeData.productos || []).some((p) => p.idCat === c.id)).map((c) => niceName(c.nombre)))], 'ed-ticker')}`;
   },
   categories() {
     const items = tplCategoryItems();
     show('categorySection', items.length > 0);
     $('categoryChips').innerHTML = items.map((c, i) => `
-      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="ed-tab ${selectedCatId === c.id ? 'is-on' : ''}"><span class="ed-mono opacity-60">${String(i + 1).padStart(2, '0')}</span> ${esc(c.name)} <span class="ed-mono opacity-60">(${c.count})</span></button>`).join('');
+      <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="ed-tab ${selectedCatId === c.id ? 'is-on' : ''}"><span class="ed-mono opacity-60">${String(i + 1).padStart(2, '0')}</span> ${esc(c.name)}</button>`).join('');
   },
   products() {
     const list = tplFilteredProducts();
@@ -1162,7 +1152,6 @@ function prPerks(cfg) {
   if (pays.length) out.push(['card', 'Formas de pago', pays.map((m) => PAGO_LABEL[m]).join(' · ')]);
   const st = openStatus(cfg);
   if (st) out.push(['clock', st.open ? 'Abierto ahora' : 'Cerrado ahora', st.text.replace(/^(Abierto|Cerrado)( ahora)?\s*[·-]?\s*/i, '').replace(/^./, (c) => c.toUpperCase()) || 'Revisa nuestro horario']);
-  if (normalizeWhatsapp(cfg.whatsapp)) out.push(['chat', 'Pedidos por WhatsApp', 'Te respondemos directo']);
   return out.slice(0, 4);
 }
 
@@ -1266,7 +1255,7 @@ const TplPrincipal = {
     side.innerHTML = `<h2 class="pr-side-head">Categorías</h2>
       <nav aria-label="Categorías">${items.map((c) => `
         <button type="button" onclick="filterByCategory(${jsArg(c.id)})" aria-pressed="${selectedCatId === c.id}" class="pr-side-item ${selectedCatId === c.id ? 'is-on' : ''}">
-          <span class="pr-side-ic">${icon(c)}</span><span class="min-w-0 flex-1">${esc(name(c))}</span><span class="pr-side-n">${c.count}</span>
+          <span class="pr-side-ic">${icon(c)}</span><span class="min-w-0 flex-1">${esc(name(c))}</span>
         </button>`).join('')}</nav>`;
   },
   products() {
@@ -1518,7 +1507,7 @@ const TplAtelier = {
     atStartScroll();
   },
   categories() {
-    tplTextTabs('at-tab', 'is-on', true);
+    tplTextTabs('at-tab', 'is-on');
   },
   products() {
     const list = tplFilteredProducts();
@@ -1753,7 +1742,7 @@ const TplArco = {
     $('navBrandContainer').after(nav);
   },
   categories() {
-    tplTextTabs('ac-tab', 'is-on', false);
+    tplTextTabs('ac-tab', 'is-on');
   },
   products() {
     const list = tplFilteredProducts();
@@ -2063,7 +2052,7 @@ const TplOrbita = {
     $('navBrandContainer').after(nav);
   },
   categories() {
-    tplTextTabs('or-pill', 'is-on', false);
+    tplTextTabs('or-pill', 'is-on');
   },
   products() {
     const list = tplFilteredProducts();
@@ -2187,7 +2176,7 @@ const TplGrano = {
     $('navBrandContainer').after(nav);
   },
   categories() {
-    tplTextTabs('gr-tab', 'is-on', false);
+    tplTextTabs('gr-tab', 'is-on');
   },
   products() {
     const list = tplFilteredProducts();
