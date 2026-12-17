@@ -910,7 +910,7 @@ function renderStoreWelcomeNoSlug() {
   box.innerHTML = `
     <section class="hero-home relative overflow-hidden bg-white">
       <!-- Fondo: foto con zona blanca para el texto (computadora) -->
-      <div class="pointer-events-none absolute inset-0 hidden bg-[url('/assets/img/portada-fondo.webp?v=4')] bg-[length:auto_100%] bg-right bg-no-repeat lg:block" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-0 hidden bg-[url('/assets/img/portada-fondo-v5.webp')] bg-[length:auto_100%] bg-right bg-no-repeat lg:block" aria-hidden="true"></div>
       <div class="pointer-events-none absolute inset-y-0 left-0 hidden w-[58%] bg-gradient-to-r from-white via-white/90 to-transparent lg:block xl:w-[46%]" aria-hidden="true"></div>
       <svg class="pointer-events-none absolute -left-10 bottom-24 hidden w-[46rem] text-[#E3263B] lg:block" viewBox="0 0 700 160" fill="none" aria-hidden="true">
         <path d="M0 120 C180 40 360 30 700 150" stroke="currentColor" stroke-width="26" stroke-linecap="round" opacity=".9"/>
@@ -936,7 +936,7 @@ function renderStoreWelcomeNoSlug() {
 
         <!-- Celular con las tiendas reales (en el celular va sobre la foto) -->
         <div class="relative -mx-4 sm:-mx-6 lg:mx-0">
-          <img src="/assets/img/portada-movil.webp?v=4" alt="" class="absolute inset-0 h-full w-full object-cover object-[62%_0%] lg:hidden" loading="eager" aria-hidden="true">
+          <img src="/assets/img/portada-movil-v5.webp" alt="" class="absolute inset-0 h-full w-full object-cover object-[24%_0%] lg:hidden" loading="eager" aria-hidden="true">
           <div class="relative px-4 pb-6 pt-56 sm:px-6 sm:pt-72 lg:p-0">
             <div class="relative w-[11.5rem] sm:w-[15rem] lg:w-full">
               <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
@@ -1117,8 +1117,7 @@ function startHeroCarousel(stores) {
   const setCaption = (st) => {
     caption.href = `/${st.config.slug}`;
     caption.onclick = (e) => { e.preventDefault(); openPublicStoreSlug(st.config.slug); };
-    const n = st.totalProductos ?? (st.productos || []).length;
-    caption.innerHTML = `<span class="block truncate font-semibold text-[#1E2547]">${esc(st.config.nombre)}</span><span class="font-medium text-[#E3263B]">${n ? `${n} producto${n === 1 ? '' : 's'} · ` : ''}Ver tienda →</span>`;
+    caption.innerHTML = `<span class="block truncate font-semibold text-[#1E2547]">${esc(st.config.nombre)}</span><span class="font-medium text-[#E3263B]">Ver tienda →</span>`;
   };
   window.showHeroSlide = (idx, manual = false) => {
     const slides = phone.querySelectorAll('[data-slide]');
@@ -1180,35 +1179,39 @@ function startHeroCarousel(stores) {
   restart();
 }
 
-/** Tarjeta de la vitrina: con la portada, el logo y el color que la tienda tiene hoy. */
+/** Tarjeta de la vitrina: la tienda como se ve hoy (su portada grande, su logo, su color y sus fotos). */
 function renderShowcaseCard(store) {
   const cfg = store.config;
   const prods = (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
-  const count = store.totalProductos ?? (store.productos || []).length;
-  const thumbs = [0, 1, 2].map((i) => {
-    const p = prods[i];
-    return `<div class="aspect-square overflow-hidden rounded-xl bg-primary/5">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
-  }).join('');
+  // Portada: la que eligió la tienda; si no tiene, la foto de su primer producto
+  const cover = (typeof storePortadas === 'function' ? storePortadas(cfg)[0] : cfg.bannerUrl) || (prods[0] && prods[0].imagenes[0]) || '';
+  const fromProduct = cover && prods[0] && cover === prods[0].imagenes[0];
+  const thumbs = prods.slice(fromProduct ? 1 : 0, (fromProduct ? 1 : 0) + 3);
+  const thumbsHtml = thumbs.map((p) => `<span class="aspect-square overflow-hidden rounded-xl bg-primary/5"><img src="${esc(imgUrl(p.imagenes[0], 400))}" alt="${esc(p.nombre)}" loading="lazy" decoding="async" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)"></span>`).join('');
   const logo = cfg.logoUrl
-    ? `<span class="absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white shadow-md ring-4 ring-white"><img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="this.parentNode.remove()"></span>`
-    : `<span class="absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary font-display text-xl font-extrabold text-on-primary shadow-md ring-4 ring-white">${esc(initials(cfg.nombre || '?'))}</span>`;
+    ? `<span class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg ring-4 ring-white"><img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="this.parentNode.remove()"></span>`
+    : `<span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary font-display text-2xl font-extrabold text-on-primary shadow-lg ring-4 ring-white">${esc(initials(cfg.nombre || '?'))}</span>`;
   const open = openStatus(cfg);
+  const place = locationLabel(cfg);
   return `
     <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group flex flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
-      <div class="relative h-28 bg-primary">
-        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : '<span class="absolute inset-0 bg-gradient-to-br from-white/10 to-black/20"></span>'}
-        <span class="absolute inset-x-0 bottom-0 h-1.5 bg-primary"></span>
-        ${logo}
+      <div class="relative aspect-[16/10] overflow-hidden bg-primary">
+        ${cover ? `<img src="${esc(imgUrl(cover, 900))}" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" onerror="this.remove()">` : ''}
+        <span class="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent"></span>
         ${open ? `<span class="absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow ${open.open ? 'bg-emerald-50 text-emerald-700' : 'bg-white/90 text-slate-600'}">${open.open ? 'Abierto ahora' : 'Cerrado'}</span>` : ''}
+        <div class="absolute inset-x-4 bottom-3 flex items-end gap-3">
+          ${logo}
+          <div class="min-w-0 pb-1 text-white drop-shadow">
+            <h3 class="truncate font-display text-lg font-extrabold leading-tight tracking-tight">${esc(cfg.nombre)}</h3>
+            ${place ? `<p class="truncate text-xs font-medium text-white/85">${esc(place)}</p>` : ''}
+          </div>
+        </div>
       </div>
-      <div class="flex flex-1 flex-col p-5 pt-9">
-        <h3 class="truncate font-display text-lg font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</h3>
-        <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
-        ${locationLabel(cfg) ? `<p class="mt-1 text-xs font-medium text-slate-400">${esc(locationLabel(cfg))}</p>` : ''}
-        <div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>
-        <div class="mt-auto flex items-center justify-between gap-3 pt-4 text-sm">
-          <span class="text-slate-500">${count} producto${count === 1 ? '' : 's'}</span>
-          <span class="rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary transition group-hover:brightness-110">Ver catálogo →</span>
+      <div class="flex flex-1 flex-col p-4 sm:p-5">
+        ${cfg.slogan ? `<p class="line-clamp-2 text-sm text-slate-600">${esc(cfg.slogan)}</p>` : ''}
+        ${thumbsHtml ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbsHtml}</div>` : ''}
+        <div class="mt-auto flex justify-end pt-4">
+          <span class="rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary transition group-hover:brightness-110">Ver catálogo →</span>
         </div>
       </div>
     </a>`;
