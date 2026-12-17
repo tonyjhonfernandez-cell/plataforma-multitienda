@@ -1677,3 +1677,63 @@ html.ds-noscroll { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .ds-cover.is-video .ds-cover-name b, .ds-cover.is-video .ds-cover-name span { animation: none; } }
 .ds-cover-img.is-cut { position: absolute; top: 4.5rem; bottom: .75rem; left: 1.25rem; right: 1.25rem; width: calc(100% - 2.5rem); height: calc(100% - 5.25rem); }
 @media (min-width: 900px) { .ds-cover-img.is-cut { top: 3.5rem; bottom: 3rem; left: 3rem; right: 3rem; width: calc(100% - 6rem); height: calc(100% - 6.5rem); } }
+
+/* ==================== DESFILE: pantallas de producto (diseño limpio) ====================
+   Menos elementos y más jerarquía: color sólido con luz suave detrás del producto, y a la
+   izquierda solo número, categoría, nombre, descripción corta, precio y un botón principal. */
+.ds-p .ds-left { justify-content: center; background: #fff; }
+.ds-p .ds-b { flex: none; justify-content: center; padding: 1.1rem 1.25rem 1.25rem; }
+@media (min-width: 900px) { .ds-p .ds-b { flex: 1; max-width: 34rem; padding: 4rem 3rem 3rem clamp(2.5rem, 6.5vw, 6rem); } }
+.ds-kicker { display: flex; align-items: center; gap: .7rem; margin: 0 0 .9rem; font-size: .68rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: rgb(var(--ds-ink) / .45); }
+.ds-kicker .ds-count { display: inline; color: var(--ds-c); }
+.ds-kicker .ds-what:not(:empty)::before { content: ""; display: inline-block; width: 1.6rem; height: 1px; margin-right: .7rem; vertical-align: middle; background: currentColor; opacity: .6; }
+.ds-p .ds-what { margin: 0; font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
+.ds-p .ds-name { padding-bottom: .1em; font-size: clamp(2.2rem, 4.4vw, 4rem); line-height: 1.04; letter-spacing: -.035em; -webkit-line-clamp: 3; }
+.ds-p .ds-name b { display: inline; font-weight: 800; color: var(--ds-c); }
+.ds-p .ds-name span { font-weight: 700; color: rgb(var(--ds-ink)); }
+.ds-p .ds-feats { max-width: 25rem; margin: 1.1rem 0 0; font-size: .95rem; line-height: 1.6; color: rgb(var(--ds-ink) / .6); -webkit-line-clamp: 3; }
+.ds-p .ds-side { position: static; display: block; margin-top: 1.8rem; transform: none; }
+.ds-price { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 1rem; }
+.ds-price b { white-space: nowrap; font-size: clamp(1.7rem, 2.6vw, 2.2rem); font-weight: 800; letter-spacing: -.02em; color: rgb(var(--ds-ink)); }
+.ds-price s { font-size: .95rem; color: rgb(var(--ds-ink) / .4); }
+.ds-buy { display: flex; align-items: center; gap: .6rem; }
+.ds-add { display: inline-flex; align-items: center; gap: .6rem; height: 3.25rem; padding: 0 1.6rem 0 1.3rem; border-radius: 9999px; background: var(--ds-c); color: #fff; font-size: .9rem; font-weight: 700; white-space: nowrap; box-shadow: 0 14px 28px -14px var(--ds-c); transition: transform .25s var(--ds-ease), box-shadow .25s ease, filter .25s ease; }
+.ds-add svg { height: 1.2rem; width: 1.2rem; flex: none; }
+.ds-add.is-on { background: rgb(var(--ds-ink)); box-shadow: none; }
+.ds-ico { display: grid; place-items: center; flex: none; height: 3.25rem; width: 3.25rem; border-radius: 9999px; border: 1.5px solid rgb(var(--ds-ink) / .12); color: rgb(var(--ds-ink) / .75); transition: border-color .25s ease, color .25s ease, transform .25s var(--ds-ease); }
+.ds-ico svg { height: 1.25rem; width: 1.25rem; }
+@media (hover: hover) and (pointer: fine) {
+  .ds-add:hover { transform: translateY(-2px); filter: brightness(1.06); }
+  .ds-ico:hover { border-color: var(--ds-c); color: var(--ds-c); transform: translateY(-2px); }
+}
+.ds-p .ds-more { display: inline-block; margin-top: 1.2rem; font-size: .72rem; letter-spacing: .14em; color: rgb(var(--ds-ink) / .7); text-decoration-color: var(--ds-c); text-decoration-thickness: 2px; }
+/* Lado del color: sólido, con una luz suave y un aro fino detrás del producto (sin fotos de textura) */
+.ds-p .ds-right { background: radial-gradient(120% 90% at 50% 45%, color-mix(in srgb, var(--ds-c) 82%, #fff) 0%, var(--ds-c) 55%, color-mix(in srgb, var(--ds-c) 80%, #000) 100%); }
+.ds-p .ds-right::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(78vw, 36rem); aspect-ratio: 1; border-radius: 9999px; border: 1px solid rgb(255 255 255 / .28); background: none; mix-blend-mode: normal; opacity: 1; transform: translate(-50%, -50%); }
+.ds-p .ds-right::after { width: min(64vw, 30rem); background: radial-gradient(circle, rgb(255 255 255 / .3), transparent 70%); }
+.ds-p .ds-bimg { filter: drop-shadow(0 30px 34px rgb(0 0 0 / .28)) drop-shadow(0 6px 10px rgb(0 0 0 / .12)); }
+.ds-p .ds-off { background: #fff; color: rgb(var(--ds-ink)); font-size: .8rem; letter-spacing: .02em; }
+.ds-p .ds-side, .ds-p .ds-kicker, .ds-p .ds-more { transition: opacity .8s ease, transform 1s var(--ds-ease); }
+.ds-p:not(.is-in) .ds-side, .ds-p:not(.is-in) .ds-kicker { opacity: 0; transform: translateY(18px); translate: none; }
+.ds-p.is-in .ds-kicker { transition-delay: .05s; }
+.ds-p.is-in .ds-side { transition-delay: .32s; }
+@media (prefers-reduced-motion: reduce) { .ds-p .ds-side, .ds-p .ds-kicker { transition: none; opacity: 1; transform: none; } }
+/* Celular: arriba el producto en su color, abajo el texto compacto; todo cabe en una pantalla */
+@media (max-width: 899px) {
+  .ds-p .ds-right { padding: 4rem 1rem 1rem; }
+  .ds-p.ds-slide:has(.ds-sizes:not(:empty)) .ds-right { padding-top: 6.75rem; }
+  .ds-p .ds-right::before { width: min(84vw, 22rem); }
+  .ds-p .ds-b { padding: 1rem 1.25rem 1.15rem; }
+  .ds-kicker { margin-bottom: .45rem; font-size: .62rem; }
+  .ds-p .ds-name { font-size: clamp(1.6rem, 7.6vw, 2.1rem); -webkit-line-clamp: 2; }
+  .ds-p .ds-feats { margin-top: .45rem; font-size: .82rem; line-height: 1.5; -webkit-line-clamp: 2; }
+  .ds-p .ds-side { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin-top: .8rem; }
+  .ds-price { margin: 0; }
+  .ds-price b { font-size: 1.45rem; }
+  .ds-price s { font-size: .75rem; }
+  .ds-p .ds-more { grid-row: 1; grid-column: 2; margin: 0; font-size: .62rem; }
+  .ds-buy { grid-column: 1 / -1; gap: .45rem; margin-top: .65rem; }
+  .ds-add { flex: 1; justify-content: center; height: 2.9rem; padding: 0 1rem; font-size: .84rem; }
+  .ds-ico { height: 2.9rem; width: 2.9rem; }
+}
+

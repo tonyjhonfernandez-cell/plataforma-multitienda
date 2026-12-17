@@ -2952,20 +2952,20 @@ function dsMapsUrl(cfg) {
   return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '';
 }
 
-/** Botones de la derecha: precio, pedido, ubicación, WhatsApp y compartir. */
+/** Compra: precio grande, un botón principal y dos íconos pequeños (WhatsApp y compartir). */
 function dsSide(cfg, p) {
   const phone = normalizeWhatsapp(cfg.whatsapp);
-  const maps = dsMapsUrl(cfg);
   const qty = cartQtyOf(p.id);
   const wa = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, me interesa: ${prodName(p)} (${formatPEN(p.precio)})`)}` : '';
-  const item = (tag, attrs, icon, label, cls = '') => `<${tag} ${attrs} class="ds-btn ${cls}"><span class="ds-btn-l">${label}</span><span class="ds-btn-i">${icon}</span></${tag}>`;
-  return [
-    item('div', 'role="note"', DS_ICON.price, `<b>${formatPEN(p.precio)}</b>${discountPct(p) ? ` <s>${formatPEN(p.precioAnterior)}</s>` : ''}`, 'is-price'),
-    item('button', `type="button" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar ${esc(prodName(p))} al pedido"`, DS_ICON.bag, qty ? `${qty} en tu pedido` : 'Agregar', qty ? 'is-on' : ''),
-    maps ? item('a', `href="${esc(maps)}" target="_blank" rel="noopener"`, DS_ICON.pin, esc(locationLabel(cfg) || 'Ubicación')) : '',
-    wa ? item('a', `href="${esc(wa)}" target="_blank" rel="noopener"`, DS_ICON.wa, 'WhatsApp') : '',
-    item('button', `type="button" onclick="dsShare(${jsArg(p.id)})"`, DS_ICON.share, 'Compartir')
-  ].join('');
+  const pct = discountPct(p);
+  return `
+    <p class="ds-price"><b>${formatPEN(p.precio)}</b>${pct ? ` <s>${formatPEN(p.precioAnterior)}</s>` : ''}</p>
+    <div class="ds-buy">
+      <button type="button" class="ds-add${qty ? ' is-on' : ''}" onclick="tplStep(${jsArg(p.id)}, 1)" aria-label="Agregar ${esc(prodName(p))} al pedido">${DS_ICON.bag}<span>${qty ? `${qty} en tu pedido · Agregar` : 'Agregar al pedido'}</span></button>
+      ${wa ? `<a class="ds-ico" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="Preguntar por WhatsApp">${DS_ICON.wa}</a>` : ''}
+      <button type="button" class="ds-ico" onclick="dsShare(${jsArg(p.id)})" aria-label="Compartir">${DS_ICON.share}</button>
+    </div>
+    <button type="button" class="ds-more" onclick="openTplDetail(${jsArg(p.id)})">Ver detalle</button>`;
 }
 
 function dsShare(id) {
@@ -3329,25 +3329,17 @@ const TplDesfile = {
     }
     box.dataset.sig = sig;
     dsGroups = dsGroup(list);
-    const phone = normalizeWhatsapp(cfg.whatsapp);
-    const place = locationLabel(cfg);
-    const ent = storeEntrega(cfg);
-    const top = [phone ? `WhatsApp ${phone.replace(/^51/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : '', place].filter(Boolean).map(esc).join('<i>|</i>');
-    const bottom = [ent && ent.delivery ? 'Delivery' : '', ent && ent.recojo ? 'Recojo en tienda' : '', 'Pedidos por WhatsApp'].filter(Boolean).join('<i>|</i>');
     const total = dsGroups.length;
     box.innerHTML = total ? dsCover(cfg, list) + dsGroups.map((g, gi) => {
       return `
-      <article class="ds-slide" data-g="${gi}" style="--ds-c:${dsColor(gi)}" aria-label="${esc(g.base)} (${gi + 1} de ${total})">
+      <article class="ds-slide ds-p" data-g="${gi}" style="--ds-c:${dsColor(gi)}" aria-label="${esc(g.base)} (${gi + 1} de ${total})">
         <div class="ds-left">
-          <p class="ds-top">${top}</p>
-          <div class="ds-a"><h2 class="ds-name">${dsTitle(g.base)}</h2></div>
           <div class="ds-b">
-            <p class="ds-what"></p>
+            <p class="ds-kicker"><span class="ds-count">${giPad(gi + 1)} / ${giPad(total)}</span><span class="ds-what"></span></p>
+            <h2 class="ds-name">${dsTitle(g.base)}</h2>
             <p class="ds-feats"></p>
-            <button type="button" class="ds-more" onclick="openTplDetail(document.querySelector('.ds-slide[data-g=&quot;${gi}&quot;]').dataset.id)">Ver detalle</button>
+            <div class="ds-side"></div>
           </div>
-          <div class="ds-c"><p class="ds-store">${dsTitle(cfg.nombre)}</p></div>
-          <p class="ds-foot"><span>© ${new Date().getFullYear()} ${esc(cfg.nombre)}</span><span class="ds-count"><b>${giPad(gi + 1)}</b> / ${giPad(total)}</span></p>
         </div>
         <div class="ds-right">
           <span class="ds-off" hidden></span>
@@ -3355,8 +3347,6 @@ const TplDesfile = {
           <div class="ds-stage">
             <div class="ds-bottle"></div>
           </div>
-          <nav class="ds-side" aria-label="Acciones"></nav>
-          <p class="ds-legal">${bottom}</p>
         </div>
       </article>`;
     }).join('') : `<div class="ds-empty">${tplEmpty()}</div>`;
