@@ -438,6 +438,13 @@ test('plantilla premium: solo si el super administrador la habilita para la tien
   assert.equal((await post({ action: 'sa_set_premium', token: sa, slug: 'no-existe', premium: true })).ok, false);
 });
 
+test('migración 013: el logo nuevo solo cambia en la tienda /prueba', async () => {
+  const sql = fs.readFileSync(new URL('../migrations/013_prueba_logo.sql', import.meta.url), 'utf8');
+  assert.match(sql, /WHERE slug = 'prueba';/);
+  const m = sql.match(/'(\/assets\/demo\/prueba\/[\w-]+\.webp)'/);
+  assert.ok(m && fs.existsSync(new URL(`../..${m[1]}`, import.meta.url)), 'el logo existe en el repo');
+});
+
 test('migración 012: solo cambia el nombre de la tienda /prueba', async () => {
   const sql = fs.readFileSync(new URL('../migrations/012_prueba_nombre.sql', import.meta.url), 'utf8');
   assert.match(sql, /SET nombre = 'Prueba'.* WHERE slug = 'prueba';/);
