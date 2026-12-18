@@ -13,7 +13,7 @@ const STORE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 const RESERVED_SLUGS = ['admin', 'superadmin', 'index.html', 'assets', 'login', 'api'];
 
 const DEFAULT_THEME = { colorPrimario: '#0F4C81', colorAcento: '#E11D48', colorFondo: '#F8FAFC' };
-const BRAND_THEME = { colorPrimario: '#14304F', colorAcento: '#F2513F', colorFondo: '#F7F8FB' };
+const BRAND_THEME = { colorPrimario: '#1E2547', colorAcento: '#E3263B', colorFondo: '#F7F8FB' };
 const BRAND_LOGO = '/assets/brand/logo-256.webp';
 const BRAND_FAVICON = '/assets/brand/logo-48.png';
 const BACKDROPS = [
@@ -45,9 +45,13 @@ let cartItems = [];
 let session = loadSavedSession(); // { token, user: { id, usuario, rol, slug } }
 let activeAdminSlug = '';
 let adminStoreData = null;
-let currentStoreAdminTab = 'products';
+let currentStoreAdminTab = 'home';
+let panelSub = { design: 'plantilla', data: 'tienda' }; // parte abierta dentro de Diseño y Datos
 let editorPhotos = [];
 let configBackdrop = { tipo: 'liso', url: '' };
+let configPortadas = []; // fotos de portada (la primera es la principal)
+let configTplColores = {}; // colores cambiados de cada plantilla { atelier: { fondo: '#...' } }
+let configFiguras = {}; // imagen sin fondo elegida para cada plantilla { arco, orbita, grano }
 let configTpl = { id: 'clasico', variante: '' }; // plantilla elegida en el panel (sin guardar aún)
 let configLogo = { tamano: 'normal', forma: '' };
 let tplUsage = null; // { plantillaId: nº de tiendas que la usan }
@@ -68,6 +72,11 @@ function esc(value) {
 const jsArg = (value) => esc(JSON.stringify(String(value ?? '')));
 /** Solo permite enlaces http(s). */
 const safeUrl = (url) => (/^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '');
+/** Imágenes: las fotos de nuestro servidor (/uploads/...) o enlaces https. Nada más (ni javascript:, ni data:). */
+const safeImgUrl = (url) => {
+  const u = String(url || '').trim();
+  return /^\/uploads\/[a-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(u) || /^https:\/\/[^\s"'<>()\\]+$/i.test(u) ? u : '';
+};
 
 function refreshIcons() {
   if (window.lucide) window.lucide.createIcons();
@@ -76,6 +85,12 @@ function refreshIcons() {
 /** Pide a Google Drive la foto al ancho necesario (miniaturas más livianas). */
 function imgUrl(url, width) {
   const u = String(url || '');
+  // Fotos del servidor: /uploads/<tienda>/<foto>.webp con tamaños -w160, -w500 y -w900
+  const local = u.match(/^(\/uploads\/[a-z0-9-]+\/[A-Za-z0-9_.-]+?)(?:-w\d+)?\.webp$/);
+  if (local) {
+    const w = [160, 500, 900].find((x) => x >= width);
+    return w ? `${local[1]}-w${w}.webp` : `${local[1]}.webp`;
+  }
   if (!/^https:\/\/lh3\.googleusercontent\.com\/d\//.test(u)) return u;
   return u.replace(/=[whs]\d+[^/]*$/, '') + `=w${width}`;
 }
@@ -151,6 +166,7 @@ function storeUrl(slug) {
 }
 
 function showToast(msg, type = 'info') {
+  if (type === 'error' && Date.now() - limitModalAt < 1500) return; // ya se mostró el aviso de límite
   const container = $('toastContainer');
   container.innerHTML = ''; // una notificación a la vez
   const el = document.createElement('div');
@@ -243,12 +259,12 @@ function svgBg(svg) {
 }
 
 function cssUrl(url) {
-  return safeUrl(url).replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
+  return safeImgUrl(url).replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
 }
 
 function normalizeBackdrop(fondo) {
   const tipo = fondo && BACKDROPS.some((b) => b.id === fondo.tipo) ? fondo.tipo : 'liso';
-  return { tipo, url: (fondo && safeUrl(fondo.url)) || '' };
+  return { tipo, url: (fondo && safeImgUrl(fondo.url)) || '' };
 }
 
 /** CSS del fondo de pantalla. Usa las variables de color del elemento (--primary, --accent, --page). */
@@ -287,7 +303,7 @@ function applyBackdrop(fondo, cfg = {}) {
 }
 
 /* ==================== COMPRESIÓN DE IMÁGENES ==================== */
-function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
+function compressImageToBase64(file, maxWidth = 900, quality = 0.78, { alpha = false } = {}) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -303,6 +319,13 @@ function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
+        if (alpha) {
+          // Imagen sin fondo: se mantiene la transparencia (WebP; Safari antiguo no lo genera → PNG)
+          ctx.drawImage(img, 0, 0, w, h);
+          const webp = canvas.toDataURL('image/webp', 0.9);
+          resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
+          return;
+        }
         ctx.fillStyle = '#ffffff'; // PNG con transparencia → fondo blanco al pasar a JPEG
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
@@ -324,7 +347,7 @@ async function apiGet(paramsObj) {
   return res.json();
 }
 
-/** Catálogo público: primero la caché de Cloudflare (/api/tienda); si no está disponible, Apps Script directo. */
+/** Catálogo público desde la API del servidor (/api/tienda). */
 const pendingFresh = {}; // slug → actualización en curso tras guardar en el panel
 const SAVED_PREFIX = 'plat_saved_v1_';
 
@@ -358,19 +381,88 @@ async function apiGetStore(slug, { fresh = false } = {}) {
 async function apiPost(payloadObj) {
   const body = { ...payloadObj };
   if (session && session.token && !body.token) body.token = session.token;
-  // text/plain evita el preflight CORS en Apps Script
   const res = await fetch(API_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
-  if (!res.ok) throw new Error('Error de red al enviar datos.');
-  const data = await res.json();
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('Error de red al enviar datos.'); }
   if (data.authError) {
     clearSavedSession();
     openLoginModal();
   }
+  // Espacio y productos de la tienda (vienen en las respuestas del panel)
+  if (data.uso && String(body.action || '').startsWith('admin_') && adminStoreData) {
+    adminStoreData.uso = data.uso;
+    renderAdminUsage();
+  }
+  if (data.limite) showLimitModal(data);
+  if (data.ok && /^admin_(save|delete|toggle)_(product|category)$/.test(String(body.action || ''))) {
+    invalidateStore(activeAdminSlug);
+    clearTimeout(apiPost.reload);
+    apiPost.reload = setTimeout(() => loadPanelPreview(true), 400);
+  }
   return data;
+}
+
+/* ---------- Límites de cada tienda: aviso con WhatsApp para pedir ampliación ---------- */
+let limitModalAt = 0;
+function showLimitModal(res) {
+  limitModalAt = Date.now();
+  const cfg = (adminStoreData && adminStoreData.config) || {};
+  const tipo = res.limite === 'productos' ? 'productos' : 'espacio para fotos';
+  const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
+  const texto = `Hola, soy la tienda ${cfg.nombre || ''} (${storeUrl(activeAdminSlug || cfg.slug || '').replace(/^https?:\/\//, '')}). Quiero pedir una ampliación de ${tipo}.`;
+  let m = $('limitModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'limitModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeLimitModal(); };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `
+    <div class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 text-center shadow-lift" role="alertdialog" aria-modal="true" aria-labelledby="limitTitle" aria-describedby="limitText">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><i data-lucide="alert-circle" class="h-6 w-6"></i></div>
+      <h2 id="limitTitle" class="mt-3 text-lg font-bold text-slate-900">Llegaste a tu límite</h2>
+      <p id="limitText" class="mt-2 text-sm leading-relaxed text-slate-600">${esc(res.error || '')}</p>
+      <div class="mt-5 grid gap-2">
+        ${ventas ? `<a href="https://wa.me/${ventas}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener" class="btn-whatsapp py-3 text-sm"><i data-lucide="message-circle" class="h-4 w-4"></i> Pedir ampliación por WhatsApp</a>` : ''}
+        <button type="button" onclick="closeLimitModal()" class="btn-soft py-2.5 text-sm">Entendido</button>
+      </div>
+    </div>`;
+  show(m, true);
+  lockScroll(true);
+  refreshIcons();
+}
+function closeLimitModal() {
+  show('limitModal', false);
+  lockScroll(false);
+}
+
+/** Barras de espacio y productos en el panel de la tienda. */
+function renderAdminUsage() {
+  const box = $('adminUsage');
+  if (!box) return;
+  const u = adminStoreData && adminStoreData.uso;
+  if (!u) { box.innerHTML = ''; return; }
+  const MB = 1024 * 1024;
+  const bar = (label, used, total, txt) => {
+    const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+    const tone = pct >= 100 ? 'bg-rose-500' : pct >= 85 ? 'bg-amber-500' : 'bg-emerald-500';
+    return `<div class="min-w-0 flex-1">
+      <div class="flex items-baseline justify-between gap-2 text-xs"><span class="font-semibold text-slate-700">${label}</span><span class="text-slate-500">${txt}</span></div>
+      <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="${label}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="h-full rounded-full ${tone}" style="width:${pct}%"></div></div>
+    </div>`;
+  };
+  const lleno = u.bytes >= u.limiteMb * MB * 0.85 || u.productos >= u.limiteProductos * 0.85;
+  const mbTxt = (b) => (b / MB).toLocaleString('es-PE', { maximumFractionDigits: b < 10 * MB ? 1 : 0 });
+  box.innerHTML = `<div class="card mt-3 flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
+    ${bar('Espacio para fotos', u.bytes, u.limiteMb * MB, `${mbTxt(u.bytes)} de ${nf(u.limiteMb)} MB`)}
+    ${bar('Productos', u.productos, u.limiteProductos, `${nf(u.productos)} de ${nf(u.limiteProductos)}`)}
+    ${lleno ? `<button type="button" onclick="showLimitModal({ limite: ${u.productos >= u.limiteProductos * 0.85 ? "'productos'" : "'espacio'"}, error: 'Estás cerca de tu límite. Si necesitas más, pide una ampliación.' })" class="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">Pedir más</button>` : ''}
+  </div>`;
 }
 
 /* ==================== SESIÓN Y RUTAS ==================== */
@@ -407,6 +499,7 @@ function detectInitialRoute() {
 }
 
 async function initApp() {
+  initPanelPreview();
   renderPalettePresets();
   const route = detectInitialRoute();
   if (route.slug) currentSlug = route.slug;
@@ -429,6 +522,8 @@ async function initApp() {
 
 function setMode(mode) {
   if (mode !== 'store') clearPlantilla();
+  if (mode !== 'store' && window.kokoShow) window.kokoShow(false);
+  if (mode !== 'store') marcarPresencia('_panel');
   show('storeMode', mode === 'store');
   show('storeAdminMode', mode === 'storeAdmin');
   show('superAdminMode', mode === 'superAdmin');
@@ -541,7 +636,7 @@ function clearCachedStore(slug) {
   try { localStorage.removeItem(STORE_CACHE_PREFIX + slug); } catch (e) {}
 }
 
-/** Tras guardar cambios: borra la copia local y actualiza la caché de Cloudflare para todos los visitantes. */
+/** Tras guardar cambios: borra la copia local y pide la versión recién guardada. */
 function invalidateStore(slug) {
   clearCachedStore(slug);
   try { localStorage.setItem(SAVED_PREFIX + slug, String(Date.now())); } catch (e) {}
@@ -557,7 +652,18 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
   if (!cfg) {
     const box = size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
     return `<img src="${BRAND_LOGO}" alt="" class="${box} shrink-0 rounded-full">
-      <span class="font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#14304F]">Cata</span><span class="text-[#F2513F]">loko</span></span>`;
+      <span class="cl-wordmark font-display text-lg font-extrabold tracking-tight sm:text-xl"><span class="text-[#1E2547]">Cata</span><span class="text-[#E3263B]">loko</span></span>`;
+  }
+  // Plantilla Principal: logo en círculo con el nombre y la frase al lado (como un letrero)
+  if (size !== 'sm' && typeof activeTpl !== 'undefined' && activeTpl.id === 'principal') {
+    const logo = cfg.logoUrl ? logoMarkup(cfg, 'header', { defaultForma: 'circulo', px: { normal: 52, grande: 60, xl: 68 }[storeLogo(cfg).tamano] }) : '';
+    return `${logo}<span class="pr-brand min-w-0"><span class="pr-brand-name">${esc(cfg.nombre)}</span>${cfg.slogan ? `<span class="pr-brand-sub">${esc(cfg.slogan)}</span>` : ''}</span>`;
+  }
+  // Plantilla Giro: debajo del nombre, el distrito y la provincia en letra pequeña
+  if (size !== 'sm' && typeof activeTpl !== 'undefined' && activeTpl.id === 'giro') {
+    const place = locationLabel(cfg);
+    const logo = cfg.logoUrl ? logoMarkup(cfg, 'header') : '';
+    return `${logo}<span class="gi-brand min-w-0"><span class="gi-brand-name">${esc(cfg.nombre)}</span>${place ? `<span class="gi-brand-place">${esc(place)}</span>` : ''}</span>`;
   }
   if (cfg.logoUrl) return logoMarkup(cfg, size === 'sm' ? 'footer' : 'header');
   // Sin logo: el nombre de la tienda como marca, sin íconos de relleno
@@ -568,14 +674,14 @@ function brandMarkup(cfg, { size = 'md' } = {}) {
 /* ---- Pagos, entrega y horario de la tienda (guardados en Redes_JSON) ---- */
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const PAGO_LABEL = { yape: 'Yape', plin: 'Plin', efectivo: 'Efectivo', transferencia: 'Transferencia' };
-const BUYER_KEY = 'plat_buyer_v1';
+const BUYER_KEY = 'plat_buyer_v1'; // gitleaks:allow (nombre de almacenamiento del navegador, no es un secreto)
 const toNum = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
 const phone9 = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 const fmtPhone = (d) => d.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
 
 function storePago(cfg) {
   const p = (cfg && cfg.redes && cfg.redes.pago) || {};
-  return { yape: phone9(p.yape), plin: phone9(p.plin), titular: String(p.titular || '').trim(), qr: safeUrl(p.qr), efectivo: !!p.efectivo, banco: String(p.banco || '').trim() };
+  return { yape: phone9(p.yape), plin: phone9(p.plin), titular: String(p.titular || '').trim(), qr: safeImgUrl(p.qr), efectivo: !!p.efectivo, banco: String(p.banco || '').trim() };
 }
 
 function payMethods(cfg) {
@@ -747,10 +853,19 @@ function setStoreChrome(cfg) {
   }
   $('footerContact').innerHTML = contact.join('');
 
+  const wa = isStore ? normalizeWhatsapp(cfg.whatsapp) : '';
+  const waBtn = $('headerWaBtn');
+  if (waBtn) {
+    waBtn.href = wa ? `https://wa.me/${wa}` : '#';
+    show(waBtn, !!wa && activeTpl.id === 'principal');
+  }
   show('searchDesktopWrap', isStore);
   show('searchMobileWrap', isStore);
   show('headerCartBtn', isStore);
   show('headerHomeActions', !isStore && !(session && session.token));
+  show('homeNav', !isStore);
+  if (window.kokoShow) window.kokoShow(!isStore && !(session && session.token));
+  show('homeTagline', !isStore);
   updatePanelButton();
 }
 
@@ -761,6 +876,8 @@ function renderStoreWelcomeNoSlug() {
   applyBackdrop(null);
   setFavicon(BRAND_FAVICON);
   document.title = `${MARCA} · Tu tienda online con pedidos por WhatsApp`;
+  contarVisita('_portada');
+  marcarPresencia('_portada');
   setStoreChrome(null);
   show('storeContent', false);
   show('floatingCartBar', false);
@@ -770,7 +887,7 @@ function renderStoreWelcomeNoSlug() {
   const host = esc(CFG.DOMINIO || (isHttp() ? window.location.host : 'cataloko.net.pe'));
   const ventas = normalizeWhatsapp(CFG.WHATSAPP_VENTAS);
   const ventasUrl = ventas ? `https://wa.me/${ventas}?text=${encodeURIComponent('Hola, quiero crear mi tienda en Cataloko')}` : '';
-  const ctaAttrs = ventasUrl ? `href="${esc(ventasUrl)}" target="_blank" rel="noopener"` : 'href="#crear-tienda"';
+  const ctaAttrs = 'href="#crear-tienda" onclick="if (window.kokoOpen) { event.preventDefault(); kokoOpen(); }"';
 
   const steps = [
     ['Te creamos tu tienda', `Con tu nombre, tu logo y tu enlace: <span class="whitespace-nowrap font-medium text-slate-900">${host}/tu-tienda</span>.`],
@@ -784,37 +901,67 @@ function renderStoreWelcomeNoSlug() {
     ['smartphone', 'Se administra desde el celular', 'No necesitas computadora ni conocimientos técnicos.']
   ];
 
+  const stat = (icon, key, label, value = '—') => `
+    <div class="flex flex-col items-center gap-2 text-center sm:flex-row sm:gap-4 sm:text-left">
+      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-[#E3263B] sm:h-14 sm:w-14"><i data-lucide="${icon}" class="h-6 w-6 sm:h-7 sm:w-7"></i></span>
+      <div><p class="font-display text-2xl font-extrabold leading-none text-[#1E2547] sm:text-[2rem]" ${key ? `data-stat="${key}"` : ''}>${value}</p><p class="mt-1 text-[11px] font-medium leading-tight text-slate-600 sm:text-[15px] lg:whitespace-nowrap">${label}</p></div>
+    </div>`;
+
   box.innerHTML = `
-    <section class="relative overflow-hidden bg-[#14304F] text-white">
-      <div class="pointer-events-none absolute -right-40 -top-40 h-[36rem] w-[36rem] rounded-full bg-[radial-gradient(closest-side,rgb(242_81_63/.28),transparent)]"></div>
-      <div class="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pb-16 pt-12 sm:px-6 md:grid-cols-[1.1fr_.9fr] md:pb-24 md:pt-20">
+    <section class="hero-home relative overflow-hidden bg-white">
+      <!-- Fondo: foto con zona blanca para el texto (computadora) -->
+      <div class="pointer-events-none absolute inset-0 hidden bg-[url('/assets/img/portada-fondo-v7.webp')] bg-[length:auto_100%] bg-right bg-no-repeat lg:block" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-y-0 left-0 hidden w-[58%] bg-gradient-to-r from-white via-white/90 to-transparent lg:block xl:w-[46%]" aria-hidden="true"></div>
+      <svg class="pointer-events-none absolute -left-10 bottom-24 hidden w-[46rem] text-[#E3263B] lg:block" viewBox="0 0 700 160" fill="none" aria-hidden="true">
+        <path d="M0 120 C180 40 360 30 700 150" stroke="currentColor" stroke-width="26" stroke-linecap="round" opacity=".9"/>
+        <path d="M0 150 C200 80 420 70 700 170" stroke="#FBD5DA" stroke-width="18" stroke-linecap="round"/>
+      </svg>
+
+      <div class="relative mx-auto grid max-w-7xl gap-10 px-4 pb-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem_minmax(0,.62fr)] lg:items-center lg:gap-8 lg:pb-48 lg:pt-12">
         <div class="animate-fade">
-          <p class="text-sm font-semibold text-[#FF9D92]">Catálogos online para emprendedoras del Perú</p>
-          <h1 class="mt-4 text-[2.5rem] font-extrabold leading-[1.08] tracking-tight sm:text-[3.5rem]">
-            Tu catálogo online.<br><span class="text-white/70">Los pedidos, directo a tu WhatsApp.</span>
+          <p class="inline-flex items-center gap-2.5 rounded-full bg-rose-50 py-1.5 pl-1.5 pr-4 text-[13px] font-semibold text-[#1E2547] ring-1 ring-rose-100 sm:text-sm">
+            <span class="flex h-5 w-7 overflow-hidden rounded-full ring-1 ring-rose-200" aria-hidden="true"><span class="w-1/3 bg-[#D91023]"></span><span class="w-1/3 bg-white"></span><span class="w-1/3 bg-[#D91023]"></span></span>
+            Catálogos online para emprendedoras del Perú
+          </p>
+          <h1 class="mt-6 font-display text-[2.35rem] font-extrabold leading-[1.06] tracking-tight text-[#1E2547] sm:text-[3.4rem]">
+            Tu catálogo online.
+            <span class="mt-1 block text-[1.75rem] leading-[1.12] sm:text-[2.6rem]">Vende, comparte y recibe pedidos por <span class="whitespace-nowrap text-[#16A34A]">WhatsApp.<span class="ml-2 inline-flex h-9 w-9 -translate-y-1 items-center justify-center rounded-full bg-[#16A34A] align-middle text-white sm:h-11 sm:w-11"><i data-lucide="message-circle" class="h-5 w-5 sm:h-6 sm:w-6"></i></span></span></span>
           </h1>
-          <p class="mt-6 max-w-[34rem] text-base leading-relaxed text-white/75 sm:text-lg">Publica tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega un mensaje con todo: productos, cantidades, total y dirección de entrega.</p>
-          <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
-            <a ${ctaAttrs} class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white shadow-[0_10px_30px_-10px_rgb(242_81_63/.7)] hover:bg-[#E04434]">Quiero mi tienda</a>
-            <a href="#vitrina" class="inline-flex items-center gap-1.5 text-base font-semibold text-white/90 underline-offset-4 hover:text-white hover:underline">Ver tiendas reales <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
+          <p class="mt-6 max-w-[34rem] text-base leading-relaxed text-slate-600 sm:text-lg">Publica tus productos con fotos y precios en tu propio enlace. Tus clientes arman su pedido y te llega un mensaje con todo: productos, cantidades, total y dirección de entrega.</p>
+          <div class="mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
+            <a ${ctaAttrs} class="btn rounded-full bg-[#E3263B] px-7 py-3.5 text-base text-white shadow-[0_14px_30px_-12px_rgb(227_38_59/.75)] hover:bg-[#C91F32]">Quiero mi tienda gratis <i data-lucide="arrow-right" class="h-5 w-5"></i></a>
+            <a href="#como-funciona" class="btn rounded-full border-2 border-[#1E2547] bg-white/80 px-6 py-3 text-base text-[#1E2547] hover:bg-white"><i data-lucide="circle-play" class="h-5 w-5"></i> Cómo funciona</a>
           </div>
-          <dl id="heroStats" class="mt-12 flex gap-10 border-t border-white/10 pt-6 text-sm text-white/60">
-            <div><dt>Tiendas activas</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white" data-stat="tiendas">—</dd></div>
-            <div><dt>Productos publicados</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white" data-stat="productos">—</dd></div>
-            <div class="hidden sm:block"><dt>Comisión por venta</dt><dd class="mt-1 font-display text-2xl font-extrabold text-white">0%</dd></div>
-          </dl>
         </div>
 
-        <div class="relative mx-auto w-full max-w-[17.5rem] sm:max-w-[19rem]">
-          <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
-            <div id="heroPhone" class="relative aspect-[9/18.5] overflow-hidden rounded-[2.5rem] border-[9px] border-[#0B1B2E] bg-white shadow-[0_40px_80px_-20px_rgb(0_0_0/.55)] ring-1 ring-white/10">
-              <div class="absolute inset-0">${renderPhoneMock(null)}</div>
-            </div>
-            <div class="mt-5 flex items-center justify-between gap-3">
-              <a id="heroCaption" href="#vitrina" class="min-w-0 text-sm text-white/70 hover:text-white"><span class="block truncate font-semibold text-white">Tu tienda</span><span class="text-white/60">Así se verá tu catálogo</span></a>
-              <div id="heroDots" class="-mr-3 flex shrink-0"></div>
+        <!-- Celular con las tiendas reales (en el celular va sobre la foto) -->
+        <div class="relative -mx-4 sm:-mx-6 lg:mx-0">
+          <img src="/assets/img/portada-movil-v7.webp" alt="" class="absolute inset-0 h-full w-full object-cover object-[50%_0%] lg:hidden" loading="eager" aria-hidden="true">
+          <div class="relative px-4 pb-6 pt-56 sm:px-6 sm:pt-72 lg:p-0">
+            <div class="relative w-[11.5rem] sm:w-[15rem] lg:w-full">
+              <div id="heroCarousel" class="group/carousel" role="region" aria-roledescription="carrusel" aria-label="Tiendas en Cataloko">
+                <div class="relative">
+                  <div id="heroPhone" class="relative aspect-[9/18.5] lg:aspect-[9/16.5] touch-pan-y select-none overflow-hidden rounded-[2.4rem] border-[8px] border-[#1B1D29] bg-[#1B1D29] shadow-[0_40px_80px_-24px_rgb(30_37_71/.55)]">
+                    <div class="absolute inset-0">${renderPhoneMock(null)}</div>
+                  </div>
+                </div>
+                <div class="mt-4 flex w-[min(21rem,calc(100vw-2rem))] items-center justify-between gap-3 rounded-2xl bg-white/90 lg:w-auto px-3 py-1 shadow-sm ring-1 ring-slate-200/70 backdrop-blur lg:bg-white/80">
+                  <a id="heroCaption" href="#vitrina" class="min-w-0 text-sm text-slate-600 hover:text-[#1E2547]"><span class="block truncate font-semibold text-[#1E2547]">Tu tienda</span><span class="text-slate-500">Así se verá tu catálogo</span></a>
+                  <div id="heroDots" class="-mr-2 flex shrink-0"></div>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
+        <div class="hidden lg:block" aria-hidden="true"></div>
+      </div>
+
+      <!-- Cifras reales -->
+      <div class="relative mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:absolute lg:inset-x-0 lg:bottom-8 lg:pb-0">
+        <div id="heroStats" class="grid grid-cols-3 gap-3 rounded-3xl bg-white px-4 py-5 shadow-[0_20px_50px_-20px_rgb(30_37_71/.35)] ring-1 ring-slate-100 sm:gap-6 sm:px-10 sm:py-6 lg:w-fit lg:gap-0 lg:divide-x lg:divide-slate-200">
+          <div class="lg:pr-10">${stat('store', 'tiendas', 'Tiendas activas')}</div>
+          <div class="lg:px-10">${stat('package', 'productos', 'Productos publicados')}</div>
+          <div class="lg:pl-10">${stat('handshake', '', 'Comisión por venta', '0%')}</div>
         </div>
       </div>
     </section>
@@ -831,14 +978,14 @@ function renderStoreWelcomeNoSlug() {
       </div>
     </section>
 
-    <section class="border-y border-slate-200/80 bg-white">
+    <section id="como-funciona" class="scroll-mt-20 border-y border-slate-200/80 bg-white">
       <div class="mx-auto grid max-w-6xl items-center gap-14 px-4 py-20 sm:px-6 md:grid-cols-2">
         <div>
           <h2 class="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Así funciona</h2>
           <ol class="mt-10 space-y-8">
             ${steps.map(([t, d], i) => `
               <li class="relative flex gap-5">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#14304F] font-display text-base font-extrabold text-[#14304F]">${i + 1}</span>
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#1E2547] font-display text-base font-extrabold text-[#1E2547]">${i + 1}</span>
                 <div class="pt-1.5">
                   <h3 class="text-lg font-bold text-slate-900">${t}</h3>
                   <p class="mt-1 leading-relaxed text-slate-600">${d}</p>
@@ -870,8 +1017,8 @@ function renderStoreWelcomeNoSlug() {
       <h2 class="max-w-xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-[2.5rem] sm:leading-tight">Lo necesario para vender, sin complicaciones</h2>
       <div class="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         ${features.map(([, t, d], i) => `
-          <div class="border-t-2 border-[#14304F] pt-5">
-            <span class="font-display text-sm font-extrabold text-[#F2513F]">0${i + 1}</span>
+          <div class="border-t-2 border-[#1E2547] pt-5">
+            <span class="font-display text-sm font-extrabold text-[#E3263B]">0${i + 1}</span>
             <h3 class="mt-2 font-bold text-slate-900">${t}</h3>
             <p class="mt-1 text-sm leading-relaxed text-slate-600">${d}</p>
           </div>`).join('')}
@@ -879,14 +1026,15 @@ function renderStoreWelcomeNoSlug() {
     </section>
 
     <section id="crear-tienda" class="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20 sm:px-6">
-      <div class="rounded-[1.75rem] bg-[#14304F] px-6 py-14 text-white sm:px-14">
+      <div class="rounded-[1.75rem] bg-[#1E2547] px-6 py-14 text-white sm:px-14">
         <div class="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
           <div>
             <h2 class="text-3xl font-extrabold tracking-tight sm:text-[2.25rem]">Abre tu tienda esta semana</h2>
-            <p class="mt-3 max-w-lg leading-relaxed text-white/75">Escríbenos y la dejamos lista con tu marca. Te enseñamos a subir tus productos en una llamada corta.</p>
+            <p class="mt-3 max-w-lg leading-relaxed text-white/75">Koko te ayuda a crearla en 2 minutos, sin esperar a nadie. Si prefieres, escríbenos y te ayudamos por WhatsApp.</p>
           </div>
           <div class="flex shrink-0 flex-wrap gap-3">
-            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn bg-[#F2513F] px-6 py-3.5 text-base text-white hover:bg-[#E04434]">Escribir por WhatsApp</a>` : ''}
+            <button type="button" onclick="kokoOpen()" class="btn bg-[#E3263B] px-6 py-3.5 text-base text-white hover:bg-[#C91F32]">Crear mi tienda gratis</button>
+            ${ventasUrl ? `<a href="${esc(ventasUrl)}" target="_blank" rel="noopener" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Escribir por WhatsApp</a>` : ''}
             <button onclick="openLoginModal()" class="btn border border-white/25 px-6 py-3.5 text-base text-white hover:bg-white/10">Ya tengo tienda</button>
           </div>
         </div>
@@ -912,33 +1060,32 @@ function renderStoreWelcomeNoSlug() {
 function renderPhoneMock(store) {
   const cfg = store ? store.config : { nombre: 'Tu tienda', slogan: 'Tu frase aquí', ...BRAND_THEME };
   const prods = store ? (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]).slice(0, 4) : [];
-  const tile = (p) => `<div>
-      <div class="aspect-square overflow-hidden rounded-xl bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
-      <p class="mt-1.5 truncate text-[10px] font-medium text-slate-700">${esc(p.nombre)}</p>
-      <p class="text-[11px] font-extrabold text-slate-900">${formatPEN(p.precio)}</p>
+  const cartBtn = '<span class="flex h-5 w-5 shrink-0 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary text-on-primary"><i data-lucide="shopping-cart" class="h-3 w-3"></i></span>';
+  const tile = (p) => `<div class="rounded-xl bg-white p-1.5 shadow-[0_2px_8px_-2px_rgb(15_23_42/.12)]">
+      <div class="aspect-square overflow-hidden rounded-lg bg-slate-100"><img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="" loading="lazy" draggable="false" class="h-full w-full object-cover" onerror="fallbackImg(this)"></div>
+      <p class="mt-1.5 truncate px-0.5 text-[10px] font-medium text-slate-700">${esc(p.nombre)}</p>
+      <div class="flex items-center justify-between gap-1 px-0.5"><p class="whitespace-nowrap text-[10px] font-extrabold text-slate-900 sm:text-[11px]">${formatPEN(p.precio)}</p>${cartBtn}</div>
     </div>`;
+  const empty = '<div class="rounded-xl bg-white p-1.5"><div class="aspect-square rounded-lg bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div><div class="mt-1.5 h-2 w-1/3 rounded bg-slate-100"></div></div>';
   const body = prods.length
-    ? `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${prods.map(tile).join('')}</div>`
-    : store
-      ? `<p class="mx-2.5 rounded-xl bg-white px-3 py-8 text-center text-[11px] text-slate-500">Catálogo en preparación</p>`
-      : `<div class="grid grid-cols-2 content-start gap-2.5 px-2.5">${'<div><div class="aspect-square rounded-xl bg-slate-100"></div><div class="mt-1.5 h-2 w-4/5 rounded bg-slate-100"></div></div>'.repeat(4)}</div>`;
-  const banner = cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 600))}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()"><div class="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10"></div>` : '';
-  const brand = cfg.logoUrl
-    ? `<img src="${esc(imgUrl(cfg.logoUrl, 200))}" alt="" class="h-5 w-auto max-w-[90px] object-contain" onerror="this.remove()">`
-    : `<span class="truncate font-display text-[12px] font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</span>`;
+    ? `<div class="grid grid-cols-2 content-start gap-2 px-2.5 pt-2.5">${prods.map(tile).join('')}</div>`
+    : `<div class="grid grid-cols-2 content-start gap-2 px-2.5 pt-2.5">${empty.repeat(4)}</div>`;
+  const logo = cfg.logoUrl
+    ? `<img src="${esc(imgUrl(cfg.logoUrl, 200))}" alt="" draggable="false" class="h-9 w-9 shrink-0 rounded-full bg-white object-contain p-0.5" onerror="this.remove()">`
+    : `<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 font-display text-sm font-extrabold">${esc((cfg.nombre || '?').slice(0, 1))}</span>`;
   return `
-    <div class="flex h-full flex-col bg-page" style="${themeStyle(cfg)}">
-      <div class="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-3 py-2.5">
-        ${brand}
-        <span class="shrink-0 rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold text-on-primary">Mi pedido</span>
+    <div class="flex h-full flex-col bg-slate-50" style="${themeStyle(cfg)}">
+      <div class="relative flex items-center gap-2 bg-primary px-3 pb-3 pt-7 text-on-primary"><span class="absolute left-1/2 top-1.5 h-3.5 w-16 -translate-x-1/2 rounded-full bg-[#1B1D29]" aria-hidden="true"></span>
+        ${logo}
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-[12px] font-extrabold leading-tight">${esc(cfg.nombre)}</p>
+          <p class="truncate text-[9.5px] opacity-85">${esc(cfg.slogan || 'Catálogo online')}</p>
+        </div>
+        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#16A34A] text-white"><i data-lucide="message-circle" class="h-3.5 w-3.5"></i></span>
+        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20"><i data-lucide="shopping-cart" class="h-3.5 w-3.5"></i></span>
       </div>
-      <div class="relative m-2.5 overflow-hidden rounded-2xl bg-primary px-3 py-5 ${cfg.bannerUrl ? 'text-white' : 'text-on-primary'}">
-        ${banner}
-        <p class="relative text-sm font-extrabold">${esc(cfg.nombre)}</p>
-        <p class="relative mt-0.5 line-clamp-1 text-[10px] opacity-90">${esc(cfg.slogan || '')}</p>
-      </div>
-      <div class="flex-1">${body}</div>
-      <div class="m-2.5 rounded-xl bg-[#15803D] px-3 py-2.5 text-center text-[10px] font-bold text-white">Enviar pedido por WhatsApp</div>
+      <div class="flex-1 overflow-hidden">${body}</div>
+      <div class="m-2.5 flex items-center justify-center gap-1.5 rounded-full bg-[#16A34A] px-3 py-2.5 text-[10.5px] font-bold text-white"><i data-lucide="message-circle" class="h-3.5 w-3.5"></i>Enviar pedido por WhatsApp</div>
     </div>`;
 }
 
@@ -960,18 +1107,17 @@ function startHeroCarousel(stores) {
 
   phone.innerHTML = stores.map((st, i) => `
     <a href="/${esc(st.config.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(st.config.slug)})"
-       data-slide="${i}" aria-label="Abrir la tienda ${esc(st.config.nombre)}" ${i ? 'tabindex="-1" aria-hidden="true"' : ''}
+       data-slide="${i}" draggable="false" aria-label="Abrir la tienda ${esc(st.config.nombre)}" ${i ? 'tabindex="-1" aria-hidden="true"' : ''}
        class="absolute inset-0 block transition-opacity duration-[400ms] ease-out ${i ? 'pointer-events-none opacity-0' : 'opacity-100'}">${renderPhoneMock(st)}</a>`).join('');
   dots.innerHTML = stores.length > 1 ? stores.map((st, i) => `
     <button type="button" data-dot="${i}" onclick="showHeroSlide(${i}, true)" aria-label="Ver ${esc(st.config.nombre)}"
-      class="flex h-11 w-7 items-center justify-center"><span class="h-2 rounded-full transition-all duration-300 ${i ? 'w-2 bg-white/35' : 'w-5 bg-white'}"></span></button>`).join('') : '';
+      class="flex h-11 w-7 items-center justify-center"><span class="h-2 rounded-full transition-all duration-300 ${i ? 'w-2 bg-slate-300' : 'w-5 bg-[#E3263B]'}"></span></button>`).join('') : '';
 
   let current = 0;
   const setCaption = (st) => {
     caption.href = `/${st.config.slug}`;
     caption.onclick = (e) => { e.preventDefault(); openPublicStoreSlug(st.config.slug); };
-    const n = st.totalProductos ?? (st.productos || []).length;
-    caption.innerHTML = `<span class="block truncate font-semibold text-white">${esc(st.config.nombre)}</span><span class="text-white/60">${n ? `${n} producto${n === 1 ? '' : 's'} · ` : ''}Ver tienda →</span>`;
+    caption.innerHTML = `<span class="block truncate font-semibold text-[#1E2547]">${esc(st.config.nombre)}</span><span class="font-medium text-[#E3263B]">Ver tienda →</span>`;
   };
   window.showHeroSlide = (idx, manual = false) => {
     const slides = phone.querySelectorAll('[data-slide]');
@@ -986,7 +1132,7 @@ function startHeroCarousel(stores) {
       else { el.setAttribute('tabindex', '-1'); el.setAttribute('aria-hidden', 'true'); }
     });
     dots.querySelectorAll('[data-dot] span').forEach((d, i) => {
-      d.className = `h-2 rounded-full transition-all duration-300 ${i === current ? 'w-5 bg-white' : 'w-2 bg-white/35'}`;
+      d.className = `h-2 rounded-full transition-all duration-300 ${i === current ? 'w-5 bg-[#E3263B]' : 'w-2 bg-slate-300'}`;
     });
     setCaption(stores[current]);
     if (manual) restart();
@@ -1004,6 +1150,28 @@ function startHeroCarousel(stores) {
       if (!paused && !document.hidden) window.showHeroSlide(current + 1);
     }, 4500);
   };
+  // Deslizar con el dedo o arrastrar con el mouse para pasar de tienda
+  let startX = null, startY = 0, dragged = false;
+  phone.ondragstart = (e) => e.preventDefault();
+  phone.onpointerdown = (e) => {
+    if (stores.length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    startX = e.clientX; startY = e.clientY; dragged = false;
+  };
+  phone.onpointermove = (e) => {
+    if (startX === null) return;
+    if (Math.abs(e.clientX - startX) > 8 && Math.abs(e.clientX - startX) > Math.abs(e.clientY - startY)) dragged = true;
+  };
+  const endDrag = (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    startX = null;
+    if (dragged && Math.abs(dx) > 40) window.showHeroSlide(current + (dx < 0 ? 1 : -1), true);
+  };
+  phone.onpointerup = endDrag;
+  phone.onpointercancel = () => { startX = null; };
+  phone.onpointerleave = endDrag;
+  // Un arrastre no debe abrir la tienda
+  phone.addEventListener('click', (e) => { if (dragged) { e.preventDefault(); e.stopImmediatePropagation(); dragged = false; } }, true);
   root.onmouseenter = () => { paused = true; };
   root.onmouseleave = () => { paused = false; };
   root.onfocusin = () => { paused = true; };
@@ -1011,32 +1179,39 @@ function startHeroCarousel(stores) {
   restart();
 }
 
+/** Tarjeta de la vitrina: la tienda como se ve hoy (su portada grande, su logo, su color y sus fotos). */
 function renderShowcaseCard(store) {
   const cfg = store.config;
   const prods = (store.productos || []).filter((p) => p.imagenes && p.imagenes[0]);
-  const thumbs = [0, 1, 2].map((i) => {
-    const p = prods[i];
-    return `<div class="aspect-square overflow-hidden rounded-xl bg-slate-100">${p ? `<img src="${esc(imgUrl(p.imagenes[0], 300))}" alt="${esc(p.nombre)}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)">` : ''}</div>`;
-  }).join('');
-  const count = store.totalProductos ?? (store.productos || []).length;
+  // Portada: la que eligió la tienda; si no tiene, la foto de su primer producto
+  const cover = (typeof storePortadas === 'function' ? storePortadas(cfg)[0] : cfg.bannerUrl) || (prods[0] && prods[0].imagenes[0]) || '';
+  const fromProduct = cover && prods[0] && cover === prods[0].imagenes[0];
+  const thumbs = prods.slice(fromProduct ? 1 : 0, (fromProduct ? 1 : 0) + 3);
+  const thumbsHtml = thumbs.map((p) => `<span class="aspect-square overflow-hidden rounded-xl bg-primary/5"><img src="${esc(imgUrl(p.imagenes[0], 400))}" alt="${esc(p.nombre)}" loading="lazy" decoding="async" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" onerror="fallbackImg(this)"></span>`).join('');
+  const logo = cfg.logoUrl
+    ? `<span class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg ring-4 ring-white"><img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-full w-full object-contain p-1" onerror="this.parentNode.remove()"></span>`
+    : `<span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary font-display text-2xl font-extrabold text-on-primary shadow-lg ring-4 ring-white">${esc(initials(cfg.nombre || '?'))}</span>`;
+  const open = openStatus(cfg);
+  const place = locationLabel(cfg);
   return `
-    <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group block overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
-      <div class="relative h-24 overflow-hidden bg-primary">
-        ${cfg.bannerUrl ? `<img src="${esc(imgUrl(cfg.bannerUrl, 700))}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : ''}
-      </div>
-      <div class="p-5">
-        <div class="flex items-center justify-between gap-3">
-          <h3 class="truncate font-display text-lg font-extrabold tracking-tight text-slate-900">${esc(cfg.nombre)}</h3>
-          ${cfg.logoUrl ? `<img src="${esc(imgUrl(cfg.logoUrl, 160))}" alt="" class="h-8 w-auto max-w-[80px] shrink-0 object-contain" onerror="this.remove()">` : ''}
+    <a href="/${esc(cfg.slug)}" onclick="event.preventDefault(); openPublicStoreSlug(${jsArg(cfg.slug)})" class="card group flex flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift" style="${themeStyle(cfg)}">
+      <div class="relative aspect-[16/10] overflow-hidden bg-primary">
+        ${cover ? `<img src="${esc(imgUrl(cover, 900))}" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" onerror="this.remove()">` : ''}
+        <span class="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent"></span>
+        ${open ? `<span class="absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow ${open.open ? 'bg-emerald-50 text-emerald-700' : 'bg-white/90 text-slate-600'}">${open.open ? 'Abierto ahora' : 'Cerrado'}</span>` : ''}
+        <div class="absolute inset-x-4 bottom-3 flex items-end gap-3">
+          ${logo}
+          <div class="min-w-0 pb-1 text-white drop-shadow">
+            <h3 class="truncate font-display text-lg font-extrabold leading-tight tracking-tight">${esc(cfg.nombre)}</h3>
+            ${place ? `<p class="truncate text-xs font-medium text-white/85">${esc(place)}</p>` : ''}
+          </div>
         </div>
-        <p class="line-clamp-1 text-sm text-slate-500">${esc(cfg.slogan || 'Catálogo online')}</p>
-        ${locationLabel(cfg) ? `<p class="mt-1 text-xs font-medium text-slate-400">${esc(locationLabel(cfg))}</p>` : ''}
-        ${prods.length
-          ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbs}</div>`
-          : `<p class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Catálogo en preparación</p>`}
-        <div class="mt-4 flex items-center justify-between text-sm">
-          <span class="text-slate-500">${count ? `${count} producto${count === 1 ? '' : 's'}` : 'Próximamente'}</span>
-          <span class="font-semibold text-primary group-hover:underline">Ver catálogo →</span>
+      </div>
+      <div class="flex flex-1 flex-col p-4 sm:p-5">
+        ${cfg.slogan ? `<p class="line-clamp-2 text-sm text-slate-600">${esc(cfg.slogan)}</p>` : ''}
+        ${thumbsHtml ? `<div class="mt-4 grid grid-cols-3 gap-2">${thumbsHtml}</div>` : ''}
+        <div class="mt-auto flex justify-end pt-4">
+          <span class="rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary transition group-hover:brightness-110">Ver catálogo →</span>
         </div>
       </div>
     </a>`;
@@ -1044,12 +1219,12 @@ function renderShowcaseCard(store) {
 
 function showcaseInviteCard() {
   return `
-    <a href="#crear-tienda" class="group flex min-h-[18rem] flex-col justify-between rounded-2xl border border-dashed border-slate-300 bg-white/60 p-6 transition hover:border-[#14304F] hover:bg-white">
+    <a href="#crear-tienda" class="group flex min-h-[18rem] flex-col justify-between rounded-2xl border border-dashed border-slate-300 bg-white/60 p-6 transition hover:border-[#1E2547] hover:bg-white">
       <div>
         <h3 class="text-lg font-bold text-slate-900">Tu tienda podría estar aquí</h3>
         <p class="mt-2 text-sm leading-relaxed text-slate-600">Cada tienda nueva aparece en esta vitrina para que más clientes la descubran.</p>
       </div>
-      <span class="inline-flex items-center gap-1 text-sm font-semibold text-[#14304F]">Quiero mi tienda <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
+      <span class="inline-flex items-center gap-1 text-sm font-semibold text-[#1E2547]">Quiero mi tienda <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-0.5"></i></span>
     </a>`;
 }
 
@@ -1064,7 +1239,7 @@ async function fetchShowcaseStores() {
 
   if (isHttp()) {
     try {
-      const res = await fetch('/api/vitrina');
+      const res = await fetch('/api/vitrina', { cache: 'no-store' }); // siempre lo último que guardó cada tienda
       if ((res.headers.get('content-type') || '').includes('application/json')) {
         const list = fromList(await res.json());
         if (list) return list;
@@ -1093,7 +1268,8 @@ async function fetchShowcaseStores() {
 }
 
 async function loadShowcase() {
-  const stores = await fetchShowcaseStores();
+  // Solo se muestran las tiendas que ya tienen productos publicados
+  const stores = (await fetchShowcaseStores()).filter((st) => (st.totalProductos ?? (st.productos || []).length) > 0);
   const grid = $('showcaseGrid');
   if (!grid || currentSlug) return; // la persona ya entró a una tienda
   grid.innerHTML = stores.map(renderShowcaseCard).join('') + showcaseInviteCard();
@@ -1165,7 +1341,9 @@ async function loadPublicStore(slug) {
   const cached = getCachedStore(slug);
   if (cached && cached.ok) {
     storeData = cached;
+    withPanelDraft();
     renderActiveStore();
+    avisarPanelListo();
   } else {
     storeData = null;
     renderStoreLoading(slug);
@@ -1176,6 +1354,14 @@ async function loadPublicStore(slug) {
     if (slug !== currentSlug) return; // el usuario cambió de tienda mientras cargaba
     if (!res.ok) {
       clearCachedStore(slug);
+      if (res.movedTo && slugify(res.movedTo) === res.movedTo) {
+        // La tienda cambió de dirección: se abre la nueva
+        const u = new URL(location.href);
+        if (u.searchParams.has('tienda')) u.searchParams.set('tienda', res.movedTo);
+        else u.pathname = '/' + res.movedTo;
+        location.replace(u.href);
+        return;
+      }
       if (res.notFound) renderStoreErrorState('Tienda no encontrada', res.error || `No existe una tienda con el enlace /${slug}.`);
       else if (res.suspended) renderStoreErrorState('Tienda no disponible', res.error || 'Esta tienda no está disponible por el momento.');
       else renderStoreErrorState('No se pudo cargar la tienda', res.error || 'Inténtalo nuevamente en unos minutos.');
@@ -1183,7 +1369,9 @@ async function loadPublicStore(slug) {
     }
     storeData = res;
     setCachedStore(slug, res);
+    withPanelDraft();
     renderActiveStore();
+    avisarPanelListo();
   } catch (err) {
     if (!storeData) renderStoreErrorState('Error de conexión', 'Revisa tu conexión a internet e inténtalo nuevamente.');
   }
@@ -1266,6 +1454,46 @@ function openDeepLinkedProduct() {
   setTimeout(() => openTplDetail(id), 250);
 }
 
+/** Cuenta una visita al catálogo (una vez por pestaña; no cuenta a la dueña ni al administrador). */
+function contarVisita(slug) {
+  if (!slug || !isHttp()) return;
+  const u = session && session.user;
+  if (u && (u.rol === 'SUPER_ADMIN' || u.slug === slug)) return;
+  const key = 'plat_visita_' + slug;
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+  const body = JSON.stringify({ action: 'visita', slug });
+  try {
+    if (navigator.sendBeacon && navigator.sendBeacon(API_URL, new Blob([body], { type: 'application/json' }))) return;
+  } catch (e) {}
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+
+/* ---- "Conectados ahora": cada pestaña abierta avisa cada 45 s qué está viendo ---- */
+let pulsoDonde = '';
+let pulsoTimer = null;
+const pulsoPestana = (() => {
+  try {
+    let id = sessionStorage.getItem('plat_pestana');
+    if (!id) { id = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('plat_pestana', id); }
+    return id;
+  } catch (e) { return Math.random().toString(36).slice(2, 12); }
+})();
+function enviarPulso() {
+  if (!pulsoDonde || !isHttp() || document.visibilityState !== 'visible') return;
+  const body = { action: 'pulso', slug: pulsoDonde, pestana: pulsoPestana };
+  if (pulsoDonde === '_panel' && session && session.token) body.token = session.token;
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+}
+function marcarPresencia(donde) {
+  if (donde === pulsoDonde) return;
+  pulsoDonde = donde;
+  enviarPulso();
+  if (!pulsoTimer) {
+    pulsoTimer = setInterval(enviarPulso, 45000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') enviarPulso(); });
+  }
+}
+
 function renderActiveStore() {
   if (!storeData || !storeData.config) return;
   const cfg = storeData.config;
@@ -1281,6 +1509,10 @@ function renderActiveStore() {
   show('storeStatusBox', false);
   show('storeContent', true);
 
+  if (!PANEL_PREVIEW) {
+    contarVisita(currentSlug);
+    marcarPresencia(currentSlug);
+  }
   renderStoreHero(cfg);
   renderStoreCategories();
   renderStoreProducts();
@@ -1295,11 +1527,12 @@ function renderStoreHero(cfg) {
   const hero = $('heroContainer');
   const phone = normalizeWhatsapp(cfg.whatsapp);
   const count = (storeData.productos || []).length;
+  const cv = tplCover(cfg); // título, texto y botón del panel (vacíos = nombre, frase y "Ver N productos")
   const place = locationLabel(cfg);
   const placeLine = (place ? `<p class="mt-3 text-sm font-medium opacity-90">${esc(place)}</p>` : '') + openStatusPill(cfg, 'mt-3 on-dark');
   const actions = `
     <div class="mt-6 flex flex-wrap gap-2">
-      ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">Ver ${count} producto${count === 1 ? '' : 's'}</a>` : ''}
+      ${count ? `<a href="#catalogGridSection" class="btn bg-white px-5 py-2.5 text-sm text-slate-900 hover:bg-white/90">${esc(cv.boton || `Ver ${count} producto${count === 1 ? '' : 's'}`)}</a>` : ''}
       ${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener" class="btn border border-white/40 px-5 py-2.5 text-sm text-white hover:bg-white/10">Escribir por WhatsApp</a>` : ''}
     </div>`;
 
@@ -1309,8 +1542,8 @@ function renderStoreHero(cfg) {
         <img src="${esc(cfg.bannerUrl)}" alt="" class="h-60 w-full object-cover sm:h-80" onerror="fallbackImg(this)">
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent sm:bg-gradient-to-r sm:from-slate-950/70 sm:via-slate-950/35"></div>
         <div class="absolute inset-x-0 bottom-0 p-6 text-white sm:inset-y-0 sm:flex sm:max-w-xl sm:flex-col sm:justify-center sm:p-10">
-          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="mt-2 max-w-md text-sm text-white/85 sm:text-base">${esc(cv.texto)}</p>` : ''}
           ${placeLine}
           <div class="hidden sm:block">${actions}</div>
         </div>
@@ -1319,8 +1552,8 @@ function renderStoreHero(cfg) {
     hero.innerHTML = `
       <div class="rounded-3xl bg-primary px-6 py-10 text-on-primary shadow-card sm:px-10 sm:py-14">
         <div class="max-w-2xl">
-          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cfg.nombre)}</h1>
-          ${cfg.slogan ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cfg.slogan)}</p>` : ''}
+          <h1 class="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">${esc(cv.titulo)}</h1>
+          ${cv.texto ? `<p class="mt-2 max-w-md text-sm opacity-85 sm:text-base">${esc(cv.texto)}</p>` : ''}
           ${placeLine}
           ${actions}
         </div>
@@ -1391,7 +1624,7 @@ function renderStoreProducts() {
   $('catalogTitle').textContent = searchTerm
     ? 'Resultados'
     : selectedCatId === 'all' ? 'Catálogo' : getStoreCategoryName(selectedCatId) || 'Catálogo';
-  $('storeProductCount').textContent = `${filtered.length} producto${filtered.length === 1 ? '' : 's'}`;
+  $('storeProductCount').textContent = ''; // sin contador: se ve solo (AGENTS.md regla 7)
 
   if (filtered.length === 0) {
     grid.innerHTML = `
@@ -1857,6 +2090,131 @@ async function logoutSession() {
 }
 
 /* ==================== INTRANET DE TIENDA ==================== */
+/* ==================== VISTA EN VIVO DEL PANEL ====================
+   A la derecha del panel va la tienda dentro de un marco (iframe con ?vista=panel).
+   Cada cambio del formulario se le manda como "borrador": se ve al instante y
+   no se guarda nada hasta pulsar "Guardar cambios". */
+const PANEL_PREVIEW = (() => {
+  try { return window.parent !== window && new URLSearchParams(location.search).get('vista') === 'panel'; } catch (e) { return false; }
+})();
+let panelDraft = null; // (dentro del marco) configuración sin guardar que manda el panel
+
+function withPanelDraft() {
+  if (PANEL_PREVIEW && panelDraft && storeData && storeData.config) storeData = { ...storeData, config: { ...storeData.config, ...panelDraft } };
+}
+
+function avisarPanelListo() {
+  if (PANEL_PREVIEW) try { window.parent.postMessage({ type: 'cataloko:lista' }, location.origin); } catch (e) {}
+}
+
+if (PANEL_PREVIEW) {
+  document.documentElement.classList.add('is-panel-preview');
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'cataloko:borrador') return;
+    panelDraft = e.data.config && typeof e.data.config === 'object' ? e.data.config : null;
+    if (!storeData || !storeData.config) return;
+    const saved = getCachedStore(currentSlug);
+    if (saved && saved.ok) storeData = { ...storeData, config: saved.config };
+    const y = window.scrollY;
+    withPanelDraft();
+    renderActiveStore();
+    window.scrollTo(0, y);
+  });
+}
+
+let previewTimer = 0;
+let previewMode = 'cel';
+let previewFit = null;
+const PREVIEW_XL = window.matchMedia('(min-width: 1280px)');
+
+/** Configuración que se ve en la vista en vivo: lo que hay en el formulario, aunque no esté guardado. */
+function panelDraftConfig() {
+  if (!adminStoreData || !adminStoreData.config || cfgFormSlug !== activeAdminSlug) return null;
+  try {
+    const p = buildConfigPayload();
+    return {
+      nombre: p.nombre || adminStoreData.config.nombre, slogan: p.slogan, whatsapp: p.whatsapp,
+      colorPrimario: p.colorPrimario, colorAcento: p.colorAcento, colorFondo: p.colorFondo,
+      logoUrl: p.logoUrl, bannerUrl: p.bannerUrl, redes: p.redes
+    };
+  } catch (e) { return null; }
+}
+
+function schedulePreview() {
+  if (!activeAdminSlug) return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(sendPreview, 300);
+}
+
+function sendPreview() {
+  const f = $('panelPreviewFrame');
+  if (!f || !f.dataset.slug || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ type: 'cataloko:borrador', config: panelDraftConfig() }, location.origin); } catch (e) {}
+}
+
+window.addEventListener('message', (e) => {
+  if (e.origin === location.origin && e.data && e.data.type === 'cataloko:lista') sendPreview();
+});
+
+/** Carga la tienda en el marco (o la recarga, p. ej. después de guardar un producto). */
+function loadPanelPreview(force = false) {
+  const f = $('panelPreviewFrame');
+  if (!f || !activeAdminSlug || PANEL_PREVIEW) return;
+  const visible = PREVIEW_XL.matches || $('panelPreview').classList.contains('is-open');
+  if (!visible) { if (force) f.dataset.slug = ''; return; }
+  if (!force && f.dataset.slug === activeAdminSlug) return;
+  f.dataset.slug = activeAdminSlug;
+  f.src = `/${encodeURIComponent(activeAdminSlug)}?vista=panel&v=${Date.now()}`;
+  fitPreview();
+}
+
+/** Encaja la tienda en el espacio: tamaño celular (390 px) o computadora (1280 px), a escala. */
+function fitPreview() {
+  const stage = $('panelPreviewStage');
+  const f = $('panelPreviewFrame');
+  if (!stage || !f) return;
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (W < 50 || H < 50) return;
+  const base = previewMode === 'pc' ? 1280 : 390;
+  const pad = previewMode === 'pc' ? 0 : 16;
+  const scale = Math.min(1, (W - pad * 2) / base);
+  f.style.width = `${base}px`;
+  f.style.height = `${Math.round((H - pad * 2) / scale)}px`;
+  f.style.transform = `scale(${scale})`;
+  f.style.left = `${Math.round((W - base * scale) / 2)}px`;
+  f.style.top = `${pad}px`;
+  f.classList.toggle('is-phone', previewMode !== 'pc');
+}
+
+function setPreviewMode(mode) {
+  previewMode = mode === 'pc' ? 'pc' : 'cel';
+  document.querySelectorAll('[data-pv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pv === previewMode)));
+  fitPreview();
+}
+
+function togglePreview(open) {
+  $('panelPreview').classList.toggle('is-open', open);
+  show('panelPreviewOpen', !open);
+  lockScroll(open);
+  if (open) { loadPanelPreview(); requestAnimationFrame(fitPreview); }
+}
+
+function initPanelPreview() {
+  if (PANEL_PREVIEW || !$('panelPreviewStage')) return;
+  if ('ResizeObserver' in window) { previewFit = new ResizeObserver(fitPreview); previewFit.observe($('panelPreviewStage')); }
+  PREVIEW_XL.addEventListener('change', () => { if (PREVIEW_XL.matches && $('panelPreview').classList.contains('is-open')) togglePreview(false); loadPanelPreview(); fitPreview(); });
+  // Cualquier cambio en el formulario de Diseño o Datos se ve al momento
+  $('cfgForm').addEventListener('input', schedulePreview);
+  $('cfgForm').addEventListener('change', schedulePreview);
+  // Botones que cambian el diseño sin escribir (plantilla, fotos, fondo, colores...)
+  ['renderTplOptions', 'renderFigura', 'renderCovers', 'renderBackdropOptions', 'renderConfigAssetPreviews', 'previewConfigColors'].forEach((name) => {
+    const fn = window[name];
+    if (typeof fn !== 'function') return;
+    window[name] = function (...args) { const r = fn.apply(this, args); schedulePreview(); return r; };
+  });
+}
+
 async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
   const cleanSlug = normalizeSlug(slug);
   if (!cleanSlug) {
@@ -1881,6 +2239,7 @@ async function openStoreAdminIntranet(slug, fromSuperAdmin = false) {
     applyStoreTheme(res.config);
     $('adminStoreHeading').textContent = res.config.nombre || 'Mi tienda';
     switchStoreAdminTab(currentStoreAdminTab);
+    loadPanelPreview(true);
   } catch (err) {
     showToast('Error al cargar la intranet.', 'error');
   } finally {
@@ -1923,10 +2282,12 @@ function switchStoreAdminTab(tab) {
   if (tab === 'config') tab = 'design';
   currentStoreAdminTab = tab;
   const map = {
+    home: ['saTabHome', 'panelStoreHome'],
     products: ['saTabProducts', 'panelStoreProducts'],
     categories: ['saTabCategories', 'panelStoreCategories'],
     design: ['saTabDesign', 'panelStoreDesign'],
-    data: ['saTabData', 'panelStoreData']
+    data: ['saTabData', 'panelStoreData'],
+    banners: ['saTabBanners', 'panelStoreBanners']
   };
   Object.entries(map).forEach(([key, [btnId, panelId]]) => {
     const active = key === tab;
@@ -1936,13 +2297,83 @@ function switchStoreAdminTab(tab) {
   });
   const isCfg = tab === 'design' || tab === 'data';
   show('cfgSaveBar', isCfg);
+  if (isCfg) switchPanelSub(tab, panelSub[tab]);
   if (tab === 'products') renderAdminProductsTable();
   if (tab === 'categories') renderAdminCategoriesGrid();
+  if (tab === 'banners' && typeof renderBannersPanel === 'function') renderBannersPanel();
   if (isCfg && cfgFormSlug !== activeAdminSlug) {
     cfgFormSlug = activeAdminSlug;
     populateStoreConfigForm();
   }
   renderAdminStats();
+  if (tab === 'home') renderAdminChecklist();
+  refreshIcons();
+}
+
+/** Dentro de Diseño y Datos: muestra solo una parte a la vez (Plantilla, Colores, Logo…). */
+function switchPanelSub(tab, key) {
+  const parts = document.querySelectorAll(`[data-sub^="${tab}:"]`);
+  if (!parts.length) return;
+  if (![...parts].some((el) => el.dataset.sub === `${tab}:${key}`)) key = parts[0].dataset.sub.split(':')[1];
+  panelSub[tab] = key;
+  parts.forEach((el) => el.classList.toggle('is-hidden', el.dataset.sub !== `${tab}:${key}`));
+  document.querySelectorAll(`[data-subbtn^="${tab}:"]`).forEach((b) => {
+    const on = b.dataset.subbtn === `${tab}:${key}`;
+    b.className = on ? 'subtab subtab-on' : 'subtab';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+// Si al guardar falta un dato obligatorio en una parte escondida, abre esa parte para que se vea.
+document.addEventListener('invalid', (e) => {
+  const el = e.target;
+  if (!el || !el.closest || !el.closest('#cfgForm')) return;
+  const part = el.closest('[data-sub]');
+  const panel = el.closest('#panelStoreDesign, #panelStoreData');
+  if (!panel) return;
+  const tab = panel.id === 'panelStoreDesign' ? 'design' : 'data';
+  if (part) panelSub[tab] = part.dataset.sub.split(':')[1];
+  if (currentStoreAdminTab !== tab || (part && part.classList.contains('is-hidden'))) switchStoreAdminTab(tab);
+}, true);
+
+/** Lleva a una parte del panel (pestaña + sub-parte), por ejemplo desde la lista "Tu tienda lista". */
+function goPanelPart(tab, key) {
+  if (key) panelSub[tab] = key;
+  switchStoreAdminTab(tab);
+  const nav = $('storeAdminNav');
+  window.scrollTo({ top: nav ? Math.max(0, nav.getBoundingClientRect().top + window.scrollY - 8) : 0, behavior: 'smooth' });
+}
+
+/** Lista "Tu tienda lista": lo que falta para que la tienda se vea completa. */
+function renderAdminChecklist() {
+  const list = $('adminChecklist');
+  if (!list || !adminStoreData) return;
+  const cfg = adminStoreData.config || {};
+  const redes = cfg.redes || {};
+  const prods = adminStoreData.productos || [];
+  const conFoto = prods.filter((p) => Array.isArray(p.imagenes) && p.imagenes.length).length;
+  const loc = typeof storeLocation === 'function' ? storeLocation(cfg) : {};
+  const portada = redes.portada || {};
+  const tieneRedes = ['ig', 'fb', 'tt'].some((k) => redes[k]);
+  const items = [
+    { ok: !!cfg.logoUrl, t: 'Sube tu logo', d: 'Se ve arriba en tu tienda.', go: ['design', 'logo'] },
+    { ok: !!cfg.whatsapp, t: 'Tu WhatsApp', d: 'Ahí te llegan los pedidos.', go: ['data', 'tienda'] },
+    { ok: conFoto >= 3, t: 'Al menos 3 productos con foto', d: `Tienes ${conFoto}.`, go: ['products'] },
+    { ok: !!(cfg.bannerUrl || (Array.isArray(portada.fotos) && portada.fotos.length) || (redes.figuras && Object.keys(redes.figuras).length)), t: 'Portada de tu tienda', d: 'La primera imagen que ven tus clientes.', go: ['design', 'portada'] },
+    { ok: !!(loc && (loc.distrito || loc.direccion)), t: 'Ubicación del negocio', d: 'Para que te encuentren y aparezcas en Google.', go: ['data', 'tienda'] },
+    { ok: tieneRedes, t: 'Tus redes sociales', d: 'Opcional: Instagram, Facebook o TikTok.', go: ['data', 'redes'] }
+  ];
+  const done = items.filter((i) => i.ok).length;
+  $('adminChecklistCount').textContent = `${done} de ${items.length}`;
+  list.innerHTML = items.map((i) => `
+    <li class="flex items-center gap-3 py-2.5">
+      <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full ${i.ok ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}"><i data-lucide="${i.ok ? 'check' : 'circle'}" class="h-4 w-4"></i></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold ${i.ok ? 'text-slate-500 line-through decoration-slate-300' : 'text-slate-900'}">${esc(i.t)}</p>
+        <p class="text-xs text-slate-500">${esc(i.d)}</p>
+      </div>
+      ${i.ok ? '' : `<button type="button" onclick="goPanelPart(${i.go.map(jsArg).join(', ')})" class="btn-soft h-8 shrink-0 px-3 text-xs">Completar</button>`}
+    </li>`).join('');
   refreshIcons();
 }
 
@@ -1959,6 +2390,7 @@ function renderAdminStats() {
       <dd class="mt-0.5 font-display text-xl font-extrabold ${tone}">${value}</dd>
     </div>`;
   box.innerHTML = stat('Visibles', active) + stat('Agotados', prods.length - active, prods.length - active ? 'text-amber-600' : 'text-slate-900') + stat('Categorías', cats);
+  renderAdminUsage();
   const cfg = adminStoreData.config || {};
   $('adminStoreAvatar').innerHTML = cfg.logoUrl
     ? `<img src="${esc(imgUrl(cfg.logoUrl, 120))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
@@ -2067,7 +2499,9 @@ async function handleUploadProductPhotos(e) {
     while (next < files.length) {
       const i = next++;
       try {
-        const base64 = await compressImageToBase64(files[i], 900, 0.78);
+        // PNG o WebP: se guarda la transparencia (fotos de producto sin fondo)
+        const alpha = /image\/(png|webp)/.test(files[i].type || '');
+        const base64 = await compressImageToBase64(files[i], 900, 0.78, { alpha });
         const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'prod' });
         results[i] = up.ok && up.url ? up.url : null;
         if (!results[i]) showToast(up.error || 'No se pudo subir una foto.', 'error');
@@ -2088,8 +2522,20 @@ async function handleUploadProductPhotos(e) {
   }
 }
 
+/** Qué va en cada foto cuando la tienda usa Desfile (1 producto, 2 detrás, 3 detrás del nombre, 4 abajo). */
+const DS_FOTO = ['Producto completo', 'Detrás del producto', 'Detrás del nombre', 'Abajo, tras la tienda'];
+function editorUsaDesfile() {
+  const cfg = adminStoreData && adminStoreData.config;
+  return !!(cfg && cfg.premium && savedPlantilla(cfg).id === 'desfile');
+}
+
 function renderEditorPhotosGrid() {
   const grid = $('prodEditorPhotosGrid');
+  const ds = editorUsaDesfile();
+  let hint = $('prodEditorDsHint');
+  if (!hint) { hint = document.createElement('p'); hint.id = 'prodEditorDsHint'; hint.className = 'col-span-full mb-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600'; grid.before(hint); }
+  hint.hidden = !ds;
+  hint.innerHTML = ds ? '<b class="text-slate-800">Plantilla Desfile:</b> 1) el producto completo (mejor sin fondo), 2) la que va detrás del producto, 3) la que va detrás del nombre y 4) la que va abajo, detrás del nombre de tu tienda. Para que salgan cantidades (100 ml, 200 ml), crea un producto por cantidad con el mismo nombre y la cantidad al final.' : '';
   if (editorPhotos.length === 0) {
     grid.innerHTML = `<p class="col-span-full py-4 text-center text-xs text-slate-400">Agrega al menos 1 foto.</p>`;
     return;
@@ -2097,6 +2543,7 @@ function renderEditorPhotosGrid() {
   grid.innerHTML = editorPhotos.map((url, idx) => `
     <div class="relative aspect-square overflow-hidden rounded-xl border-2 ${idx === 0 ? 'border-primary' : 'border-slate-200'} bg-white">
       <img src="${esc(imgUrl(url, 300))}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      ${ds && DS_FOTO[idx] ? `<span class="absolute inset-x-1 bottom-1 rounded bg-slate-900/80 px-1 py-0.5 text-center text-[10px] font-semibold leading-tight text-white">${idx + 1}. ${DS_FOTO[idx]}</span>` : ''}
       ${idx === 0
         ? `<span class="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary">Portada</span>`
         : `<button type="button" onclick="promoteEditorPhoto(${idx})" title="Usar como portada" class="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-amber-400 hover:text-white"><i data-lucide="star" class="h-3.5 w-3.5"></i></button>`}
@@ -2332,9 +2779,25 @@ function populateStoreConfigForm() {
   $('cfgSocialIg').value = redes.ig || '';
   $('cfgSocialFb').value = fb;
   $('cfgSocialTt').value = tt;
+  $('cfgCredits').value = redes.creditos || '';
   configBackdrop = normalizeBackdrop(cfg.redes && cfg.redes.fondo);
+  configPortadas = storePortadas(cfg);
+  configTplColores = {};
+  Object.keys(TPL_COLORES).forEach((id) => { const c = tplColoresGuardados(cfg, id); if (Object.keys(c).length) configTplColores[id] = c; });
+  configFiguras = {};
+  TPL_CON_FIGURA.forEach((id) => { const u = tplFigura(cfg, id); if (u) configFiguras[id] = u; });
+  $('cfgFigBeans').checked = redes.granosFigura === true;
+  const portada = redes.portada || {};
+  $('cfgCoverTitle').value = portada.titulo || '';
+  $('cfgCoverText').value = portada.texto || '';
+  $('cfgCoverBtn').value = portada.boton || '';
+  $('cfgDsCover').value = ['video', 'figura', 'foto', 'producto'].includes(portada.desfile) ? portada.desfile : 'video';
+  configDsVideo = portada.video || '';
+  configDsPos = typeof dsVideoPos === 'function' ? dsVideoPos(portada) : { ...DS_POS_DEF };
+  renderDsVideo();
   const saved = storePlantilla(cfg, { preview: false });
   configTpl = { id: saved.id, variante: saved.variante };
+  renderFigura();
   configLogo = storeLogo(cfg);
   renderTplOptions();
   loadTplUsage();
@@ -2412,19 +2875,11 @@ async function loadTplUsage() {
   } catch (e) {}
 }
 
-/** Orden: 1) la plantilla de la tienda (o Clásico), 2) la más usada por todos, 3) el resto por uso. */
-function orderedPlantillas() {
-  const saved = adminStoreData ? savedPlantilla(adminStoreData.config).id : 'clasico';
-  const first = PLANTILLAS.find((t) => t.id === saved) || PLANTILLAS[0];
-  const uses = (t) => (tplUsage && tplUsage[t.id]) || 0;
-  const rest = PLANTILLAS.filter((t) => t !== first)
-    .map((t, i) => ({ t, i }))
-    .sort((a, b) => uses(b.t) - uses(a.t) || a.i - b.i)
-    .map((x) => x.t);
-  return [first, ...rest];
-}
-
-const TPL_VISIBLE = 6;
+/** Plantillas nuevas: siempre a la vista, en este orden. */
+const TPL_NUEVAS = ['principal', 'atelier', 'arco', 'orbita', 'grano', 'foco'];
+let tplOtrasAbiertas = false;
+let tplOtrasManual = false;
+function toggleTplOtras() { tplOtrasAbiertas = !tplOtrasAbiertas; tplOtrasManual = true; renderTplOptions(); }
 
 /** Miniatura dibujada con CSS (sin imágenes) para cada plantilla. */
 function tplThumb(t, variante, colors) {
@@ -2433,6 +2888,58 @@ function tplThumb(t, variante, colors) {
   const vt = t.variantes ? (t.variantes.find((v) => v.id === variante) || t.variantes[0]).theme : '';
   const sq = (cls, style = '') => `<span class="absolute ${cls}" style="${style}"></span>`;
   switch (t.id) {
+    case 'arco':
+      return `<span class="absolute inset-0" style="background:linear-gradient(120deg,#fdf1e8,#f6dccb)"></span>
+        ${sq('right-[8%] top-[18%] h-[82%] w-[34%] rounded-t-full', 'background:radial-gradient(circle at 50% 30%,#f6decd,#e6bd9f)')}
+        <img src="/assets/img/arco-figura.webp" alt="" class="absolute bottom-0 right-[6%] h-[86%] w-auto" loading="lazy">
+        <span class="absolute left-2.5 top-[38%] text-[22px] font-semibold leading-none text-[#7a3a17]" style="font-family:'Cormorant',Georgia,serif">Marca</span>`;
+    case 'desfile':
+      return `<span class="absolute inset-0 bg-white"></span>${sq('inset-y-0 right-0 w-1/2 bg-[#1D4FD8]')}${sq('left-0 top-0 h-[38%] w-1/2 bg-[#F5F5F7]')}
+        <span class="absolute left-2.5 top-[18%] text-[13px] leading-[1.05] text-[#181a21]" style="font-family:'Montserrat',sans-serif"><b class="block font-extrabold text-[#1D4FD8]">Mi</b>Producto</span>
+        ${sq('left-2.5 top-[58%] h-1.5 w-12 rounded bg-slate-200')}${sq('left-2.5 top-[66%] h-1.5 w-9 rounded bg-slate-200')}
+        ${sq('left-1/2 top-[46%] h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1D4FD8] ring-4 ring-white')}
+        ${sq('right-[22%] top-[16%] h-[70%] w-6 rounded-t-lg rounded-b-md bg-white/90 shadow-lg')}${sq('right-[25.5%] top-[8%] h-3 w-2.5 rounded-sm bg-white/90')}
+        ${[0, 1, 2, 3].map((k) => sq('right-1.5 h-2.5 w-2.5 rounded-full border border-white/70', `top:${30 + k * 16}px`)).join('')}
+        <span class="absolute left-1.5 bottom-1.5 rounded-md bg-[#181a21] px-1.5 py-0.5 text-[9px] font-semibold text-[#E9D6B8]">✦ Premium</span>`;
+    case 'relato':
+      return `<span class="absolute inset-0 bg-[#F4ECE0]"></span>${sq('inset-x-0 top-0 h-[56%] bg-gradient-to-b from-[#3a2a22] to-[#1d130e]')}
+        <span class="absolute left-2.5 top-[16%] text-[8px] uppercase tracking-[.2em] text-[#e9d6b8]/80" style="font-family:'Jost',sans-serif">Rioja</span>
+        <span class="absolute left-2.5 top-[26%] text-[17px] leading-none text-[#F4ECE0]" style="font-family:'Cormorant',Georgia,serif">Mi <i class="text-[#d8b27e]">tienda</i></span>
+        ${sq('left-2.5 top-[45%] h-1 w-10 rounded bg-[#F4ECE0]/40')}
+        ${sq('left-2.5 bottom-2 h-[34%] w-[28%] rounded-md bg-[#c9a27a]')}${sq('left-[36%] bottom-4 h-[34%] w-[28%] rounded-md bg-[#7a2030]')}${sq('left-[69%] bottom-2 h-[34%] w-[24%] rounded-md bg-[#b8884b]')}
+        <span class="absolute right-1.5 top-1.5 rounded-md bg-[#F4ECE0] px-1.5 py-0.5 text-[9px] font-semibold text-[#2b1b14]">✦ Premium</span>`;
+    case 'giro':
+      return `<span class="absolute inset-0 bg-[#F6F1E9]"></span>${sq('inset-y-0 left-0 w-1/2 bg-[#E9DCCB]')}
+        ${sq('left-[25%] top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40')}
+        ${sq('left-[25%] top-1/2 h-[4.2rem] w-[3.3rem] -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-md bg-[#b98d62] shadow-lg ring-2 ring-white/70')}
+        ${[0, 1, 2].map((k) => sq('left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-[#F6F1E9] bg-[#cfb79c]', `top:${30 + k * 20}px`)).join('')}
+        <span class="absolute left-[58%] top-[30%] text-[9px] text-[#2A211D]" style="font-family:'Playfair Display',Georgia,serif">01 / 03</span>
+        <span class="absolute left-[58%] top-[44%] text-[17px] font-semibold leading-none text-[#2A211D]" style="font-family:'Playfair Display',Georgia,serif">Café</span>
+        ${sq('left-[58%] bottom-4 h-3 w-12 rounded-sm bg-[#A47B4F]')}
+        <span class="absolute right-1.5 top-1.5 rounded-md bg-[#2A211D] px-1.5 py-0.5 text-[9px] font-semibold text-[#E9D6B8]">✦ Premium</span>`;
+    case 'foco':
+      return `<span class="absolute inset-0 bg-[#D5EAE1]"></span>${sq('inset-x-2 top-2 bottom-0 rounded-t-xl bg-white')}
+        ${sq('left-1/2 -top-8 h-20 w-20 rounded-full bg-[#DEF0E9]')}
+        <span class="absolute right-3.5 top-4 text-[15px] font-extrabold leading-none tracking-tight text-[#0F7A55]" style="font-family:'Plus Jakarta Sans',sans-serif">Marca</span>
+        ${sq('bottom-2 left-3.5 h-9 w-[22%] rounded-lg bg-[#EFEDE9]')}${sq('bottom-2 right-3.5 h-9 w-[22%] rounded-lg bg-[#EFEDE9]')}
+        ${sq('bottom-1 left-1/2 h-[3.4rem] w-[32%] -translate-x-1/2 rounded-lg bg-[#0F7A55] shadow-md')}
+        ${sq('bottom-[2.1rem] left-1/2 h-6 w-[22%] -translate-x-1/2 rounded-md bg-[#f3e6d4] shadow')}${sq('bottom-2.5 left-1/2 h-2 w-[20%] -translate-x-1/2 rounded-full bg-white')}`;
+    case 'grano':
+      return `<span class="absolute inset-0 bg-[#EFEDE8]"></span>
+        ${sq('left-2 right-2 top-1.5 h-2.5 rounded-full bg-[#1F4D3F]')}
+        <span class="absolute inset-x-0 top-[22%] text-center text-[13px] font-bold leading-none text-[#8B5A2B]" style="font-family:'Roboto Slab',Georgia,serif">Café</span>
+        ${sq('bottom-0 left-1/2 h-[2.4rem] w-[4.8rem] -translate-x-1/2 rounded-t-full border-[3px] border-b-0 border-[#B8894B] bg-[#1F4D3F]')}
+        <img src="/assets/img/grano-empaque.webp?v=2" alt="" class="absolute bottom-1 left-1/2 h-[3.4rem] w-auto -translate-x-1/2" loading="lazy">`;
+    case 'orbita':
+      return `<span class="absolute inset-0 bg-[#F7F3EB]"></span>
+        <span class="absolute left-2.5 top-[30%] text-[21px] font-bold leading-none tracking-tight" style="font-family:'Fraunces',Georgia,serif;color:#9A7A3F">Marca</span>
+        <img src="/assets/img/orbita-figura.webp" alt="" class="absolute bottom-0 right-[4%] h-[88%] w-auto" loading="lazy">
+        ${sq('bottom-2 left-2.5 h-3 w-3 rounded-full bg-white/80 ring-1 ring-black/10')}${sq('bottom-2 left-7 h-5 w-3 rounded-full bg-white ring-1 ring-black/10')}${sq('bottom-2 left-[2.75rem] h-3 w-3 rounded-full bg-white/80 ring-1 ring-black/10')}`;
+    case 'atelier':
+      return `<span class="absolute inset-0 bg-[#e5e1d8]"></span>${sq('inset-x-0 top-0 h-3 bg-[#2a1d17]')}
+        ${sq('inset-x-0 top-3 h-[3.6rem]', 'background:linear-gradient(180deg,#6d5847,#2a1d17)')}
+        <span class="absolute inset-x-0 top-[1.55rem] text-center text-[19px] leading-none tracking-tight text-[#e5e1d8]" style="font-family:'EB Garamond',Georgia,serif">Textil</span>
+        ${sq('bottom-2 left-2.5 h-[2.9rem] w-[27%] bg-[#cfc7b9]')}${sq('bottom-2 left-1/2 h-[2.9rem] w-[27%] -translate-x-1/2 bg-[#cfc7b9]')}${sq('bottom-2 right-2.5 h-[2.9rem] w-[27%] bg-[#cfc7b9]')}`;
     case 'boutique':
       return `<span class="absolute inset-0 bg-[#fbf9f6]"></span>${sq('inset-x-0 top-0 h-2 bg-[#1d1a16]')}
         ${sq('inset-x-0 top-2 h-14', 'background:linear-gradient(180deg,#8a7563,#2a241d)')}
@@ -2477,26 +2984,76 @@ function tplThumb(t, variante, colors) {
   }
 }
 
+/** Colores propios de la plantilla elegida: primero "Originales", luego cada color para cambiarlo. */
+function renderTplColors() {
+  const box = $('cfgTplColors');
+  if (!box) return;
+  const id = configTpl.id;
+  const defs = TPL_COLORES[id];
+  show(box, !!defs);
+  show('cfgColorsGeneral', !!defs);
+  if (!defs) { box.innerHTML = ''; return; }
+  const mine = configTplColores[id] || {};
+  const original = !Object.keys(mine).length;
+  const def = PLANTILLAS.find((t) => t.id === id);
+  box.innerHTML = `
+    <div class="space-y-3 rounded-xl border border-slate-200 p-4">
+      <div>
+        <p class="text-sm font-semibold text-slate-900">Colores de la plantilla ${esc(def ? def.name : id)}</p>
+        <p class="text-xs text-slate-500">Cambia el color que quieras. Cada plantilla guarda los suyos.</p>
+      </div>
+      <button type="button" onclick="resetTplColors()" aria-pressed="${original}" class="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold ${original ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}">
+        <span class="flex">${defs.map((d, i) => `<span class="h-3.5 w-3.5 rounded-full ring-2 ${original ? 'ring-slate-900' : 'ring-white'} ${i ? '-ml-1.5' : ''}" style="background:${d.def}"></span>`).join('')}</span>
+        Originales de la plantilla
+      </button>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        ${defs.map((d) => `
+          <label class="rounded-xl border ${mine[d.k] ? 'border-slate-400' : 'border-slate-200'} bg-slate-50 p-2.5">
+            <span class="mb-1 block text-[11px] font-semibold text-slate-600">${esc(d.label)}</span>
+            <input type="color" value="${esc(mine[d.k] || d.def)}" oninput="setTplColor('${d.k}', this.value)" class="h-9 w-full cursor-pointer rounded border-0 bg-transparent">
+          </label>`).join('')}
+      </div>
+    </div>`;
+}
+
+function setTplColor(k, hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  const id = configTpl.id;
+  configTplColores[id] = { ...(configTplColores[id] || {}), [k]: hex.toLowerCase() };
+  // Deja de estar marcado "Originales" (sin volver a dibujar: el selector de color sigue abierto)
+  const btn = $('cfgTplColors').querySelector('button[aria-pressed="true"]');
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.className = btn.className.replace('border-slate-900 bg-slate-900 text-white', 'border-slate-200 text-slate-700 hover:bg-slate-50');
+    btn.querySelectorAll('.ring-slate-900').forEach((el) => el.classList.replace('ring-slate-900', 'ring-white'));
+  }
+  schedulePreview();
+}
+
+function resetTplColors() {
+  delete configTplColores[configTpl.id];
+  renderTplColors();
+  schedulePreview();
+}
+
 function renderTplOptions() {
+  renderTplColors();
   const box = $('cfgTplOptions');
   if (!box) return;
   const colors = configColors();
   const vars = themeStyle(colors);
   const saved = adminStoreData ? savedPlantilla(adminStoreData.config).id : 'clasico';
-  const list = orderedPlantillas();
   const uses = (t) => (tplUsage && tplUsage[t.id]) || 0;
-  const mostUsed = list.slice(1).find((t) => uses(t) > 0 && uses(t) === Math.max(...list.slice(1).map(uses)));
-  const visible = list.slice(0, TPL_VISIBLE);
-  const hidden = list.slice(TPL_VISIBLE);
-  // Si eligieron una de la lista desplegable, se muestra en lugar de la última visible
-  const pickedHidden = hidden.find((t) => t.id === configTpl.id);
-  if (pickedHidden) visible[visible.length - 1] = pickedHidden;
-
-  box.innerHTML = visible.map((t) => {
+  // Las 6 nuevas siempre a la vista y en este orden; las antiguas, detrás de un botón
+  const nuevas = TPL_NUEVAS.map((id) => PLANTILLAS.find((t) => t.id === id)).filter(Boolean);
+  const antiguas = PLANTILLAS.filter((t) => !TPL_NUEVAS.includes(t.id) && !t.premium)
+    .map((t, i) => ({ t, i })).sort((a, b) => uses(b.t) - uses(a.t) || a.i - b.i).map((x) => x.t);
+  if (!tplOtrasManual && antiguas.some((t) => t.id === configTpl.id)) tplOtrasAbiertas = true;
+  const card = (t) => {
     const sel = configTpl.id === t.id;
-    const tag = t.id === saved ? 'Tu plantilla' : t === mostUsed ? 'Más usada' : '';
+    const tag = t.id === saved ? 'Tu plantilla' : '';
     return `
-      <button type="button" onclick="selectTpl('${t.id}')" aria-pressed="${sel}" class="group text-left">
+      <button type="button" onclick="selectTpl('${t.id}')" aria-pressed="${sel}" class="group self-start text-left">
         <span class="relative block h-28 overflow-hidden rounded-2xl border-2 transition ${sel ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-200 group-hover:border-slate-300'}" style="${vars}">
           ${tplThumb(t, sel ? configTpl.variante : '', colors)}
           ${tag ? `<span class="absolute left-1.5 top-1.5 rounded-md bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">${tag}</span>` : ''}
@@ -2504,17 +3061,19 @@ function renderTplOptions() {
         <span class="mt-2 block text-sm font-semibold text-slate-900">${t.name}</span>
         <span class="block text-xs leading-snug text-slate-500">${t.desc}</span>
       </button>`;
-  }).join('');
-
-  const rest = hidden.filter((t) => t !== pickedHidden).concat(pickedHidden ? [list[TPL_VISIBLE - 1]] : []);
-  $('cfgTplMore').innerHTML = rest.length ? `
-    <label class="flex max-w-sm items-center gap-2 text-sm">
-      <span class="shrink-0 font-semibold text-slate-700">Ver más plantillas (${rest.length})</span>
-      <select onchange="if (this.value) selectTpl(this.value)" class="input py-2">
-        <option value="">Elegir…</option>
-        ${rest.map((t) => `<option value="${t.id}">${t.name} · ${t.desc}</option>`).join('')}
-      </select>
-    </label>` : '';
+  };
+  // Premium: solo aparece si el administrador de Cataloko la habilitó para esta tienda
+  const esPremium = !!(adminStoreData && adminStoreData.config && adminStoreData.config.premium);
+  const premium = esPremium ? PLANTILLAS.filter((t) => t.premium) : [];
+  box.innerHTML = nuevas.map(card).join('') + (premium.length ? `
+    <div class="col-span-full mt-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#8a6a45]"><span>✦ Premium</span><span class="h-px flex-1 bg-[#e7dccd]"></span></div>
+    ${premium.map(card).join('')}` : '');
+  $('cfgTplMore').innerHTML = antiguas.length ? `
+    <button type="button" onclick="toggleTplOtras()" aria-expanded="${tplOtrasAbiertas}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+      ${tplOtrasAbiertas ? 'Ocultar otras plantillas' : `Ver otras plantillas (${antiguas.length})`}
+      <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition ${tplOtrasAbiertas ? 'rotate-180' : ''}" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>
+    </button>
+    ${tplOtrasAbiertas ? `<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">${antiguas.map(card).join('')}</div>` : ''}` : '';
 
   const def = PLANTILLAS.find((t) => t.id === configTpl.id) || PLANTILLAS[0];
   $('cfgTplVariants').innerHTML = def.variantes ? `
@@ -2535,6 +3094,7 @@ function selectTpl(id) {
   const keep = def.variantes && def.variantes.some((v) => v.id === configTpl.variante);
   configTpl = { id: def.id, variante: def.variantes ? (keep ? configTpl.variante : def.variantes[0].id) : '' };
   renderTplOptions();
+  renderFigura();
 }
 
 function selectTplVariant(id) {
@@ -2576,9 +3136,298 @@ function renderConfigAssetPreviews() {
   $('cfgLogoPreviewBox').innerHTML = cfg.logoUrl
     ? `<img src="${esc(cfg.logoUrl)}" alt="" class="h-full w-full object-contain" onerror="fallbackImg(this)">`
     : `<span class="text-[10px] text-slate-400">Sin logo</span>`;
-  $('cfgBannerPreviewBox').innerHTML = cfg.bannerUrl
-    ? `<img src="${esc(cfg.bannerUrl)}" alt="" class="h-full w-full object-cover" onerror="fallbackImg(this)">`
-    : `<span class="text-[10px] text-slate-400">Sin portada</span>`;
+  renderCovers();
+}
+
+const MAX_PORTADAS = 6;
+
+function renderCovers() {
+  const box = $('cfgCoversBox');
+  if (!box) return;
+  box.innerHTML = configPortadas.map((u, i) => `
+    <div class="relative aspect-[16/9] overflow-hidden rounded-xl border ${i ? 'border-slate-200' : 'border-slate-900 ring-2 ring-slate-900/10'} bg-slate-50">
+      <img src="${esc(imgUrl(u, 400))}" alt="Portada ${i + 1}" class="h-full w-full object-cover" onerror="fallbackImg(this)">
+      ${i ? '' : '<span class="absolute left-1.5 top-1.5 rounded-md bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">Principal</span>'}
+      <div class="absolute inset-x-1.5 bottom-1.5 flex justify-end gap-1">
+        ${i ? `<button type="button" onclick="moveCover(${i})" class="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-800 shadow hover:bg-white" title="Usar como principal">Principal</button>` : ''}
+        <button type="button" onclick="removeCover(${i})" class="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-rose-600 shadow hover:bg-white" aria-label="Quitar portada ${i + 1}">Quitar</button>
+      </div>
+    </div>`).join('') + (configPortadas.length < MAX_PORTADAS ? `
+    <label class="flex aspect-[16/9] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 text-xs font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50">
+      <i data-lucide="image-plus" class="h-5 w-5"></i>${configPortadas.length ? 'Agregar foto' : 'Subir portada'}
+      <input type="file" accept="image/*" multiple onchange="uploadCovers(event)" class="hidden">
+    </label>` : '');
+  refreshIcons();
+}
+
+function removeCover(i) {
+  configPortadas.splice(i, 1);
+  renderCovers();
+  showToast('Foto quitada. Pulsa “Guardar cambios” para confirmar.');
+}
+
+function moveCover(i) {
+  const [u] = configPortadas.splice(i, 1);
+  configPortadas.unshift(u);
+  renderCovers();
+}
+
+function renderFigura() {
+  const box = $('cfgFigPreview');
+  if (!box) return;
+  const id = configTpl.id;
+  const usa = TPL_CON_FIGURA.includes(id);
+  const propia = usa ? configFiguras[id] || '' : '';
+  const ejemplo = { grano: '/assets/img/grano-empaque.webp?v=2', orbita: '/assets/img/orbita-figura.webp', desfile: '' }[id] ?? '/assets/img/arco-figura.webp';
+  box.innerHTML = propia || ejemplo
+    ? `<img src="${esc(propia || ejemplo)}" alt="" class="h-full w-full object-contain ${propia ? '' : 'opacity-60'}">`
+    : '<span class="px-1 text-center text-[10px] text-slate-400">Sin imagen</span>';
+  renderDsVideo();
+  const def = PLANTILLAS.find((t) => t.id === id);
+  $('cfgFigFor').textContent = usa
+    ? `Para la plantilla ${def ? def.name : id}. ${propia ? 'Esta es la tuya.' : id === 'desfile' ? 'Aún no subes una.' : 'Ahora va la de ejemplo.'} Cada plantilla guarda la suya.`
+    : 'Esta plantilla no usa imagen sin fondo. Elige Arco, Órbita, Grano o Desfile para subirla.';
+  $('cfgFigBtnLabel').textContent = propia ? 'Cambiar imagen' : 'Subir imagen';
+  show('cfgFigActions', usa);
+  show('cfgFigBeansRow', id === 'grano' && !!propia);
+  show('cfgFigRemove', !!propia);
+  renderPortadaPanel();
+}
+
+/** Diseño → Portada: muestra solo lo que usa la plantilla elegida y dice dónde se ve cada cosa. */
+function renderPortadaPanel() {
+  if (!$('cfgCoverTextsBox')) return;
+  const id = configTpl.id;
+  const p = tplPortada(id);
+  const def = PLANTILLAS.find((t) => t.id === id);
+  const nombre = def ? def.name : 'tu plantilla';
+  const campos = [['Title', p.titulo], ['Btn', p.boton], ['Text', p.texto]];
+  campos.forEach(([k, v]) => {
+    show(`cfgCover${k}Row`, !!v);
+    if (v) $(`cfgCover${k}Hint`).textContent = k === 'Btn' ? `Se ve en el botón principal. Si lo dejas vacío dice “${v}”.` : `Se ve en: ${v}.`;
+  });
+  if (p.boton) $('cfgCoverBtn').placeholder = p.boton;
+  show('cfgCoverTextsBox', campos.some(([, v]) => v));
+  // Las fotos: cuántas usa y dónde salen
+  const fotos = {
+    varias: ['Fotos de portada', '(hasta 6)', 'Se muestran una tras otra. La primera también sale al compartir tu tienda.'],
+    una: ['Foto de portada', '', `${nombre} usa solo la primera foto. También sale al compartir tu tienda.`],
+    marca: ['Foto de “La marca”', '', `En ${nombre} la primera foto sale en la sección “La marca”. También sale al compartir tu tienda.`],
+    desfile: ['Foto de la primera pantalla', '', 'Va la primera foto. También sale al compartir tu tienda.'],
+    relato: ['Fotos de portada', '(hasta 6)', 'La primera va detrás del nombre (o mientras carga tu video). La segunda sale en la franja “Desde …” más abajo. La primera también sale al compartir tu tienda.'],
+    0: ['Foto para compartir tu tienda', '', `${nombre} no muestra fotos en la portada. La primera foto se usa solo cuando compartes tu enlace (WhatsApp, Facebook).`],
+  }[p.fotos] || ['Fotos de portada', '(hasta 6)', ''];
+  $('cfgCoversTitle').textContent = fotos[0];
+  $('cfgCoversMax').textContent = fotos[1];
+  $('cfgCoversHint').textContent = fotos[2];
+  // Imagen sin fondo: solo en las plantillas que la usan, y arriba de todo porque es lo principal
+  const fig = TPL_CON_FIGURA.includes(id);
+  show('cfgFigBox', fig);
+  $('cfgFigBox').style.order = fig ? '1' : '4';
+  $('cfgCoversWrap').style.order = p.fotos === 0 ? '5' : '3';
+  $('cfgPortadaIntro').textContent = `Así se arma la portada de ${nombre}. Aquí solo ves lo que esta plantilla usa.`;
+  show('cfgCoversWrap', true);
+  dsPanelMode();
+}
+
+/* Video propio de la primera pantalla (Desfile) */
+let configDsVideo = '';
+const DS_POS_DEF = { x: 80, y: 38, z: 100 };
+let configDsPos = { ...DS_POS_DEF };
+
+/** Aplica el encuadre al celular de muestra y a las barras. */
+function paintDsPos() {
+  const v = $('cfgDsPhoneVideo');
+  if (!v) return;
+  const { x, y, z } = configDsPos;
+  // Igual que en la tienda: más de 100 acerca; menos de 100 lo hace más bajo (se ve más ancho) y se funde
+  const h = Math.min(100, z);
+  const fade = h < 100 ? 'linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%)' : 'none';
+  Object.assign(v.style, {
+    position: 'absolute', left: '0', width: '100%', height: `${h}%`, top: `${(100 - h) * y / 100}%`,
+    objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: `scale(${Math.max(100, z) / 100})`,
+    maskImage: fade, webkitMaskImage: fade,
+  });
+  $('cfgDsPosX').value = x;
+  $('cfgDsPosY').value = y;
+  $('cfgDsPosZ').value = z;
+}
+
+function setDsPos() {
+  configDsPos = { x: +$('cfgDsPosX').value, y: +$('cfgDsPosY').value, z: +$('cfgDsPosZ').value };
+  paintDsPos();
+  schedulePreview();
+}
+
+function resetDsPos() {
+  configDsPos = { ...DS_POS_DEF };
+  paintDsPos();
+  schedulePreview();
+}
+
+/** Arrastrar el video dentro del celular de muestra (mouse o dedo). */
+(function initDsPhoneDrag() {
+  let start = null;
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest && e.target.closest('#cfgDsPhone');
+    if (!box) return;
+    start = { px: e.clientX, py: e.clientY, x: configDsPos.x, y: configDsPos.y, w: box.clientWidth, h: box.clientHeight };
+    box.setPointerCapture && box.setPointerCapture(e.pointerId);
+    box.classList.add('cursor-grabbing');
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    // Mover el dedo a la derecha muestra lo que está a la izquierda (como arrastrar una foto)
+    const k = 100 / Math.max(40, Math.min(start.w, start.h) * 0.8);
+    configDsPos.x = Math.round(Math.min(100, Math.max(0, start.x - (e.clientX - start.px) * k)));
+    configDsPos.y = Math.round(Math.min(100, Math.max(0, start.y - (e.clientY - start.py) * k)));
+    paintDsPos();
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    const box = $('cfgDsPhone');
+    if (box) box.classList.remove('cursor-grabbing');
+    schedulePreview();
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+})();
+function renderDsVideo() {
+  if (!$('cfgDsVideoRow')) return;
+  const rl = typeof configTpl !== 'undefined' && configTpl && configTpl.id === 'relato';
+  show('cfgDsVideoRow', typeof configTpl !== 'undefined' && configTpl && ((configTpl.id === 'desfile' && $('cfgDsCover').value === 'video') || rl));
+  dsPanelMode();
+  $('cfgDsVideoInfo').textContent = configDsVideo ? 'Va tu video. Pulsa “Guardar cambios” si lo acabas de subir.'
+    : rl ? 'Sin video: detrás del nombre va tu primera foto de portada.' : 'Va el video de la plantilla (tela con luz).';
+  $('cfgDsVideoLabel').textContent = configDsVideo ? 'Cambiar video' : 'Subir tu video';
+  show('cfgDsVideoRemove', !!configDsVideo);
+  // Celular de muestra con el video que va (el propio o el de la plantilla); Relato no lo usa
+  if (rl) return;
+  const v = $('cfgDsPhoneVideo');
+  const src = configDsVideo || '/assets/video/desfile-tela.mp4?v=2';
+  if (v && v.getAttribute('src') !== src) {
+    v.setAttribute('src', src);
+    if (!configDsVideo) v.setAttribute('poster', '/assets/video/desfile-tela.webp?v=2'); else v.removeAttribute('poster');
+    const p = v.play && v.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  paintDsPos();
+}
+
+/** Desfile: la primera pantalla es UNA sola cosa (video, imagen sin fondo, foto o producto).
+    Se muestra solo lo que corresponde a lo elegido. */
+function dsPanelMode() {
+  if (!$('cfgDsBox') || typeof configTpl === 'undefined' || !configTpl) return;
+  const ds = configTpl.id === 'desfile';
+  const rl = configTpl.id === 'relato'; // Relato: solo el video de portada (va detrás del nombre)
+  show('cfgDsBox', ds || rl);
+  show('cfgDsCoverRow', ds);
+  show('cfgDsPosBox', ds);
+  if (rl) { show('cfgFigBox', false); show('cfgCoversWrap', true); show('cfgDsModeHint', false); return; }
+  if (!ds) return;
+  const mode = $('cfgDsCover').value;
+  show('cfgFigBox', mode === 'figura');
+  show('cfgCoversWrap', mode === 'foto');
+  $('cfgFigBox').style.order = '1';
+  $('cfgCoversWrap').style.order = '1';
+  $('cfgDsModeHint').textContent = {
+    video: '',
+    figura: 'Sube abajo tu imagen sin fondo.',
+    foto: 'Sube abajo tu foto (horizontal se ve mejor).',
+    producto: 'Va la foto de tu producto destacado (o el primero), sin fondo. No necesitas subir nada.',
+  }[mode] || '';
+  show('cfgDsModeHint', !!$('cfgDsModeHint').textContent);
+}
+
+function removeDsVideo() {
+  configDsVideo = '';
+  renderDsVideo();
+  schedulePreview();
+  showToast('Video quitado. Pulsa “Guardar cambios” para confirmar.');
+}
+
+async function uploadDsVideo(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!/^video\/(mp4|webm)$/.test(file.type) && !/\.(mp4|webm)$/i.test(file.name)) { showToast('Usa un video MP4 o WebM.', 'error'); return; }
+  if (file.size > 50 * 1024 * 1024) { showToast('El video pesa más de 50 MB. Usa uno más corto o más liviano.', 'error'); return; }
+  setLoading(true, 'Subiendo video...');
+  try {
+    // Se sube por partes de 6 MB (el servidor no acepta envíos muy grandes de una vez)
+    const PARTE = 6 * 1024 * 1024;
+    const leer = (blob) => new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(blob);
+    });
+    let id = '', up = { ok: true };
+    for (let offset = 0; offset < file.size && up.ok; offset += PARTE) {
+      if (file.size > PARTE) setLoading(true, `Subiendo video... ${Math.round((offset / file.size) * 100)}%`);
+      const base64 = await leer(file.slice(offset, offset + PARTE));
+      up = await apiPost({ action: 'admin_upload_video_part', slug: activeAdminSlug, id, offset, total: file.size, base64 });
+      if (up.ok) id = up.id;
+    }
+    if (up.ok) up = await apiPost({ action: 'admin_upload_video_part', slug: activeAdminSlug, id, fin: true });
+    if (up.ok && up.url) {
+      configDsVideo = up.url;
+      $('cfgDsCover').value = 'video';
+      renderDsVideo();
+      schedulePreview();
+      showToast('Video subido. Pulsa “Guardar cambios”.', 'success');
+    } else showToast(up.error || 'Error al subir el video.', 'error');
+  } catch (err) {
+    showToast('Error al subir el video.', 'error');
+  }
+  setLoading(false);
+}
+
+function removeFigura() {
+  delete configFiguras[configTpl.id];
+  renderFigura();
+  showToast('Figura quitada. Pulsa “Guardar cambios” para confirmar.');
+}
+
+async function uploadFigura(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  setLoading(true, 'Subiendo figura...');
+  try {
+    const base64 = await compressImageToBase64(file, 1100, 0.9, { alpha: true });
+    const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'figura' });
+    if (up.ok && up.url) {
+      if (TPL_CON_FIGURA.includes(configTpl.id)) configFiguras[configTpl.id] = up.url;
+      renderFigura();
+      showToast('Figura subida. Pulsa “Guardar cambios”.', 'success');
+    } else showToast(up.error || 'Error al subir la imagen.', 'error');
+  } catch (err) {
+    showToast('Error al procesar la imagen.', 'error');
+  }
+  setLoading(false);
+}
+
+async function uploadCovers(e) {
+  const files = [...(e.target.files || [])].slice(0, MAX_PORTADAS - configPortadas.length);
+  e.target.value = '';
+  if (!files.length) return;
+  let okCount = 0;
+  for (let k = 0; k < files.length; k++) {
+    setLoading(true, files.length > 1 ? `Subiendo portada ${k + 1} de ${files.length}...` : 'Subiendo portada...');
+    try {
+      const base64 = await compressImageToBase64(files[k], 1600, 0.82);
+      const up = await apiPost({ action: 'admin_upload_image', slug: activeAdminSlug, base64, prefix: 'banner' });
+      if (up.ok && up.url) { configPortadas.push(up.url); okCount++; }
+      else showToast(up.error || 'Error al subir la imagen.', 'error');
+    } catch (err) {
+      showToast('Error al procesar la imagen.', 'error');
+    }
+  }
+  setLoading(false);
+  renderCovers();
+  if (okCount) showToast(`${okCount === 1 ? 'Portada subida' : `${okCount} portadas subidas`}. Pulsa “Guardar cambios”.`, 'success');
 }
 
 async function uploadBrandAsset(e, kind) {
@@ -2686,20 +3535,26 @@ function clearBrandAsset(kind) {
 async function handleSaveStoreConfig(e) {
   e.preventDefault();
   if ($('cfgPayOn').checked && !phone9($('cfgPayYape').value) && !phone9($('cfgPayPlin').value) && !$('cfgPayCash').checked && !$('cfgPayBank').value.trim()) {
-    switchStoreAdminTab('data');
+    goPanelPart('data', 'pagos');
     showToast('Activaste las formas de pago: escribe tu Yape o Plin, o marca efectivo.', 'error');
     $('cfgPayYape').focus();
     return;
   }
   if ($('cfgShipOn').checked && !$('cfgShipPickup').checked && !$('cfgShipDelivery').checked) {
-    switchStoreAdminTab('data');
+    goPanelPart('data', 'pagos');
     showToast('Activaste la entrega: marca recojo en tienda, delivery o ambos.', 'error');
     return;
   }
+  const payload = buildConfigPayload();
+  $('cfgWhatsappInput').value = payload.whatsapp;
+  await saveConfigPayload(payload);
+}
+
+/** Lee el formulario de Diseño y Datos tal como está (sin guardar). */
+function buildConfigPayload() {
   const cfg = adminStoreData.config;
   const whatsapp = normalizeWhatsapp($('cfgWhatsappInput').value);
-  $('cfgWhatsappInput').value = whatsapp;
-  const payload = {
+  return {
     action: 'admin_save_config',
     slug: activeAdminSlug,
     nombre: $('cfgNameInput').value.trim(),
@@ -2709,7 +3564,7 @@ async function handleSaveStoreConfig(e) {
     colorAcento: $('cfgColorAccent').value,
     colorFondo: $('cfgColorBg').value,
     logoUrl: cfg.logoUrl || '',
-    bannerUrl: cfg.bannerUrl || '',
+    bannerUrl: configPortadas[0] || '',
     // El fondo se guarda junto a las redes (columna Redes_JSON) para no cambiar la hoja
     redes: {
       ig: socialUrl($('cfgSocialIg').value, 'ig'),
@@ -2734,6 +3589,20 @@ async function handleSaveStoreConfig(e) {
       },
       horario: { activo: $('cfgHoursOn').checked, dias: readHoursRows() },
       fondo: configBackdrop,
+      creditos: $('cfgCredits').value.trim().slice(0, 600),
+      portadas: configPortadas.slice(1, MAX_PORTADAS),
+      figuras: { ...configFiguras },
+      tplColores: JSON.parse(JSON.stringify(configTplColores)),
+      figura: configFiguras[configTpl.id] || '',
+      granosFigura: $('cfgFigBeans').checked,
+      portada: {
+        titulo: $('cfgCoverTitle').value.trim().slice(0, 60),
+        texto: $('cfgCoverText').value.trim().slice(0, 140),
+        boton: $('cfgCoverBtn').value.trim().slice(0, 24),
+        desfile: $('cfgDsCover').value,
+        video: configDsVideo,
+        videoPos: { ...configDsPos }
+      },
       plantilla: configTpl.id,
       variante: configTpl.variante,
       logo: { tamano: configLogo.tamano, forma: configLogo.forma },
@@ -2745,7 +3614,9 @@ async function handleSaveStoreConfig(e) {
       }
     }
   };
+}
 
+async function saveConfigPayload(payload) {
   setLoading(true, 'Guardando...');
   try {
     const res = await apiPost(payload);
@@ -2836,8 +3707,75 @@ async function refreshAdminStoreData() {
 }
 
 /* ==================== SUPER ADMINISTRADOR ==================== */
+/* ---------- Pestañas del super administrador: Tablero | Tiendas y usuarios ---------- */
+let saTab = (() => { try { return localStorage.getItem('plat_sa_tab') || 'dash'; } catch (e) { return 'dash'; } })();
+let saOnlineTimer = null;
+
+function switchSaTab(tab) {
+  saTab = tab === 'users' ? 'users' : 'dash';
+  try { localStorage.setItem('plat_sa_tab', saTab); } catch (e) {}
+  [['dash', 'saTabBtnDash', 'saPaneDash'], ['users', 'saTabBtnUsers', 'saPaneUsers']].forEach(([key, btn, pane]) => {
+    const on = key === saTab;
+    $(btn).className = `${on ? 'tab-on' : 'tab'} flex-1 justify-center sm:flex-none`;
+    $(btn).setAttribute('aria-selected', String(on));
+    show(pane, on);
+  });
+  if (saTab === 'dash') { loadSaOnline(); startSaOnline(); }
+  refreshIcons();
+}
+
+/** Mientras el Tablero está a la vista, "Conectados ahora" se actualiza cada 20 segundos. */
+function startSaOnline() {
+  if (saOnlineTimer) return;
+  saOnlineTimer = setInterval(() => {
+    if ($('superAdminMode').classList.contains('is-hidden')) { clearInterval(saOnlineTimer); saOnlineTimer = null; return; }
+    if (saTab === 'dash' && document.visibilityState === 'visible') loadSaOnline();
+  }, 20000);
+}
+
+async function loadSaOnline() {
+  try {
+    const res = await apiPost({ action: 'sa_online' });
+    if (res.ok) renderSaOnline(res.enLinea);
+  } catch (e) {}
+}
+
+function renderSaOnline(o) {
+  const box = $('saOnline');
+  if (!box || !o) return;
+  const plural = (n, a, b) => `${nf(n)} ${n === 1 ? a : b}`;
+  const chip = (txt, sub) => `<li class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm"><span class="min-w-0 truncate font-semibold text-slate-800">${txt}</span><span class="shrink-0 text-xs text-slate-500">${sub}</span></li>`;
+  const tiendas = (o.porTienda || []).map((t) => chip(`<a href="/${esc(t.slug)}" target="_blank" rel="noopener" class="hover:underline">${esc(t.nombre)}</a>`, plural(t.n, 'persona', 'personas'))).join('');
+  const paneles = (o.enPanel || []).map((u) => chip(esc(u.usuario), u.rol === 'SUPER_ADMIN' ? 'Super admin' : `Panel de /${esc(u.slug)}`)).join('');
+  box.innerHTML = `
+    <div class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="relative flex h-3 w-3" aria-hidden="true"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"></span><span class="relative inline-flex h-3 w-3 rounded-full bg-emerald-500"></span></span>
+          <div>
+            <h3 class="font-bold text-slate-900">Conectados ahora</h3>
+            <p class="text-xs text-slate-500">Personas con una página abierta en los últimos 2 minutos. Se actualiza solo.</p>
+          </div>
+        </div>
+        <p class="font-display text-4xl font-extrabold text-slate-900">${nf(o.total)}</p>
+      </div>
+      <dl class="mt-4 grid grid-cols-3 gap-2 text-center">
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">Viendo catálogos</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf(o.visitantes - o.portada)}</dd></div>
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">Página principal</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf(o.portada)}</dd></div>
+        <div class="rounded-xl border border-slate-200 px-2 py-2"><dt class="text-[11px] font-semibold text-slate-500">En su panel</dt><dd class="font-display text-xl font-extrabold text-slate-900">${nf((o.enPanel || []).length)}</dd></div>
+      </dl>
+      ${tiendas || paneles ? `<div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div><p class="mb-1.5 text-xs font-semibold text-slate-500">Catálogos con gente ahora</p>${tiendas ? `<ul class="space-y-1.5">${tiendas}</ul>` : '<p class="text-sm text-slate-400">Nadie en este momento.</p>'}</div>
+        <div><p class="mb-1.5 text-xs font-semibold text-slate-500">Usuarios con el panel abierto</p>${paneles ? `<ul class="space-y-1.5">${paneles}</ul>` : '<p class="text-sm text-slate-400">Nadie en este momento.</p>'}</div>
+      </div>` : ''}
+      <p class="mt-3 text-[11px] text-slate-400">Actualizado ${new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+    </div>`;
+}
+
 async function loadSuperAdminStores() {
   $('saSlugExample').textContent = storeUrl('nombre').replace(/^https?:\/\//, '');
+  switchSaTab(saTab);
+  loadSuperAdminDash();
   setLoading(true, 'Cargando tiendas...');
   try {
     const res = await apiPost({ action: 'sa_list_stores' });
@@ -2846,6 +3784,8 @@ async function loadSuperAdminStores() {
       return;
     }
     renderSuperAdminTable(res.cuentas || []);
+    renderSuperAdminDash();
+    loadSaUsage();
   } catch (err) {
     showToast('Error de conexión.', 'error');
   } finally {
@@ -2854,6 +3794,341 @@ async function loadSuperAdminStores() {
 }
 
 let saAccounts = [];
+let saUso = {};
+
+async function loadSaUsage() {
+  try {
+    const res = await apiPost({ action: 'sa_usage' });
+    if (res.ok) { saUso = res.uso || {}; renderSuperAdminTable(); }
+  } catch (e) {}
+}
+
+/** Línea de espacio y productos de una tienda, con su barra. */
+function saUsageLine(slug) {
+  const u = saUso[slug];
+  if (!u) return '';
+  const MB = 1024 * 1024;
+  const pctE = Math.min(100, Math.round((u.bytes / (u.limiteMb * MB)) * 100));
+  const pctP = Math.min(100, Math.round((u.productos / u.limiteProductos) * 100));
+  const tone = (p) => (p >= 100 ? 'bg-rose-500' : p >= 85 ? 'bg-amber-500' : 'bg-[#3B5BDB]');
+  const mini = (p) => `<span class="inline-block h-1.5 w-12 overflow-hidden rounded-full bg-slate-200 align-middle"><span class="block h-full rounded-full ${tone(p)}" style="width:${p}%"></span></span>`;
+  return `<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+    <span>${mini(pctE)} Fotos <b class="text-slate-700">${fmtBytes(u.bytes)}</b> de ${nf(u.limiteMb)} MB</span>
+    <span>${mini(pctP)} Productos <b class="text-slate-700">${nf(u.productos)}</b> de ${nf(u.limiteProductos)}</span>
+  </p>`;
+}
+
+async function togglePremium(slug, premium) {
+  setLoading(true, 'Guardando...');
+  try {
+    const res = await apiPost({ action: 'sa_set_premium', slug, premium });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    const acc = saAccounts.find((a) => a.slug === slug);
+    if (acc) acc.premium = premium;
+    renderSuperAdminTable();
+    showToast(res.message, 'success');
+  } catch (e) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function toggleVitrina(slug, visible) {
+  setLoading(true, 'Guardando...');
+  try {
+    const res = await apiPost({ action: 'sa_set_vitrina', slug, visible });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    const acc = saAccounts.find((a) => a.slug === slug);
+    if (acc) acc.enVitrina = visible;
+    renderSuperAdminTable();
+    showToast(res.message, 'success');
+  } catch (e) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function openLimitsModal(slug, nombre) {
+  const u = saUso[slug] || { limiteMb: 100, limiteProductos: 100 };
+  let m = $('limitsEditModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'limitsEditModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeLimitsModal(); };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `
+    <form onsubmit="saveLimits(event, ${jsArg(slug)})" class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true" aria-labelledby="limitsTitle">
+      <h2 id="limitsTitle" class="text-lg font-bold text-slate-900">Límites de ${esc(nombre)}</h2>
+      <p class="mt-1 text-xs text-slate-500">Usa hoy ${fmtBytes(u.bytes || 0)} en fotos y ${nf(u.productos || 0)} productos. Al llegar al límite no podrá subir más y verá un botón para escribirte por WhatsApp.</p>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <label class="block"><span class="label">Espacio (MB)</span><input id="limMb" type="number" min="1" max="100000" step="1" required value="${u.limiteMb}" class="input"></label>
+        <label class="block"><span class="label">Productos</span><input id="limProd" type="number" min="1" max="100000" step="1" required value="${u.limiteProductos}" class="input"></label>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-1.5 text-xs">
+        ${[[50, 50], [100, 100], [250, 200], [500, 500]].map(([mb, p]) => `<button type="button" onclick="$('limMb').value=${mb};$('limProd').value=${p}" class="chip-off py-1 text-xs">${mb} MB · ${p}</button>`).join('')}
+      </div>
+      <div class="mt-5 flex gap-2">
+        <button type="button" onclick="closeLimitsModal()" class="btn-soft flex-1 py-2.5 text-sm">Cancelar</button>
+        <button type="submit" class="btn-dark flex-1 py-2.5 text-sm">Guardar</button>
+      </div>
+    </form>`;
+  show(m, true);
+  lockScroll(true);
+  setTimeout(() => $('limMb').focus(), 50);
+}
+function closeLimitsModal() { show('limitsEditModal', false); lockScroll(false); }
+
+async function saveLimits(e, slug) {
+  e.preventDefault();
+  setLoading(true, 'Guardando límites...');
+  try {
+    const res = await apiPost({ action: 'sa_set_limits', slug, limiteMb: $('limMb').value, limiteProductos: $('limProd').value });
+    if (!res.ok) { showToast(res.error || 'No se pudo guardar.', 'error'); return; }
+    saUso[slug] = res.uso;
+    closeLimitsModal();
+    renderSuperAdminTable();
+    showToast('Límites guardados.', 'success');
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+/* ---------- Cambiar la URL (slug) de una tienda ---------- */
+function slugify(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+}
+
+function openSlugModal(slug, nombre) {
+  let m = $('slugEditModal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'slugEditModal';
+    m.className = 'modal-backdrop items-center justify-center p-4';
+    m.onclick = (e) => { if (e.target === m) closeSlugModal(); };
+    document.body.appendChild(m);
+  }
+  const base = storeUrl('').replace(/^https?:\/\//, '');
+  m.innerHTML = `
+    <form onsubmit="saveSlug(event, ${jsArg(slug)})" class="relative w-full max-w-sm animate-fade rounded-3xl bg-white p-6 shadow-lift" role="dialog" aria-modal="true" aria-labelledby="slugTitle">
+      <h2 id="slugTitle" class="text-lg font-bold text-slate-900">Cambiar URL de ${esc(nombre)}</h2>
+      <p class="mt-1 text-xs text-slate-500">Hoy: <span class="font-mono text-slate-700">${esc(base + slug)}</span></p>
+      <label class="mt-4 block"><span class="label">Nueva URL</span>
+        <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50 pl-3 focus-within:border-slate-400">
+          <span class="shrink-0 font-mono text-xs text-slate-500">${esc(base)}</span>
+          <input id="slugNew" required minlength="3" maxlength="40" value="${esc(slug)}" autocomplete="off" spellcheck="false" class="min-w-0 flex-1 bg-transparent py-2.5 pr-3 font-mono text-sm text-slate-900 outline-none" oninput="$('slugPreview').textContent = slugify(this.value) || '…'">
+        </div>
+      </label>
+      <p class="mt-2 text-xs text-slate-500">Quedará así: <span id="slugPreview" class="font-mono font-semibold text-slate-800">${esc(slug)}</span></p>
+      <p class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">El enlace anterior seguirá funcionando: lleva a la nueva dirección. Las fotos y productos se mantienen.</p>
+      <div class="mt-5 flex gap-2">
+        <button type="button" onclick="closeSlugModal()" class="btn-soft flex-1 py-2.5 text-sm">Cancelar</button>
+        <button type="submit" class="btn-dark flex-1 py-2.5 text-sm">Cambiar</button>
+      </div>
+    </form>`;
+  show(m, true);
+  lockScroll(true);
+  setTimeout(() => { const i = $('slugNew'); i.focus(); i.select(); }, 50);
+}
+function closeSlugModal() { show('slugEditModal', false); lockScroll(false); }
+
+async function saveSlug(e, slug) {
+  e.preventDefault();
+  const nuevoSlug = slugify($('slugNew').value);
+  if (nuevoSlug.length < 3) { showToast('La URL debe tener al menos 3 letras o números.', 'error'); return; }
+  if (nuevoSlug === slug) { closeSlugModal(); return; }
+  setLoading(true, 'Cambiando URL...');
+  try {
+    const res = await apiPost({ action: 'sa_change_slug', slug, nuevoSlug });
+    if (!res.ok) { showToast(res.error || 'No se pudo cambiar.', 'error'); return; }
+    clearCachedStore(slug);
+    closeSlugModal();
+    showToast(res.message, 'success');
+    loadSuperAdminStores();
+  } catch (err) {
+    showToast('Error de conexión.', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+/* ---------- Tablero del super administrador: visitas por catálogo y estado del servidor ---------- */
+let saDashData = null;
+const nf = (n) => Number(n || 0).toLocaleString('es-PE');
+function fmtBytes(b) {
+  const n = Number(b || 0);
+  if (n >= 1e9) return `${(n / 1e9).toLocaleString('es-PE', { maximumFractionDigits: 1 })} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toLocaleString('es-PE', { maximumFractionDigits: 0 })} MB`;
+  return `${Math.round(n / 1e3).toLocaleString('es-PE')} KB`;
+}
+const fmtDiaCorto = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }); };
+
+async function loadSuperAdminDash() {
+  const box = $('saDash');
+  if (!box) return;
+  if (!saDashData) box.innerHTML = '<div class="card h-40 animate-pulse bg-slate-100"></div>';
+  try {
+    const res = await apiPost({ action: 'sa_stats' });
+    if (!res.ok) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(res.error || 'No se pudo cargar el tablero.')}</p>`; return; }
+    saDashData = res;
+    renderSuperAdminDash();
+    if (res.enLinea) renderSaOnline(res.enLinea);
+  } catch (e) {
+    box.innerHTML = '<p class="text-sm text-rose-600">Error de conexión al cargar el tablero.</p>';
+  }
+}
+
+/** Gráfico de barras: personas que visitaron los catálogos cada día (últimos 30 días). */
+function visitasChart(dias) {
+  const W = 720, H = 200, L = 34, B = 26, T = 10, R = 6;
+  const max = Math.max(...dias.map((d) => d.visitantes), 0);
+  const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+  const step = steps.find((s) => s * 4 >= max) || Math.ceil(max / 4);
+  const top = Math.max(step * 4, 4);
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const band = (W - L - R) / dias.length;
+  const bw = Math.min(24, band - 2);
+  const grid = [0, 1, 2, 3, 4].map((k) => {
+    const v = (top / 4) * k;
+    return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E5E7EB" stroke-width="1"/>
+      <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${nf(v)}</text>`;
+  }).join('');
+  const bars = dias.map((d, i) => {
+    const x = L + i * band + (band - bw) / 2;
+    const h = (H - T - B) * (d.visitantes / top);
+    const r = Math.min(4, h);
+    const path = h > 0 ? `M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)} Z` : '';
+    const label = `${fmtDiaCorto(d.dia)}: ${nf(d.visitantes)} persona${d.visitantes === 1 ? '' : 's'} · ${nf(d.vistas)} vista${d.vistas === 1 ? '' : 's'}`;
+    return `<g class="sa-bar" data-tip="${esc(label)}" tabindex="0" aria-label="${esc(label)}">
+      <rect x="${L + i * band}" y="${T}" width="${band}" height="${H - T - B}" fill="transparent"/>
+      ${path ? `<path d="${path}" fill="#3B5BDB"/>` : ''}
+    </g>`;
+  }).join('');
+  const ticks = dias.map((d, i) => ((i % 7 === 0 && i < dias.length - 4) || i === dias.length - 1)
+    ? `<text x="${L + i * band + band / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6B7280">${i === dias.length - 1 ? 'Hoy' : esc(fmtDiaCorto(d.dia))}</text>` : '').join('');
+  return `<div class="relative">
+    <svg viewBox="0 0 ${W} ${H}" class="h-auto w-full" role="img" aria-label="Visitantes por día en los últimos 30 días">${grid}<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#D1D5DB"/>${bars}${ticks}</svg>
+    <div id="saChartTip" class="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg"></div>
+  </div>`;
+}
+
+function bindChartTips() {
+  const tip = $('saChartTip');
+  if (!tip) return;
+  const wrap = tip.parentElement;
+  const showTip = (g) => {
+    tip.textContent = g.dataset.tip;
+    tip.classList.remove('hidden');
+    const r = g.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    const x = Math.min(Math.max(r.left - w.left + r.width / 2 - tip.offsetWidth / 2, 0), w.width - tip.offsetWidth);
+    tip.style.left = `${x}px`;
+    tip.style.top = `${Math.max(r.top - w.top - tip.offsetHeight + 8, 0)}px`;
+    wrap.querySelectorAll('.sa-bar path').forEach((p) => p.setAttribute('opacity', p.parentNode === g ? '1' : '.55'));
+  };
+  const hideTip = () => { tip.classList.add('hidden'); wrap.querySelectorAll('.sa-bar path').forEach((p) => p.setAttribute('opacity', '1')); };
+  wrap.querySelectorAll('.sa-bar').forEach((g) => {
+    g.addEventListener('mouseenter', () => showTip(g));
+    g.addEventListener('focus', () => showTip(g));
+    g.addEventListener('click', () => showTip(g));
+  });
+  wrap.addEventListener('mouseleave', hideTip);
+  wrap.querySelectorAll('.sa-bar').forEach((g) => g.addEventListener('blur', hideTip));
+}
+
+/** Barra de uso. `mine` (opcional) es la parte que usa Cataloko: se pinta en verde; el resto en gris. */
+function meter(label, used, total, detail, mine = null) {
+  const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+  const warn = pct >= 85;
+  const minePct = mine === null || !total ? 0 : Math.min(pct, Math.max(mine > 0 ? 0.6 : 0, (mine / total) * 100));
+  return `<div>
+    <div class="flex items-baseline justify-between gap-2 text-sm"><span class="font-semibold text-slate-900">${label}</span><span class="font-semibold ${warn ? 'text-amber-700' : 'text-slate-700'}">${warn ? '⚠ ' : ''}${pct}% usado</span></div>
+    <div class="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}: ${pct}% usado">
+      ${mine === null
+        ? `<div class="h-full rounded-full ${warn ? 'bg-amber-500' : 'bg-[#3B5BDB]'}" style="width:${pct}%"></div>`
+        : `<div class="h-full bg-emerald-600" style="width:${minePct}%"></div><div class="h-full ${warn ? 'bg-amber-400' : 'bg-slate-400'}" style="width:${Math.max(0, pct - minePct)}%"></div>`}
+    </div>
+    <p class="mt-1 text-xs text-slate-500">${detail}</p>
+  </div>`;
+}
+
+function renderSuperAdminDash() {
+  const box = $('saDash');
+  if (!box || !saDashData) return;
+  const { visitas: v, servidor: s } = saDashData;
+  const d = v.dias;
+  const sum = (arr, k) => arr.reduce((n, x) => n + (x[k] || 0), 0);
+  const hoy = d[d.length - 1] || { visitantes: 0, vistas: 0 };
+  const ayer = d[d.length - 2] || { visitantes: 0 };
+  const k7 = sum(d.slice(-7), 'visitantes'), k30 = sum(d, 'visitantes');
+  const tile = (label, value, sub) => `<div class="card px-4 py-3"><p class="text-[11px] font-semibold text-slate-500">${label}</p><p class="mt-0.5 font-display text-2xl font-extrabold text-slate-900">${value}</p>${sub ? `<p class="text-[11px] text-slate-500">${sub}</p>` : ''}</div>`;
+
+  // Tabla: todos los catálogos (también los que aún no tienen visitas)
+  const byslug = Object.fromEntries((v.porTienda || []).map((r) => [r.slug, r]));
+  const stores = saAccounts.filter((a) => a.rol !== 'SUPER_ADMIN');
+  const rows = stores.map((a) => ({ slug: a.slug, nombre: a.nombreTienda || a.slug, ...(byslug[a.slug] || { hoy: 0, ayer: 0, d7: 0, d30: 0, total: 0 }) }))
+    .sort((a, b) => b.d30 - a.d30 || b.total - a.total || a.nombre.localeCompare(b.nombre, 'es'));
+  const td = 'px-3 py-2 text-right tabular-nums';
+  const table = `<div class="overflow-x-auto"><table class="w-full text-sm">
+    <thead><tr class="border-b border-slate-200 text-xs text-slate-500"><th class="px-3 py-2 text-left font-semibold">Catálogo</th><th class="${td} font-semibold">Hoy</th><th class="${td} hidden font-semibold sm:table-cell">Ayer</th><th class="${td} font-semibold">7 días</th><th class="${td} font-semibold">30 días</th><th class="${td} hidden font-semibold sm:table-cell">Total</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="border-b border-slate-100 last:border-0">
+      <td class="max-w-[9rem] truncate px-3 py-2 sm:max-w-[14rem]"><a href="/${esc(r.slug)}" target="_blank" rel="noopener" class="font-semibold text-slate-900 hover:underline">${esc(r.nombre)}</a></td>
+      <td class="${td} font-semibold text-slate-900">${nf(r.hoy)}</td><td class="${td} hidden text-slate-600 sm:table-cell">${nf(r.ayer)}</td><td class="${td} text-slate-600">${nf(r.d7)}</td><td class="${td} text-slate-600">${nf(r.d30)}</td><td class="${td} hidden text-slate-600 sm:table-cell">${nf(r.total)}</td></tr>`).join('')}
+      <tr class="bg-slate-50 text-slate-600"><td class="px-3 py-2 text-left">Página principal</td><td class="${td}">${nf(v.portada.hoy)}</td><td class="${td} hidden sm:table-cell">${nf(v.portada.ayer)}</td><td class="${td}">${nf(v.portada.d7)}</td><td class="${td}">${nf(v.portada.d30)}</td><td class="${td} hidden sm:table-cell">${nf(v.portada.total)}</td></tr>
+    </tbody></table></div>`;
+
+  const days = Math.floor(s.encendidoDesde / 86400), hrs = Math.floor((s.encendidoDesde % 86400) / 3600);
+  const mem = s.memoria || { total: 0, disponible: 0 };
+  const disk = s.disco;
+  const f = s.fotos || {};
+  const catDisco = (f.bytes || 0) + (s.baseDatos || 0) + (s.programa || 0);
+  box.innerHTML = `
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      ${tile('Visitantes hoy', nf(hoy.visitantes), `${nf(hoy.vistas)} vista${hoy.vistas === 1 ? '' : 's'} en total`)}
+      ${tile('Ayer', nf(ayer.visitantes), '')}
+      ${tile('Últimos 7 días', nf(k7), '')}
+      ${tile('Últimos 30 días', nf(k30), '')}
+    </div>
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div class="card p-4 sm:p-5">
+        <h3 class="font-bold text-slate-900">Visitantes por día</h3>
+        <p class="text-xs text-slate-500">Personas que entraron a algún catálogo, últimos 30 días (hora de Perú). Pasa el mouse o toca una barra para ver el detalle.</p>
+        <div class="mt-3">${visitasChart(d)}</div>
+      </div>
+      <div class="card space-y-4 p-4 sm:p-5">
+        <div><h3 class="font-bold text-slate-900">Servidor Oracle</h3><p class="text-xs text-slate-500">Todo el servidor: incluye el sistema y las otras apps instaladas. <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-600"></span>Cataloko</span> · <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-slate-400"></span>sistema y otras apps</span></p></div>
+        ${disk ? meter('Disco del servidor', disk.total - disk.libre, disk.total, `Quedan <b class="text-slate-800">${fmtBytes(disk.libre)}</b> libres de ${fmtBytes(disk.total)}. Cataloko ocupa <b class="text-slate-800">${fmtBytes(catDisco)}</b>; el resto (${fmtBytes(Math.max(0, disk.total - disk.libre - catDisco))}) es del sistema y las otras apps.`, catDisco) : ''}
+        ${meter('Memoria RAM del servidor', mem.total - mem.disponible, mem.total, `Disponible: <b class="text-slate-800">${fmtBytes(mem.disponible)}</b> de ${fmtBytes(mem.total)}. El programa de Cataloko usa <b class="text-slate-800">${fmtBytes(s.appMemoria)}</b>; el resto es del sistema, la base de datos y las otras apps.`, s.appMemoria)}
+        <div class="border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Lo que ocupa Cataloko en disco</p>
+          <dl class="mt-2 space-y-1.5 text-sm">
+            <div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Fotos que usan las tiendas</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.enUso || 0)}</dd></div>
+            ${f.sinUso ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Fotos subidas sin usar <span class="text-xs text-slate-400">(se mueven a la papelera en 1 día)</span></dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.sinUso)}</dd></div>` : ''}
+            ${f.eliminadas ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Papelera de fotos <span class="text-xs text-slate-400">(recuperables)</span></dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(f.eliminadas)}</dd></div>` : ''}
+            <div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Base de datos</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(s.baseDatos)}</dd></div>
+            ${s.programa ? `<div class="flex justify-between gap-3"><dt class="min-w-0 text-slate-600">Programa instalado</dt><dd class="shrink-0 whitespace-nowrap font-semibold text-slate-900">${fmtBytes(s.programa)}</dd></div>` : ''}
+            <div class="flex justify-between gap-3 border-t border-slate-100 pt-1.5"><dt class="font-semibold text-slate-900">Total Cataloko</dt><dd class="shrink-0 whitespace-nowrap font-bold text-emerald-700">${fmtBytes(catDisco)}</dd></div>
+          </dl>
+          <p class="mt-2 text-xs text-slate-500">"Fotos que usan las tiendas" es la suma del espacio que ve cada tienda en su panel.</p>
+        </div>
+        <dl class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm">
+          <div><dt class="text-xs text-slate-500">Encendido desde hace</dt><dd class="font-semibold text-slate-900">${days ? `${days} día${days === 1 ? '' : 's'} ` : ''}${hrs} h</dd></div>
+          <div><dt class="text-xs text-slate-500">Carga del procesador</dt><dd class="font-semibold text-slate-900">${s.carga[0]} <span class="text-xs font-normal text-slate-500">(${s.nucleos} núcleos)</span></dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card p-4 sm:p-5">
+      <h3 class="font-bold text-slate-900">Visitas por catálogo</h3>
+      <p class="mb-2 text-xs text-slate-500">Personas distintas por día. No se cuentan robots, las vistas previas de WhatsApp ni las visitas de la propia dueña desde su sesión.</p>
+      ${table}
+    </div>`;
+  bindChartTips();
+}
 
 function toggleCreateStore(open) {
   const card = $('saCreateCard');
@@ -2887,26 +4162,31 @@ function renderSuperAdminTable(accounts) {
       const isActive = acc.estado === 'ACTIVO';
       const n = Number(acc.totalProductos) || 0;
       return `
-      <article class="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
+      <article class="card p-4">
+        <div class="flex items-start gap-3">
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">${esc(initials(acc.nombreTienda || acc.slug))}</span>
-          <div class="min-w-0">
-            <p class="truncate font-bold text-slate-900">${esc(acc.nombreTienda || acc.slug)}</p>
-            <p class="truncate text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 class="break-words font-bold leading-snug text-slate-900">${esc(acc.nombreTienda || acc.slug)}</h3>
+              <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
+              <span class="text-xs font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
+              ${acc.enVitrina === false ? '<span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Oculta de la portada</span>' : ''}
+              ${acc.premium ? '<span class="rounded-full bg-[#2A211D] px-2.5 py-0.5 text-xs font-semibold text-[#E9D6B8]">✦ Premium</span>' : ''}
+            </div>
+            <p class="mt-0.5 break-all text-xs text-slate-500"><span class="font-mono">/${esc(acc.slug)}</span> · usuario <span class="font-semibold text-slate-700">${esc(acc.usuario)}</span></p>
+            ${saUsageLine(acc.slug)}
           </div>
         </div>
-        <div class="flex items-center gap-2 text-xs sm:w-44 sm:justify-center">
-          <span class="rounded-full px-2.5 py-1 font-semibold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Activa' : 'Suspendida'}</span>
-          <span class="font-semibold text-slate-500">${n} producto${n === 1 ? '' : 's'}</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button onclick="openStoreAdminIntranet(${jsArg(acc.slug)}, true)" class="btn-dark h-9 px-3 text-xs">Administrar</button>
           <button onclick="openPublicStoreSlug(${jsArg(acc.slug)})" class="btn-soft h-9 px-3 text-xs">Ver tienda</button>
           <button onclick="openPasswordModal(${jsArg(acc.idUsuario)}, ${jsArg(acc.usuario)})" class="btn h-9 bg-amber-50 px-3 text-xs text-amber-800 hover:bg-amber-100">Cambiar clave</button>
-          <div class="flex gap-2">
-            <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 flex-1 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
-            <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
-          </div>
+          <button onclick="openLimitsModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Límites</button>
+          <button onclick="openSlugModal(${jsArg(acc.slug)}, ${jsArg(acc.nombreTienda || acc.slug)})" class="btn-soft h-9 px-3 text-xs">Cambiar URL</button>
+          <button onclick="toggleVitrina(${jsArg(acc.slug)}, ${acc.enVitrina === false ? 'true' : 'false'})" class="btn-soft h-9 px-3 text-xs" title="${acc.enVitrina === false ? 'Hoy no sale en la portada de Cataloko' : 'Hoy sale en la portada de Cataloko'}">${acc.enVitrina === false ? 'Mostrar en portada' : 'Ocultar de portada'}</button>
+          <button onclick="togglePremium(${jsArg(acc.slug)}, ${acc.premium ? 'false' : 'true'})" class="btn-soft h-9 px-3 text-xs" title="${acc.premium ? 'Hoy puede usar las plantillas premium (Giro y Desfile)' : 'Permite que esta tienda use las plantillas premium (Giro y Desfile)'}">${acc.premium ? 'Quitar premium' : 'Dar premium'}</button>
+          <button onclick="handleToggleAccountStatus(${jsArg(acc.idUsuario)}, '${isActive ? 'SUSPENDIDO' : 'ACTIVO'}')" class="btn-soft h-9 px-3 text-xs">${isActive ? 'Suspender' : 'Activar'}</button>
+          <button onclick="askDeleteStore(${jsArg(acc.slug)}, ${jsArg(acc.usuario)})" class="btn ml-auto h-9 w-9 shrink-0 p-0 text-rose-600 hover:bg-rose-50" title="Eliminar tienda" aria-label="Eliminar la tienda ${esc(acc.nombreTienda || acc.slug)}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
         </div>
       </article>`;
     }).join('');

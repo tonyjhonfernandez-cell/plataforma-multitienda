@@ -1,0 +1,30 @@
+# Cataloko · servicio del backend (systemd). Lo instala deploy/setup-servidor.sh
+[Unit]
+Description=Cataloko (catálogos online) - backend Node.js
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cataloko
+Group=cataloko
+EnvironmentFile=/etc/cataloko/cataloko.env
+WorkingDirectory=/srv/cataloko/current/server
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+# Límites para convivir con otras apps del servidor
+MemoryMax=1G
+CPUQuota=150%
+# Protección: solo puede escribir en su carpeta de fotos
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/cataloko
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+# Revisa cada semana si hay arreglos de seguridad en las librerías y en las Actions, y propone un PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /server          # librerías del servidor (lo que corre en Oracle)
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /                # herramientas para generar los estilos
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

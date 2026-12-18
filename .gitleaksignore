@@ -1,0 +1,5 @@
+# Falsas alarmas revisadas (auditoría de seguridad): textos de ayuda que mencionan el encabezado
+# de una llave SSH sin contenerla, y el nombre BUYER_KEY (clave de almacenamiento del navegador, no un secreto).
+5537f87f3f90ad34b571ac9921f5be7fb915a658:docs/MIGRACION-ORACLE.md:private-key:57
+84a510be931d26c90041279e92fe3889f9a9c427:docs/MIGRACION-ORACLE.md:private-key:50
+fc235bcb85a77671b0199315b366c2492a164f7a:assets/app.js:generic-api-key:552

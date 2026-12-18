@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,700&amp;family=Jost:wght@500&amp;display=block');</style>
+    <path id="arco" d="M 92 262 A 164 164 0 0 0 420 262"/>
+  </defs>
+  <circle cx="256" cy="256" r="250" fill="#f6eddc"/>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="#3b2721" stroke-width="5"/>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#3b2721" stroke-width="1.5" stroke-dasharray="2 7"/>
+  <!-- adorno -->
+  <g fill="#9a6a48">
+    <path d="M 256 128 l 9 13 -9 13 -9 -13 z"/>
+    <circle cx="226" cy="141" r="3.5"/><circle cx="286" cy="141" r="3.5"/>
+  </g>
+  <path d="M 176 141 H 214 M 298 141 H 336" stroke="#9a6a48" stroke-width="2"/>
+  <text x="256" y="284" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="700" font-size="128" fill="#3b2721">Prueba</text>
+  <path d="M 176 318 H 336" stroke="#3b2721" stroke-width="2.5"/>
+  <circle cx="256" cy="318" r="5" fill="#3b2721"/>
+  <text font-family="Jost, Helvetica, sans-serif" font-weight="500" font-size="22" letter-spacing="6" fill="#3b2721" text-anchor="middle">
+    <textPath href="#arco" startOffset="50%">TIENDA DE PRUEBA</textPath>
+  </text>
+</svg>
