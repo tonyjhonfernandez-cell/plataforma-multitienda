@@ -1791,6 +1791,9 @@ html.rl-lock { overflow: hidden; }
 .rl-hero-media { position: absolute; inset: -4% 0 0; z-index: -2; will-change: transform; }
 .rl-hero-vid { width: 100%; height: 100%; object-fit: cover; animation: rl-heroin 2.4s var(--rl-ease) both; }
 @keyframes rl-heroin { from { opacity: 0; } }
+/* Video propio: sin foto previa; aparece suave sobre el fondo oscuro cuando ya tiene imagen */
+.rl-hero-vid.rl-wait { opacity: 0; animation: none; transition: opacity 1s var(--rl-ease); }
+.rl-hero-vid.rl-wait.is-on { opacity: 1; }
 .rl-hero-shade { position: absolute; inset: 0; z-index: -1; background:
   linear-gradient(180deg, rgb(20 12 8 / .35) 0%, rgb(20 12 8 / 0) 28%, rgb(20 12 8 / .1) 50%, rgb(20 12 8 / .78) 100%),
   radial-gradient(120% 70% at 15% 100%, rgb(20 12 8 / .55), transparent 60%); }

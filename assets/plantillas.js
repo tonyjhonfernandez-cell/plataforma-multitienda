@@ -3530,8 +3530,8 @@ const TplRelato = {
       const k = /instagram/.test(s.url) ? 'ig' : /tiktok/.test(s.url) ? 'tt' : 'fb';
       return `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc(s.label)}">${rlSvg(k)}</a>`;
     }).join('');
-    const media = vid && !rlReduced()
-      ? `<video class="rl-hero-vid" autoplay muted loop playsinline preload="auto" disablepictureinpicture ${poster ? `poster="${poster}"` : ''}><source src="${esc(vid)}" type="video/${vid.endsWith('.webm') ? 'webm' : 'mp4'}"></video>`
+    const media = vid
+      ? `<video class="rl-hero-vid rl-wait" ${rlReduced() ? '' : 'autoplay'} muted loop playsinline preload="auto" disablepictureinpicture onloadeddata="this.classList.add('is-on')" onplaying="this.classList.add('is-on')"><source src="${esc(vid)}" type="video/${vid.endsWith('.webm') ? 'webm' : 'mp4'}"></video>`
       : poster ? `<img class="rl-hero-vid" src="${poster}" alt="" fetchpriority="high">` : '';
 
     // Barra de arriba: logo, nombre, índice (computadora) y pedido. Fija y fuera del contenido.
