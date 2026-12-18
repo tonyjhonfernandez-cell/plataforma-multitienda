@@ -114,6 +114,7 @@ async function apiPost(req, res) {
     case 'admin_save_config': return sendJson(res, await A.adminGuardarConfig(slug, payload));
     case 'admin_upload_image': return sendJson(res, await A.adminSubirImagen(slug, payload));
     case 'admin_upload_video': return sendJson(res, await A.adminSubirVideo(slug, payload));
+    case 'admin_upload_video_part': return sendJson(res, await A.adminSubirVideoParte(slug, payload));
     case 'admin_save_category': return sendJson(res, await A.adminGuardarCategoria(slug, payload));
     case 'admin_delete_category': return sendJson(res, await A.adminEliminarCategoria(slug, payload.idCat));
     case 'admin_save_product': return sendJson(res, await A.adminGuardarProducto(slug, payload));

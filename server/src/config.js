@@ -14,5 +14,7 @@ export const CONFIG = {
   serveStatic: process.env.SERVE_STATIC === '1',
   sessionHours: Number(process.env.SESSION_HOURS || 12),
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 12),
+  // Videos de portada: se suben por partes (cada parte cabe en el límite de Nginx), hasta este total
+  maxVideoMb: Number(process.env.MAX_VIDEO_MB || 50),
   codigoPais: '51'
 };

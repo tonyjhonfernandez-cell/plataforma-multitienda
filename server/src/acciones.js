@@ -4,7 +4,7 @@ import path from 'node:path';
 import { q, tx } from './db.js';
 import { CONFIG } from './config.js';
 import { cacheGet, cacheSet, cacheClear } from './cache.js';
-import { guardarBase64, guardarVideo, ErrorPublico } from './images.js';
+import { guardarBase64, guardarVideo, videoParte, videoTamano, videoTerminar, ErrorPublico } from './images.js';
 import { usoTienda, olvidarUso, cabeFoto, cabeProducto, mensajeLimite } from './espacio.js';
 import { hashPassword, verificarPassword, verificarFalso, crearSesion, cerrarSesionesDe, bloqueado, registrarFallo, limpiarFallos } from './auth.js';
 import { normalizarSlug, normalizarWhatsapp, texto, numero, colorHex, nuevoId, SLUGS_RESERVADOS } from './util.js';
@@ -390,6 +390,36 @@ export async function adminSubirVideo(slug, d) {
     const url = await guardarVideo(slug, d.base64);
     olvidarUso(slug);
     return ok({ url, uso: await usoTienda(slug, { fresco: true }) });
+  } catch (e) {
+    if (e instanceof ErrorPublico) return err(e.message);
+    throw e;
+  }
+}
+
+/**
+ * Video de portada por partes (hasta CONFIG.maxVideoMb). El panel manda partes en orden:
+ * { id?, offset, base64, total } y al final { id, fin: true }. Cuenta en el espacio de la tienda.
+ */
+export async function adminSubirVideoParte(slug, d) {
+  if (!(await q('SELECT 1 FROM tiendas WHERE slug = $1', [slug])).rowCount) return err('Tienda no encontrada.');
+  try {
+    if (d.fin) {
+      const tam = await videoTamano(slug, d.id);
+      if (tam == null) return err('La subida del video se perdió. Inténtalo otra vez.');
+      const previo = await cabeFoto(slug, tam);
+      if (!previo.ok) return limite(previo.pendientes ? 'pendientes' : 'espacio', previo.uso);
+      const url = await videoTerminar(slug, d.id);
+      olvidarUso(slug);
+      return ok({ url, uso: await usoTienda(slug, { fresco: true }) });
+    }
+    if (!d.id) {
+      const total = Number(d.total) || 0;
+      if (total > CONFIG.maxVideoMb * 1024 * 1024) return err(`El video pesa más de ${CONFIG.maxVideoMb} MB.`);
+      const previo = await cabeFoto(slug, total);
+      if (!previo.ok) return limite(previo.pendientes ? 'pendientes' : 'espacio', previo.uso);
+    }
+    const r = await videoParte(slug, { id: d.id, offset: d.offset, base64: d.base64 });
+    return ok(r);
   } catch (e) {
     if (e instanceof ErrorPublico) return err(e.message);
     throw e;

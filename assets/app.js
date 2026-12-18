@@ -3352,16 +3352,25 @@ async function uploadDsVideo(e) {
   e.target.value = '';
   if (!file) return;
   if (!/^video\/(mp4|webm)$/.test(file.type) && !/\.(mp4|webm)$/i.test(file.name)) { showToast('Usa un video MP4 o WebM.', 'error'); return; }
-  if (file.size > 12 * 1024 * 1024) { showToast('El video pesa más de 12 MB. Usa uno más corto o más liviano.', 'error'); return; }
+  if (file.size > 50 * 1024 * 1024) { showToast('El video pesa más de 50 MB. Usa uno más corto o más liviano.', 'error'); return; }
   setLoading(true, 'Subiendo video...');
   try {
-    const base64 = await new Promise((resolve, reject) => {
+    // Se sube por partes de 6 MB (el servidor no acepta envíos muy grandes de una vez)
+    const PARTE = 6 * 1024 * 1024;
+    const leer = (blob) => new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onload = () => resolve(fr.result);
       fr.onerror = reject;
-      fr.readAsDataURL(file);
+      fr.readAsDataURL(blob);
     });
-    const up = await apiPost({ action: 'admin_upload_video', slug: activeAdminSlug, base64 });
+    let id = '', up = { ok: true };
+    for (let offset = 0; offset < file.size && up.ok; offset += PARTE) {
+      if (file.size > PARTE) setLoading(true, `Subiendo video... ${Math.round((offset / file.size) * 100)}%`);
+      const base64 = await leer(file.slice(offset, offset + PARTE));
+      up = await apiPost({ action: 'admin_upload_video_part', slug: activeAdminSlug, id, offset, total: file.size, base64 });
+      if (up.ok) id = up.id;
+    }
+    if (up.ok) up = await apiPost({ action: 'admin_upload_video_part', slug: activeAdminSlug, id, fin: true });
     if (up.ok && up.url) {
       configDsVideo = up.url;
       $('cfgDsCover').value = 'video';

@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
@@ -153,6 +154,34 @@ test('video propio de portada: solo MP4/WebM reales y se guarda en la config', a
   r = await post({ action: 'admin_save_config', token: t, nombre: 'Dulces Ana', redes: { plantilla: 'principal', portada: { video: '/uploads/otra-tienda/video_1.mp4' } } });
   pub = await (await fetch(`${B}/api/tienda?slug=dulces-ana`)).json();
   assert.equal(pub.config.redes.portada.video, undefined);
+});
+
+test('video de portada por partes (videos grandes): se une en orden y valida el formato', async () => {
+  const t = (await post({ action: 'login', usuario: 'dulcesana', password: 'clave-segura' })).token;
+  const video = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), crypto.randomBytes(300)]);
+  const a = video.subarray(0, 120), b = video.subarray(120);
+  let r = await post({ action: 'admin_upload_video_part', token: t, offset: 0, total: video.length, base64: a.toString('base64') });
+  assert.equal(r.ok, true);
+  assert.match(r.id, /^[a-f0-9]{24}$/);
+  const id = r.id;
+  // parte fuera de orden: se rechaza
+  r = await post({ action: 'admin_upload_video_part', token: t, id, offset: 5, base64: b.toString('base64') });
+  assert.equal(r.ok, false);
+  r = await post({ action: 'admin_upload_video_part', token: t, id, offset: 120, base64: b.toString('base64') });
+  assert.equal(r.ok, true);
+  assert.equal(r.recibido, video.length);
+  r = await post({ action: 'admin_upload_video_part', token: t, id, fin: true });
+  assert.equal(r.ok, true);
+  assert.match(r.url, /^\/uploads\/dulces-ana\/video_\w+\.mp4$/);
+  const bajado = fs.readFileSync(path.join(process.env.UPLOADS_DIR, 'dulces-ana', path.basename(r.url)));
+  assert.equal(Buffer.compare(bajado, video), 0);
+  // no es video, demasiado grande o id inventado: se rechaza
+  r = await post({ action: 'admin_upload_video_part', token: t, offset: 0, total: 10, base64: Buffer.from('<html>hola</html>').toString('base64') });
+  assert.equal(r.ok, false);
+  r = await post({ action: 'admin_upload_video_part', token: t, offset: 0, total: 60 * 1024 * 1024, base64: a.toString('base64') });
+  assert.equal(r.ok, false);
+  r = await post({ action: 'admin_upload_video_part', token: t, id: '../../etc/passwd', fin: true });
+  assert.equal(r.ok, false);
 });
 
 test('posición del video de portada en el celular: números acotados', async () => {

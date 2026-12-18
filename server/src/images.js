@@ -70,6 +70,77 @@ export async function guardarVideo(slug, dataUrl) {
   return `/uploads/${slug}/${nombre}`;
 }
 
+/* ---------- Video por partes (para videos grandes: Nginx solo deja pasar ~20 MB por envío) ---------- */
+const PARTES = () => path.join(CONFIG.uploadsDir, '.partes');
+const idValido = (id) => /^[a-f0-9]{24}$/.test(String(id || ''));
+const extVideo = (buf) => buf.length > 12 && buf.toString('latin1', 4, 8) === 'ftyp' ? 'mp4'
+  : buf.length > 4 && buf.readUInt32BE(0) === 0x1a45dfa3 ? 'webm' : '';
+
+/** Borra partes abandonadas (más de 2 horas). */
+async function limpiarPartes() {
+  const dir = PARTES();
+  const nombres = await fs.readdir(dir).catch(() => []);
+  const viejo = Date.now() - 2 * 3600 * 1000;
+  await Promise.all(nombres.map(async (n) => {
+    const f = path.join(dir, n);
+    const st = await fs.stat(f).catch(() => null);
+    if (st && st.mtimeMs < viejo) await fs.rm(f, { force: true });
+  }));
+}
+
+/**
+ * Agrega una parte al video que se está subiendo. La primera parte (offset 0, sin id) crea la subida.
+ * Devuelve { id, recibido }. El offset debe coincidir con lo ya recibido (las partes van en orden).
+ */
+export async function videoParte(slug, { id, offset, base64 }) {
+  const s = String(base64 || '');
+  const buf = Buffer.from(s.includes(',') ? s.slice(s.indexOf(',') + 1) : s, 'base64');
+  if (!buf.length) throw new ErrorPublico('Parte del video vacía.');
+  const max = CONFIG.maxVideoMb * 1024 * 1024;
+  await fs.mkdir(PARTES(), { recursive: true });
+  if (!id) {
+    if (Number(offset) !== 0) throw new ErrorPublico('La subida del video empezó mal. Inténtalo otra vez.');
+    if (!extVideo(buf)) throw new ErrorPublico('El archivo no es un video válido (usa MP4 o WebM).');
+    await limpiarPartes();
+    id = crypto.randomBytes(12).toString('hex');
+    await fs.writeFile(path.join(PARTES(), `${slug}__${id}`), buf);
+    return { id, recibido: buf.length };
+  }
+  if (!idValido(id)) throw new ErrorPublico('Subida de video no válida.');
+  const f = path.join(PARTES(), `${slug}__${id}`);
+  const st = await fs.stat(f).catch(() => null);
+  if (!st) throw new ErrorPublico('La subida del video se perdió. Inténtalo otra vez.');
+  if (Number(offset) !== st.size) throw new ErrorPublico('Se perdió una parte del video. Inténtalo otra vez.');
+  if (st.size + buf.length > max) { await fs.rm(f, { force: true }); throw new ErrorPublico(`El video pesa más de ${CONFIG.maxVideoMb} MB.`); }
+  await fs.appendFile(f, buf);
+  return { id, recibido: st.size + buf.length };
+}
+
+/** Tamaño ya recibido de una subida por partes (o null si no existe). */
+export async function videoTamano(slug, id) {
+  if (!idValido(id)) return null;
+  const st = await fs.stat(path.join(PARTES(), `${slug}__${id}`)).catch(() => null);
+  return st ? st.size : null;
+}
+
+/** Cierra la subida: mueve el video a la carpeta de la tienda y devuelve su ruta pública. */
+export async function videoTerminar(slug, id) {
+  if (!idValido(id)) throw new ErrorPublico('Subida de video no válida.');
+  const f = path.join(PARTES(), `${slug}__${id}`);
+  const fh = await fs.open(f, 'r').catch(() => null);
+  if (!fh) throw new ErrorPublico('La subida del video se perdió. Inténtalo otra vez.');
+  const cab = Buffer.alloc(16);
+  await fh.read(cab, 0, 16, 0);
+  await fh.close();
+  const ext = extVideo(cab);
+  if (!ext) { await fs.rm(f, { force: true }); throw new ErrorPublico('El archivo no es un video válido (usa MP4 o WebM).'); }
+  const dir = path.join(CONFIG.uploadsDir, slug);
+  await fs.mkdir(dir, { recursive: true });
+  const nombre = `video_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${ext}`;
+  await fs.rename(f, path.join(dir, nombre));
+  return `/uploads/${slug}/${nombre}`;
+}
+
 /** Borra la carpeta de fotos de una tienda (al eliminar la tienda). */
 export async function borrarCarpeta(slug) {
   if (!slug || slug.includes('..') || slug.includes('/')) return;
